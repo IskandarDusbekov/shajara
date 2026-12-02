@@ -1104,6 +1104,10 @@ class TelegramAccount(models.Model):
     telegram_id = models.BigIntegerField("Telegram ID", unique=True)
     tg_username = models.CharField("Telegram username", max_length=64, blank=True)
     phone = models.CharField("Telegramdagi raqam", max_length=30, blank=True)
+    # The Telegram profile picture, for the admin panel only (people/ is not
+    # served by nginx; boshqaruv hands it out to staff).
+    photo = models.ImageField("Telegram rasmi", upload_to="people/telegram/", blank=True)
+    photo_checked_at = models.DateTimeField(null=True, blank=True)
     linked_at = models.DateTimeField(auto_now_add=True)
 
     class Meta:

@@ -229,6 +229,9 @@ EMAIL_CHECK_DOMAIN = _env_bool('EMAIL_CHECK_DOMAIN', True) and sys.argv[1:2] != 
 # out its own timeout.
 _TESTING = sys.argv[1:2] == ['test']
 EMAIL_ASYNC = _env_bool('EMAIL_ASYNC', True) and not _TESTING
+# Other slow side jobs (fetching a Telegram profile picture) also run in a
+# background thread, except in tests.
+BACKGROUND_TASKS = not _TESTING
 EMAIL_CIRCUIT_SECONDS = 0 if _TESTING else int(os.environ.get('EMAIL_CIRCUIT_SECONDS', '120'))
 DEFAULT_FROM_EMAIL = (
     os.environ.get('DEFAULT_FROM_EMAIL')

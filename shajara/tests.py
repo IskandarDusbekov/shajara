@@ -2070,3 +2070,95 @@ class TelegramSwitchTests(TestCase):
         self.assertContains(self.client.get(reverse("login")), "Telegram orqali kirish")
         self.assertRedirects(self.client.get(reverse("telegram_start")), reverse("register"))
         self.assertEqual(self.client.get(reverse("telegram_start") + "?maqsad=kirish").status_code, 200)
+
+
+@override_settings(TELEGRAM_BOT_TOKEN="123:abc", TELEGRAM_BOT_USERNAME="eshajara_test_bot")
+class TelegramAdminPageTests(TestCase):
+    """Staff see the people who came through Telegram: picture, number, activity."""
+
+    def setUp(self):
+        import shutil
+        import tempfile
+        from django.core.cache import cache
+        from .models import SiteSetting
+        self.media = tempfile.mkdtemp()
+        self.addCleanup(shutil.rmtree, self.media, ignore_errors=True)
+        media = self.settings(MEDIA_ROOT=self.media)
+        media.enable()
+        self.addCleanup(media.disable)
+        SiteSetting.objects.get_or_create(pk=1)
+        SiteSetting.objects.filter(pk=1).update(telegram_ok_bot="eshajara_test_bot")
+        cache.delete("site-setting")
+        self.admin = User.objects.create_user("bosh2", password="pw-12345678", is_staff=True)
+
+    def account(self, **extra):
+        from .models import TelegramAccount, UserProfile
+        user = User.objects.create_user(extra.pop("username", "guli_tg"), first_name="Guli", last_name="Rahimova")
+        UserProfile.objects.create(user=user, region="Buxoro viloyati")
+        return TelegramAccount.objects.create(user=user, telegram_id=extra.pop("telegram_id", 777),
+                                              tg_username="guli_tg", phone="+998901234567", **extra)
+
+    def test_photo_is_fetched_and_only_staff_can_open_it(self):
+        from unittest import mock
+        from . import telegram_bot
+        acc = self.account()
+        jpeg = b"\xff\xd8\xff\xe0fake-jpeg"
+        def fake(method, **p):
+            if method == "getUserProfilePhotos":
+                return {"photos": [[{"file_id": "small"}, {"file_id": "big"}]]}
+            if method == "getFile":
+                self.assertEqual(p["file_id"], "small")
+                return {"file_path": "photos/file_1.jpg"}
+        with mock.patch.object(telegram_bot, "call", side_effect=fake), \
+                mock.patch.object(telegram_bot, "_download", return_value=jpeg):
+            self.assertTrue(telegram_bot.fetch_photo(acc))
+        acc.refresh_from_db()
+        self.assertTrue(acc.photo.name.startswith("people/telegram/"))
+        url = reverse("boshqaruv:telegram_photo", args=[acc.pk])
+        self.assertEqual(self.client.get(url).status_code, 302)  # signed out → login
+        self.client.force_login(acc.user)
+        self.assertEqual(self.client.get(url).status_code, 404)  # not staff
+        self.client.force_login(self.admin)
+        r = self.client.get(url)
+        self.assertEqual(b"".join(r.streaming_content), jpeg)
+
+    def test_no_picture_on_telegram(self):
+        from unittest import mock
+        from . import telegram_bot
+        acc = self.account()
+        with mock.patch.object(telegram_bot, "call", return_value={"total_count": 0, "photos": []}):
+            self.assertFalse(telegram_bot.fetch_photo(acc))
+        acc.refresh_from_db()
+        self.assertFalse(acc.photo)
+        self.assertIsNotNone(acc.photo_checked_at)
+
+    def test_list_shows_name_phone_and_activity(self):
+        acc = self.account()
+        Person.objects.create(first_name="Ota", gender="M", added_by=acc.user)
+        self.client.force_login(self.admin)
+        r = self.client.get(reverse("boshqaruv:telegram_users"))
+        self.assertContains(r, "Guli Rahimova")
+        self.assertContains(r, "+998901234567")
+        self.assertContains(r, "@guli_tg")
+        self.assertContains(r, "Buxoro viloyati")
+        r = self.client.get(reverse("boshqaruv:telegram_users") + "?q=1234567")
+        self.assertContains(r, "Guli Rahimova")
+        r = self.client.get(reverse("boshqaruv:telegram_users") + "?q=yoq-odam")
+        self.assertNotContains(r, "Guli Rahimova")
+        for sort in ("seen", "persons", "trees", "activity"):
+            self.assertEqual(self.client.get(reverse("boshqaruv:telegram_users") + f"?sort={sort}&status=built").status_code, 200)
+        detail = self.client.get(reverse("boshqaruv:user_detail", args=[acc.user.pk]))
+        self.assertContains(detail, "+998901234567")
+        self.assertContains(detail, "t.me/guli_tg")
+
+    def test_photo_is_fetched_after_signup(self):
+        from unittest import mock
+        from . import telegram_bot
+        from .models import TelegramAuthRequest
+        req = TelegramAuthRequest.issue("register")
+        TelegramAuthRequest.objects.filter(pk=req.pk).update(telegram_id=888, status="contact")
+        with mock.patch.object(telegram_bot, "call", return_value=None), \
+                mock.patch.object(telegram_bot, "fetch_photo") as fetch:
+            telegram_bot.handle_update({"message": {"chat": {"id": 888, "type": "private"}, "from": {"id": 888, "first_name": "Ali"},
+                                                    "contact": {"user_id": 888, "phone_number": "998900000001", "first_name": "Ali"}}})
+        self.assertEqual(fetch.call_count, 1)

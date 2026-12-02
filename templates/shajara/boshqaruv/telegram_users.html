@@ -1,0 +1,85 @@
+{% extends "shajara/boshqaruv/base.html" %}
+{% block adm_title %}Telegram orqali kelganlar{% endblock %}
+{% block adm_crumb %}Telegram orqali{% endblock %}
+{% block adm_content %}
+<header class="adm-head">
+  <div>
+    <h1 class="adm-title">Telegram orqali kelganlar</h1>
+    <p class="adm-sub">Bot orqali ro'yxatdan o'tganlar: Telegramdagi rasmi, ismi, Telegram tasdiqlagan raqami va saytda nima qilgani.</p>
+  </div>
+  <div class="head-actions">
+    <span class="adm-count">{{ found }} ta</span>
+    {% if stats.no_photo %}
+    <form method="post" action="{% url 'boshqaruv:telegram_photos_refresh' %}">
+      {% csrf_token %}<button class="btn" type="submit" title="Rasmi hali olinmagan {{ stats.no_photo }} ta hisob">Rasmlarni olish</button>
+    </form>
+    {% endif %}
+  </div>
+</header>
+
+<section class="kpi-grid kpi-grid-5" aria-label="Ko'rsatkichlar">
+  <div class="kpi"><span class="kpi-label">Jami</span><span class="kpi-value">{{ stats.total }}</span><span class="kpi-foot">Telegram bilan bog'langan hisob</span></div>
+  <div class="kpi"><span class="kpi-label">Bugun</span><span class="kpi-value">{{ stats.today }}</span><span class="kpi-foot">yangi ro'yxatdan o'tgan</span></div>
+  <div class="kpi"><span class="kpi-label">7 kunda</span><span class="kpi-value">{{ stats.week }}</span><span class="kpi-foot">yangi ro'yxatdan o'tgan</span></div>
+  <div class="kpi kpi-live"><span class="kpi-label">Hozir onlayn</span><span class="kpi-value">{{ stats.online }}</span><span class="kpi-foot">so'nggi daqiqalarda saytda</span></div>
+  <div class="kpi"><span class="kpi-label">Shajara tuzayotgan</span><span class="kpi-value">{{ stats.built_pct }}%</span><span class="kpi-foot">{{ stats.built }} kishi o'zidan boshqa shaxs qo'shgan</span></div>
+</section>
+
+<form class="filters" method="get">
+  <input class="f-input" type="search" name="q" value="{{ q }}" placeholder="Ism, @username yoki telefon bo'yicha qidirish…">
+  <select class="f-select" name="status" aria-label="Holat">
+    <option value="all" {% if status == 'all' %}selected{% endif %}>Barchasi</option>
+    <option value="online" {% if status == 'online' %}selected{% endif %}>Hozir onlayn</option>
+    <option value="built" {% if status == 'built' %}selected{% endif %}>Shajara tuzayotganlar</option>
+    <option value="idle" {% if status == 'idle' %}selected{% endif %}>Hali hech kim qo'shmaganlar</option>
+  </select>
+  <select class="f-select" name="sort" aria-label="Saralash">
+    <option value="new" {% if sort == 'new' %}selected{% endif %}>Yangi ro'yxatdan o'tganlar</option>
+    <option value="seen" {% if sort == 'seen' %}selected{% endif %}>Oxirgi marta saytda</option>
+    <option value="persons" {% if sort == 'persons' %}selected{% endif %}>Eng ko'p shaxs</option>
+    <option value="trees" {% if sort == 'trees' %}selected{% endif %}>Eng ko'p shajara</option>
+    <option value="activity" {% if sort == 'activity' %}selected{% endif %}>Eng faol</option>
+  </select>
+  <button class="btn" type="submit">Qo'llash</button>
+</form>
+
+<div class="panel panel-flush">
+  <div class="table-wrap">
+    <table class="table">
+      <thead>
+        <tr><th>Foydalanuvchi</th><th>Telegram</th><th>Telefon</th><th>Viloyat</th><th class="num">Shajara</th><th class="num">Shaxs</th><th class="num">Amallar</th><th>Ro'yxatdan o'tgan</th><th>Oxirgi faollik</th></tr>
+      </thead>
+      <tbody>
+        {% for a in page %}{% with u=a.user %}
+        <tr class="row-link">
+          <td>
+            <a class="user-cell" href="{% url 'boshqaruv:user_detail' u.pk %}">
+              {% if a.photo %}<img class="avatar avatar-img" src="{% url 'boshqaruv:telegram_photo' a.pk %}" alt="" loading="lazy">{% else %}<span class="avatar">{{ u.first_name|first|upper|default:"?" }}</span>{% endif %}
+              <span><b>{{ u.get_full_name|default:u.username }}</b><small>@{{ u.username }}</small></span>
+            </a>
+          </td>
+          <td class="nowrap">{% if a.tg_username %}<a href="https://t.me/{{ a.tg_username }}" target="_blank" rel="noopener">@{{ a.tg_username }}</a>{% else %}<span class="muted" title="Telegram ID {{ a.telegram_id }}">username yo'q</span>{% endif %}</td>
+          <td class="tg-phone">{% if a.phone %}<a href="tel:{{ a.phone }}">{{ a.phone }}</a>{% else %}<span class="muted">—</span>{% endif %}</td>
+          <td class="nowrap">{{ u.profile.region|default:"—" }}{% if u.profile.district %}<small class="muted"> · {{ u.profile.district }}</small>{% endif %}</td>
+          <td class="num">{{ a.tree_count }}</td>
+          <td class="num">{{ a.person_count }}</td>
+          <td class="num">{{ a.activity_count }}</td>
+          <td class="nowrap muted">{{ a.linked_at|date:"d.m.y H:i" }}</td>
+          <td class="nowrap">
+            {% if u.profile.is_online %}<span class="tag tag-good"><i class="dot dot-live"></i> onlayn</span>
+            {% elif u.profile.last_seen %}<span class="muted">{{ u.profile.last_seen|date:"d.m.y H:i" }}</span>
+            {% elif a.last_action %}<span class="muted">{{ a.last_action|date:"d.m.y H:i" }}</span>
+            {% else %}<span class="muted">—</span>{% endif %}
+            {% if not u.is_active %}<span class="tag tag-bad">Bloklangan</span>{% endif %}
+          </td>
+        </tr>
+        {% endwith %}{% empty %}
+        <tr><td colspan="9" class="empty-line">{% if q or status != 'all' %}Hech kim topilmadi.{% else %}Hali hech kim Telegram orqali ro'yxatdan o'tmagan.{% endif %}</td></tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</div>
+{% include "shajara/boshqaruv/_pagination.html" %}
+<p class="panel-foot">Telefon raqamlarini Telegram o'zi tasdiqlagan. Raqam va rasmlar faqat adminlarga ko'rinadi — ularni boshqalarga bermang.</p>
+{% endblock %}

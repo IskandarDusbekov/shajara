@@ -4,7 +4,7 @@
 <a class="crumb" href="{% url 'boshqaruv:users' %}">← Foydalanuvchilar</a>
 
 <header class="profile-head panel">
-  <span class="avatar avatar-lg">{{ member.username|first|upper }}</span>
+  {% if tg.photo %}<img class="avatar avatar-lg avatar-img" src="{% url 'boshqaruv:telegram_photo' tg.pk %}" alt="">{% else %}<span class="avatar avatar-lg">{{ member.username|first|upper }}</span>{% endif %}
   <div class="profile-main">
     <h1 class="adm-title">{{ member.get_full_name|default:member.username }}</h1>
     <p class="adm-sub">@{{ member.username }} · {{ member.email|default:"email kiritilmagan" }}
@@ -16,6 +16,8 @@
       {% if profile.role %}<span class="tag tag-admin">{{ profile.get_role_display }}</span>{% endif %}
       {% if profile.region %}<span class="tag">{{ profile.region }}</span>{% endif %}
       {% if profile.source %}<span class="tag src-tag src-{{ profile.source }}" title="{{ profile.source_ref|default:'' }}">Manba: {{ profile.source_label }}</span>{% endif %}
+      {% if tg %}<span class="tag tag-tg" title="Telegram ID {{ tg.telegram_id }}">Telegram{% if tg.tg_username %}: <a href="https://t.me/{{ tg.tg_username }}" target="_blank" rel="noopener">@{{ tg.tg_username }}</a>{% endif %}</span>
+      {% if tg.phone %}<span class="tag"><a href="tel:{{ tg.phone }}">{{ tg.phone }}</a> · tasdiqlangan</span>{% endif %}{% endif %}
       <span class="tag">Ro'yxatdan o'tgan: {{ member.date_joined|date:"d.m.Y H:i" }}</span>
       <span class="tag">Oxirgi kirish: {{ member.last_login|date:"d.m.Y H:i"|default:"hech qachon" }}</span>
       {% if profile.is_online %}<span class="tag tag-good"><i class="dot dot-live"></i> Hozir onlayn</span>{% elif profile.last_seen %}<span class="tag">Saytda bo'lgan: {{ profile.last_seen|date:"d.m.Y H:i" }}</span>{% endif %}

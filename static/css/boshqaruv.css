@@ -636,3 +636,11 @@ html.app-light .leaf-node[data-merged]::after { color: #fff; background: #b9875c
 .adm-alert.is-info { background: var(--a-accent-soft); border-left-color: var(--a-accent); }
 .adm-alert:hover { filter: brightness(0.97); }
 .adm-alert + .kpi-grid, .adm-alert:last-of-type { margin-bottom: 16px; }
+/* ---- Telegram users ---- */
+.avatar-img { object-fit: cover; padding: 0; }
+.tag-tg { color: #fff; background: #229ed9; }
+.tag-tg a { color: inherit; }
+.tg-phone { font-variant-numeric: tabular-nums; white-space: nowrap; }
+.tg-progress { display: inline-block; width: 56px; height: 6px; border-radius: 3px; background: var(--a-line-2);
+  vertical-align: middle; margin-right: 6px; overflow: hidden; }
+.tg-progress > i { display: block; height: 100%; background: var(--a-accent); }

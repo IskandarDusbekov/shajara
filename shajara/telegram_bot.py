@@ -243,6 +243,8 @@ def _on_contact(chat_id, sender, contact):
     req.is_new_user = created
     req.status = TelegramAuthRequest.CONFIRMED
     req.save(update_fields=["user", "is_new_user", "status"])
+    if created:
+        fetch_photo_later(tg_id)
     send(chat_id, "✅ Tayyor! Endi brauzerga — e-Shajara sahifasiga qayting, u o'zi ochiladi.\n\n"
                   "Keyingi safar ham saytga shu bot orqali kirasiz.",
          reply_markup={"remove_keyboard": True})
@@ -266,6 +268,8 @@ def _on_callback(query):
             req.user = account.user
             req.status = TelegramAuthRequest.CONFIRMED
             req.save(update_fields=["user", "status"])
+            if not account.photo:
+                fetch_photo_later(account.telegram_id)
             note = "✅ Tasdiqlandi. Brauzerga qayting — sahifa o'zi ochiladi."
     else:
         req.status = TelegramAuthRequest.REJECTED
@@ -326,3 +330,61 @@ def create_or_get_user(sender, contact, req):
     log_activity(None, "telegram_register", user=user,
                  detail=f"{user.get_full_name()} ({phone or 'raqamsiz'}){' · ' + req.role if req.role else ''}")
     return user, True
+
+
+# ------------------------------------------------------------ profile photo --
+
+def fetch_photo(account):
+    """Download the person's current Telegram profile picture (the small
+    160px size) onto the account. Returns True if a picture was saved."""
+    from django.core.files.base import ContentFile
+    from django.utils import timezone
+
+    saved = False
+    photos = call("getUserProfilePhotos", user_id=account.telegram_id, limit=1)
+    sizes = (photos or {}).get("photos") or []
+    if sizes and sizes[0]:
+        smallest = sizes[0][0]
+        info = call("getFile", file_id=smallest["file_id"])
+        data = _download(info.get("file_path")) if info else None
+        if data:
+            if account.photo:
+                account.photo.delete(save=False)
+            account.photo.save(f"{account.telegram_id}.jpg", ContentFile(data), save=False)
+            saved = True
+    account.photo_checked_at = timezone.now()
+    account.save(update_fields=["photo", "photo_checked_at"])
+    return saved
+
+
+def _download(file_path):
+    if not file_path or not settings.TELEGRAM_BOT_TOKEN:
+        return None
+    url = f"https://api.telegram.org/file/bot{settings.TELEGRAM_BOT_TOKEN}/{file_path}"
+    try:
+        with urllib.request.urlopen(url, timeout=10) as resp:
+            data = resp.read(2_000_000)
+    except Exception as exc:
+        logger.warning("Telegram photo download failed: %s", type(exc).__name__)
+        return None
+    return data if data[:3] == b"\xff\xd8\xff" else None  # Telegram sends JPEG
+
+
+def fetch_photo_later(telegram_id):
+    """fetch_photo without making Telegram (or the visitor) wait for it."""
+    def job():
+        from django.db import close_old_connections
+        try:
+            account = TelegramAccount.objects.filter(telegram_id=telegram_id).first()
+            if account:
+                fetch_photo(account)
+        except Exception:
+            logger.exception("Telegram photo for %s failed", telegram_id)
+        finally:
+            close_old_connections()
+
+    if getattr(settings, "BACKGROUND_TASKS", False):
+        import threading
+        threading.Thread(target=job, daemon=True, name="tg-photo").start()
+    else:
+        job()

@@ -330,8 +330,10 @@ def user_detail(request, pk):
 
     activity = ActivityLog.objects.filter(user=member).select_related("tree")
     profile = UserProfile.objects.filter(user=member).first()
+    from .models import TelegramAccount
     return render(request, "shajara/boshqaruv/user_detail.html", {
         "section": "users", "member": member, "profile": profile, "trees": trees, "memberships": memberships,
+        "tg": TelegramAccount.objects.filter(user=member).first(),
         "counts": {
             "persons": Person.objects.filter(added_by=member).count(),
             "stories": PersonStory.objects.filter(author=member).count(),
@@ -1157,3 +1159,95 @@ def system_test_email(request):
         note = "" if settings.EMAIL_BACKEND.endswith("smtp.EmailBackend") else " (konsol rejimi: xat faqat server logida ko'rinadi)"
         messages.success(request, f"Test xat {to} manziliga yuborildi{note}. Spam papkasini ham tekshiring.")
     return redirect("boshqaruv:system")
+
+
+# -------------------------------------------------------------- telegram --
+
+TELEGRAM_SORTS = {
+    "new": "-linked_at",
+    "seen": "-user__profile__last_seen",
+    "persons": "-person_count",
+    "trees": "-tree_count",
+    "activity": "-activity_count",
+}
+
+
+@staff_required
+def telegram_users(request):
+    """Everyone who signed up through the Telegram bot: picture, name, the
+    number Telegram verified, and what they have done on the site since."""
+    from django.db.models import Max as _Max
+    from .models import TelegramAccount
+    from .presence import online_since
+
+    q = (request.GET.get("q") or "").strip()
+    sort = request.GET.get("sort", "new")
+    status = request.GET.get("status", "all")
+    qs = TelegramAccount.objects.select_related("user", "user__profile").annotate(
+        tree_count=Count("user__trees", distinct=True),
+        person_count=Count("user__added_people", distinct=True),
+        activity_count=Count("user__activity", distinct=True),
+        last_action=_Max("user__activity__created_at"),
+    )
+    if q:
+        digits = "".join(ch for ch in q if ch.isdigit())
+        cond = (Q(user__first_name__icontains=q) | Q(user__last_name__icontains=q)
+                | Q(user__username__icontains=q) | Q(tg_username__icontains=q.lstrip("@")))
+        if len(digits) >= 4:
+            cond |= Q(phone__contains=digits)
+        qs = qs.filter(cond)
+    if status == "online":
+        qs = qs.filter(user__profile__last_seen__gte=online_since())
+    elif status == "built":
+        qs = qs.filter(person_count__gt=1)
+    elif status == "idle":
+        qs = qs.filter(person_count__lte=1)
+    from django.db.models import F
+    order = (F("user__profile__last_seen").desc(nulls_last=True) if sort == "seen"
+             else TELEGRAM_SORTS.get(sort, "-linked_at"))
+    qs = qs.order_by(order, "-linked_at")
+
+    now = timezone.now()
+    base = TelegramAccount.objects.all()
+    start_today = timezone.localtime(now).replace(hour=0, minute=0, second=0, microsecond=0)
+    total = base.count()
+    built = base.annotate(n=Count("user__added_people")).filter(n__gt=1).count()
+    stats = {
+        "total": total,
+        "today": base.filter(linked_at__gte=start_today).count(),
+        "week": base.filter(linked_at__gte=now - timedelta(days=7)).count(),
+        "online": base.filter(user__profile__last_seen__gte=online_since()).count(),
+        "built": built,
+        "built_pct": round(built * 100 / total) if total else 0,
+        "no_photo": base.filter(photo="").count(),
+    }
+    return render(request, "shajara/boshqaruv/telegram_users.html", {
+        "section": "telegram", "page": _page(request, qs, 30), "q": q, "sort": sort, "status": status,
+        "qs": _querystring(request), "found": qs.count(), "stats": stats,
+    })
+
+
+@staff_required
+def telegram_photo(request, pk):
+    from .models import TelegramAccount
+    from .photos import _private_file
+    account = get_object_or_404(TelegramAccount, pk=pk)
+    if not account.photo:
+        raise Http404
+    return _private_file(account.photo)
+
+
+@staff_required
+@require_POST
+def telegram_photos_refresh(request):
+    """Fetch pictures for accounts that have none yet (a batch at a time)."""
+    from . import telegram_bot
+    from .models import TelegramAccount
+    if not telegram_bot.enabled():
+        messages.error(request, "Bot ulanmagan — avval Tizim holati sahifasida botni ulang.")
+        return redirect("boshqaruv:telegram_users")
+    batch = list(TelegramAccount.objects.filter(photo="").order_by("photo_checked_at", "-linked_at")[:40])
+    got = sum(1 for account in batch if telegram_bot.fetch_photo(account))
+    messages.success(request, f"{len(batch)} ta hisob tekshirildi, {got} ta rasm olindi. "
+                              "Rasmi yo'qlar Telegram'da rasm qo'ymagan yoki uni yashirgan.")
+    return redirect("boshqaruv:telegram_users")
