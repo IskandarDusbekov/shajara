@@ -769,6 +769,7 @@ ACTIVITY_CHOICES = [
     ("request_accept", "So'rovni qabul qildi"),
     ("request_decline", "So'rovni rad etdi"),
     ("admin_view_private", "Admin: shaxsiy shajarani ko'rdi"),
+    ("admin_content", "Admin: hikoya yoki suratni o'chirdi"),
     ("admin_user_update", "Admin: foydalanuvchini o'zgartirdi"),
     ("admin_tree_update", "Admin: shajarani o'zgartirdi"),
     ("admin_tree_delete", "Admin: shajarani o'chirdi"),

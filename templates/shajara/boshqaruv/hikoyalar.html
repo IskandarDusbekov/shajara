@@ -1,0 +1,69 @@
+{% extends "shajara/boshqaruv/base.html" %}
+{% block adm_title %}Hikoyalar{% endblock %}
+{% block adm_crumb %}Hikoyalar{% endblock %}
+{% block adm_content %}
+<header class="adm-head">
+  <div>
+    <h1 class="adm-title">Hikoyalar</h1>
+    <p class="adm-sub">Oilalar yozgan xotiralar — eng yangisi tepada. Har birida kim haqida, kim yozgani va qaysi shajaradaligi ko'rinadi. Bu shaxsiy ma'lumot: bo'limni ochganingiz faollik jurnaliga yoziladi.</p>
+  </div>
+  <span class="adm-count">{{ page.paginator.count }} ta</span>
+</header>
+
+<section class="kpi-grid" aria-label="Ko'rsatkichlar">
+  <a class="kpi" href="?"><span class="kpi-label">Jami hikoya</span><span class="kpi-value">{{ kpi.all }}</span><span class="kpi-foot">barcha shajaralarda</span></a>
+  <a class="kpi kpi-live" href="?period=7"><span class="kpi-label">7 kunda</span><span class="kpi-value">{{ kpi.week }}</span><span class="kpi-foot">yangi yozilgan</span></a>
+  <div class="kpi"><span class="kpi-label">Yozganlar</span><span class="kpi-value">{{ kpi.authors }}</span><span class="kpi-foot">foydalanuvchi</span></div>
+  <a class="kpi" href="?rasm=1"><span class="kpi-label">Suratli</span><span class="kpi-value">{{ kpi.with_photos }}</span><span class="kpi-foot">hikoyada surat bor</span></a>
+</section>
+
+<form class="filters" method="get">
+  <input class="f-input" type="search" name="q" value="{{ q }}" placeholder="Matn, sarlavha, shaxs yoki muallif…">
+  <select class="f-select" name="period" aria-label="Davr">
+    <option value="all" {% if period == 'all' %}selected{% endif %}>Hammasi</option>
+    <option value="7" {% if period == '7' %}selected{% endif %}>7 kun</option>
+    <option value="30" {% if period == '30' %}selected{% endif %}>30 kun</option>
+    <option value="90" {% if period == '90' %}selected{% endif %}>90 kun</option>
+  </select>
+  <label class="f-check"><input type="checkbox" name="rasm" value="1"{% if with_photos %} checked{% endif %}> Faqat suratlilar</label>
+  <button class="btn" type="submit">Qo'llash</button>
+</form>
+
+{% if page %}
+<div class="ct-stories">
+  {% for s in page %}
+  <article class="panel ct-story">
+    <header class="ct-story-head">
+      <div>
+        <h2 class="ct-story-title">{{ s.title|default:"Sarlavhasiz hikoya" }}{% if s.when %} <span class="tag">{{ s.when }}</span>{% endif %}</h2>
+        <p class="ct-meta">
+          <b>{{ s.person.full_name }}</b> haqida
+          · {% if s.author %}<a href="{% url 'boshqaruv:user_detail' s.author_id %}">@{{ s.author.username }}</a>{% else %}muallif o'chirilgan{% endif %}
+          {% if s.tree %}· <a href="{% url 'boshqaruv:tree_detail' s.tree.pk %}">«{{ s.tree.name }}»</a>{% endif %}
+          · {{ s.created_at|date:"d.m.Y H:i" }}
+        </p>
+      </div>
+      <form method="post" action="{% url 'boshqaruv:story_delete' s.pk %}" onsubmit="return confirm('Hikoyani o\'chirasizmi? Qaytarib bo\'lmaydi.');">
+        {% csrf_token %}<input type="hidden" name="next" value="{{ request.get_full_path }}">
+        <button class="btn btn-ghost ct-del" type="submit" title="Hikoyani o'chirish">O'chirish</button>
+      </form>
+    </header>
+    {% if s.text|length > 420 %}
+    <details class="ct-text"><summary>{{ s.text|truncatechars:420|linebreaksbr }}<span class="ct-more">To'liq o'qish</span></summary><div>{{ s.text|linebreaksbr }}</div></details>
+    {% else %}
+    <p class="ct-text">{{ s.text|linebreaksbr }}</p>
+    {% endif %}
+    {% if s.pics %}
+    <div class="ct-thumbs">
+      {% for p in s.pics %}<a href="{% url 'boshqaruv:photo_file' p.pk %}" target="_blank" rel="noopener"><img src="{% url 'boshqaruv:photo_file' p.pk %}" alt="{{ p.caption|default:s.person.full_name }}" loading="lazy"></a>{% endfor %}
+      {% if s.photo_count > 4 %}<span class="ct-thumb-more">+{{ s.photo_count|add:"-4" }}</span>{% endif %}
+    </div>
+    {% endif %}
+  </article>
+  {% endfor %}
+</div>
+{% include "shajara/boshqaruv/_pagination.html" %}
+{% else %}
+<div class="panel"><p class="empty-line">{% if q or period != 'all' or with_photos %}Bu filtr bo'yicha hikoya topilmadi.{% else %}Hali hech kim hikoya yozmagan.{% endif %}</p></div>
+{% endif %}
+{% endblock %}

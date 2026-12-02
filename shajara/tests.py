@@ -2741,3 +2741,64 @@ class QuickStartTests(TestCase):
         r = self.client.post(reverse("tree_quick_start"), {"first_name": "  "})
         self.assertRedirects(r, reverse("my_trees"), fetch_redirect_response=False)
         self.assertEqual(Tree.objects.filter(owner=self.user).count(), 1)
+
+
+class AdminStoriesAndPhotosTests(TestCase):
+    """Admin panel → Hikoyalar / Suratlar: everything families wrote and uploaded, staff only, logged."""
+
+    def setUp(self):
+        import io
+        import shutil
+        import tempfile
+        from PIL import Image
+        from django.core.cache import cache
+        from django.core.files.base import ContentFile
+        from .models import PersonPhoto, PersonStory
+        cache.clear()
+        media = tempfile.mkdtemp()
+        self.addCleanup(shutil.rmtree, media, True)
+        over = override_settings(MEDIA_ROOT=media)
+        over.enable()
+        self.addCleanup(over.disable)
+        self.admin = User.objects.create_user("kontent_admin", password="x", is_staff=True)
+        self.family = User.objects.create_user("oila_egasi", password="x")
+        self.person = person("Rahmonqul", "Yusupov", added_by=self.family)
+        self.tree = Tree.objects.create(owner=self.family, root_person=self.person, name="Yusupovlar")
+        self.story = PersonStory.objects.create(person=self.person, author=self.family, title="O'rik bog'i",
+                                                when="1975", text="Bobom har bahor o'rik ekardi.")
+        buf = io.BytesIO()
+        Image.new("RGB", (40, 30), (120, 160, 120)).save(buf, "JPEG")
+        self.photo = PersonPhoto(person=self.person, story=self.story, caption="Bog'da", uploaded_by=self.family)
+        self.photo.image.save("x.jpg", ContentFile(buf.getvalue()), save=True)
+
+    def test_staff_only(self):
+        self.client.force_login(self.family)
+        for name in ("stories", "photos"):
+            self.assertNotEqual(self.client.get(reverse(f"boshqaruv:{name}")).status_code, 200)
+        self.assertNotEqual(self.client.get(reverse("boshqaruv:photo_file", args=[self.photo.pk])).status_code, 200)
+
+    def test_lists_show_content_with_tree_and_are_logged_once(self):
+        self.client.force_login(self.admin)
+        r = self.client.get(reverse("boshqaruv:stories"))
+        self.assertContains(r, "O&#x27;rik bog&#x27;i")
+        self.assertContains(r, "Yusupovlar")
+        self.assertContains(r, reverse("boshqaruv:photo_file", args=[self.photo.pk]))
+        self.client.get(reverse("boshqaruv:stories") + "?q=bahor")
+        self.assertEqual(ActivityLog.objects.filter(user=self.admin, action="admin_view_private").count(), 1)
+        r = self.client.get(reverse("boshqaruv:photos") + "?joyi=story")
+        self.assertContains(r, "Bog&#x27;da")
+        self.assertEqual(self.client.get(reverse("boshqaruv:photos") + "?joyi=gallery").context["page"].paginator.count, 0)
+        f = self.client.get(reverse("boshqaruv:photo_file", args=[self.photo.pk]))
+        self.assertEqual(f.status_code, 200)
+        self.assertEqual(f["Content-Type"], "image/jpeg")
+
+    def test_delete_story_keeps_its_photo_then_delete_photo(self):
+        from .models import PersonPhoto, PersonStory
+        self.client.force_login(self.admin)
+        self.client.post(reverse("boshqaruv:story_delete", args=[self.story.pk]), {"next": "https://evil.example/"})
+        self.assertFalse(PersonStory.objects.exists())
+        self.assertIsNone(PersonPhoto.objects.get(pk=self.photo.pk).story_id)
+        r = self.client.post(reverse("boshqaruv:photo_delete", args=[self.photo.pk]))
+        self.assertRedirects(r, reverse("boshqaruv:photos"), fetch_redirect_response=False)
+        self.assertFalse(PersonPhoto.objects.exists())
+        self.assertEqual(ActivityLog.objects.filter(action="admin_content").count(), 2)
