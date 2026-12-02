@@ -690,3 +690,12 @@ html.app-light .leaf-node[data-merged]::after { color: #fff; background: #b9875c
 .st-funnel-bar i { display: block; height: 100%; border-radius: 6px; background: var(--a-accent); }
 .st-funnel b { text-align: right; color: var(--a-strong); font-variant-numeric: tabular-nums; }
 .st-funnel small { text-align: right; color: var(--a-muted); font-variant-numeric: tabular-nums; }
+
+/* ---- Shajaralar: to'liqlik bali ---- */
+.tr-score { display: inline-block; width: 64px; height: 6px; border-radius: 6px; background: var(--a-line-2); overflow: hidden; vertical-align: middle; }
+.tr-score i { display: block; height: 100%; border-radius: 6px; background: var(--a-accent); }
+.tr-score-n { font-size: 12.5px; color: var(--a-strong); font-variant-numeric: tabular-nums; }
+.tr-big { display: flex; align-items: center; gap: 14px; }
+.tr-big b { font-size: 34px; color: var(--a-strong); font-variant-numeric: tabular-nums; }
+.tr-score-lg { flex: 1; width: auto; height: 10px; }
+.tr-check { display: flex; align-items: center; gap: 8px; margin: 10px 0; font-size: 13px; color: var(--a-muted); }

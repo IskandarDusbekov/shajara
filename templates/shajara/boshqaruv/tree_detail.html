@@ -11,11 +11,13 @@
       bosh shaxs <b>{{ tree.root_person.full_name }}</b> · {{ tree.created_at|date:"d.m.Y" }}
       <span class="tag {% if tree.is_public %}tag-good{% endif %}">{{ tree.get_visibility_display }}</span>
       <span class="tag{% if tree.is_learning %} tag-admin{% endif %}">{{ tree.get_kind_display }}</span>
+      {% if abandoned %}<span class="tag tag-bad">30 kundan beri o'zgarmagan</span>{% endif %}
       {% if tree.subject %}· {{ tree.subject }}{% endif %}{% if tree.era %} · {{ tree.era }}{% endif %}
     </p>
   </div>
   <div class="head-actions">
-    <a class="btn btn-primary" href="{% url 'index' tree.url_key %}">Xaritada ochish</a>
+    <a class="btn btn-primary" href="{% url 'index' tree.url_key %}" target="_blank" rel="noopener" title="Siz uni faqat ko'ra olasiz, o'zgartira olmaysiz. Shaxsiy shajarani ochish jurnalga yoziladi.">Xaritani ko'rish ↗</a>
+    <a class="btn" href="{% url 'boshqaruv:tree_backup' tree.pk %}">JSON zaxira</a>
     <form method="post">
       {% csrf_token %}
       <input type="hidden" name="action" value="toggle_visibility">
@@ -26,11 +28,94 @@
 
 <section class="kpi-grid kpi-grid-6">
   <div class="kpi kpi-sm"><span class="kpi-label">Shaxslar</span><span class="kpi-value">{{ people_total }}</span></div>
+  <div class="kpi kpi-sm"><span class="kpi-label">Avlodlar</span><span class="kpi-value">{{ generations }}</span></div>
+  <div class="kpi kpi-sm"><span class="kpi-label">30 kunda</span><span class="kpi-value">+{{ metrics.new_30|default:0 }}</span></div>
   <div class="kpi kpi-sm"><span class="kpi-label">Erkak / ayol</span><span class="kpi-value">{{ men }} <small>/ {{ women }}</small></span></div>
-  <div class="kpi kpi-sm"><span class="kpi-label">Yili kiritilgan</span><span class="kpi-value">{{ with_years }}</span></div>
-  <div class="kpi kpi-sm"><span class="kpi-label">Joyi kiritilgan</span><span class="kpi-value">{{ with_place }}</span></div>
   <div class="kpi kpi-sm"><span class="kpi-label">Bog'langan shajaralar</span><span class="kpi-value">{{ linked|length }}</span></div>
-  <div class="kpi kpi-sm"><span class="kpi-label">Moslik nomzodlari</span><span class="kpi-value">{{ matches|length }}</span></div>
+  <div class="kpi kpi-sm"><span class="kpi-label">Oxirgi o'zgarish</span><span class="kpi-value" style="font-size:16px;">{{ metrics.last|date:"d.m.Y"|default:"—" }}</span></div>
+</section>
+
+<div class="adm-grid-2">
+  <section class="panel">
+    <header class="panel-head"><h2 class="panel-title">To'liqlik bali</h2><span class="panel-meta">100 dan</span></header>
+    <div class="tr-big"><b>{{ score.total }}</b><span class="tr-score tr-score-lg"><i style="width: {{ score.total }}%"></i></span></div>
+    <ul class="hbars" style="margin-top:12px;">
+      {% for label, got, max, note in score.parts %}
+      <li><span class="hbar-label" title="{{ note }}">{{ label }} <small class="muted">{{ note }}</small></span><span class="hbar"><i style="width: {% widthratio got max 100 %}%"></i></span><b>{{ got }}/{{ max }}</b></li>
+      {% endfor %}
+    </ul>
+  </section>
+  <section class="panel">
+    <header class="panel-head"><h2 class="panel-title">O'sish</h2><span class="panel-meta">haftasiga qo'shilgan shaxslar, 12 hafta</span></header>
+    <div class="bars" role="img" aria-label="Haftalik o'sish">
+      {% for w in growth %}<span class="bar" title="{{ w.start|date:'d.m' }} haftasi: {{ w.n }} ta"><i style="--h: {{ w.pct }}%"></i></span>{% endfor %}
+    </div>
+    <div class="bars-axis"><span>{{ growth.0.start|date:"d.m" }}</span><span>shu hafta</span></div>
+  </section>
+</div>
+
+<div class="adm-grid-2 adm-grid-wide-left">
+  <section class="panel" id="sozlamalar">
+    <header class="panel-head"><h2 class="panel-title">Sozlamalar</h2></header>
+    <form method="post" class="sf-form" novalidate>
+      {% csrf_token %}<input type="hidden" name="action" value="settings">
+      {% include "shajara/boshqaruv/_field.html" with f=form.name %}
+      {% include "shajara/boshqaruv/_field.html" with f=form.description %}
+      <div class="adm-grid-2">
+        {% include "shajara/boshqaruv/_field.html" with f=form.kind %}
+        {% include "shajara/boshqaruv/_field.html" with f=form.visibility %}
+        {% include "shajara/boshqaruv/_field.html" with f=form.subject %}
+        {% include "shajara/boshqaruv/_field.html" with f=form.era %}
+      </div>
+      <p class="sf-help">Ommaviy ta'limiy shajara avtomatik ravishda ochiq (SEO) sahifaga chiqadi. Oila shajaralari hech qachon chiqmaydi.</p>
+      <button class="btn btn-primary" type="submit">Saqlash</button>
+    </form>
+  </section>
+
+  <section class="panel" id="egasi">
+    <header class="panel-head"><h2 class="panel-title">Egasini almashtirish</h2></header>
+    <p class="panel-note">Masalan, egasi hisobini yo'qotgan yoki shajarani qarindoshiga topshirmoqchi bo'lsa. Yangi egasi shajarani to'liq boshqaradi: sozlamalar, a'zolar, o'chirish.</p>
+    <form method="post" onsubmit="return confirm('Shajara egasi almashtirilsinmi?');">
+      {% csrf_token %}<input type="hidden" name="action" value="owner">
+      <input class="f-input" name="username" placeholder="yangi egasining foydalanuvchi nomi" required autocomplete="off" style="width:100%;">
+      <label class="tr-check"><input type="checkbox" name="keep_old" value="1" checked> @{{ tree.owner.username }} muharrir bo'lib qolsin</label>
+      <button class="btn" type="submit">Egasini almashtirish</button>
+    </form>
+  </section>
+</div>
+
+<section class="panel" id="azolar">
+  <header class="panel-head"><h2 class="panel-title">A'zolar ({{ members|length }}){% if quiz_total %} · {{ quiz_total }} ta test ishlangan{% endif %}</h2></header>
+  {% if members %}
+  <div class="table-wrap">
+    <table class="table">
+      <thead><tr><th>Foydalanuvchi</th><th>Huquqi</th><th>Qo'shilgan</th><th></th></tr></thead>
+      <tbody>
+        {% for m in members %}
+        <tr>
+          <td><a href="{% url 'boshqaruv:user_detail' m.user_id %}">@{{ m.user.username }}</a> <small class="muted">{{ m.user.get_full_name }}</small></td>
+          <td>
+            <form method="post" class="sf-inline">{% csrf_token %}<input type="hidden" name="action" value="member_role"><input type="hidden" name="member" value="{{ m.pk }}">
+              <select class="f-select" name="role" onchange="this.form.submit()" aria-label="Huquqi">{% for v, l in roles %}<option value="{{ v }}"{% if m.role == v %} selected{% endif %}>{{ l }}</option>{% endfor %}</select>
+            </form>
+          </td>
+          <td class="nowrap muted">{{ m.joined_at|date:"d.m.Y" }}</td>
+          <td class="num">
+            <form method="post" onsubmit="return confirm('@{{ m.user.username|escapejs }} shajaradan chiqarilsinmi?');">{% csrf_token %}<input type="hidden" name="action" value="member_remove"><input type="hidden" name="member" value="{{ m.pk }}">
+              <button class="btn btn-danger" type="submit">Chiqarish</button></form>
+          </td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+  {% else %}<p class="empty-line">Hali hech kim qo'shilmagan.</p>{% endif %}
+  <form method="post" class="sf-inline" style="margin-top:12px;">
+    {% csrf_token %}<input type="hidden" name="action" value="member_add">
+    <input class="f-input" name="username" placeholder="foydalanuvchi nomi" required autocomplete="off">
+    <select class="f-select" name="role" aria-label="Huquqi">{% for v, l in roles %}<option value="{{ v }}">{{ l }}</option>{% endfor %}</select>
+    <button class="btn" type="submit">A'zo qo'shish</button>
+  </form>
 </section>
 
 <section class="panel">
@@ -46,17 +131,6 @@
   <p class="panel-note" style="margin:0;">Ochiq sahifaga faqat ommaviy ta'limiy shajaralar chiqariladi{% if not tree.is_learning %} — oila shajaralari hech qachon chiqmaydi{% endif %}.</p>
   {% endif %}
 </section>
-
-{% if members %}
-<section class="panel">
-  <header class="panel-head"><h2 class="panel-title">A'zolar ({{ members|length }}){% if quiz_total %} · {{ quiz_total }} ta test ishlangan{% endif %}</h2></header>
-  <ul class="list">
-    {% for m in members %}
-    <li><a class="list-row" href="{% url 'boshqaruv:user_detail' m.user_id %}"><span class="list-main"><b>@{{ m.user.username }}</b><small>{{ m.joined_at|date:"d.m.Y" }} qo'shilgan</small></span><span class="tag">{{ m.get_role_display }}</span></a></li>
-    {% endfor %}
-  </ul>
-</section>
-{% endif %}
 
 {% if linked %}
 <section class="panel">
@@ -82,7 +156,7 @@
 
 <div class="adm-grid-2 adm-grid-wide-left">
   <section class="panel panel-flush">
-    <header class="panel-head panel-head-pad"><h2 class="panel-title">Shaxslar</h2><span class="panel-meta">{{ people_total }} ta{% if people_total > 300 %}, birinchi 300 tasi{% endif %}</span></header>
+    <header class="panel-head panel-head-pad"><h2 class="panel-title">Shaxslar</h2><span class="panel-meta">{{ people_total }} ta{% if people_total > 300 %}, birinchi 300 tasi{% endif %} · yili bor {{ with_years }}, joyi bor {{ with_place }}</span></header>
     <div class="table-wrap table-scroll">
       <table class="table">
         <thead><tr><th>F.I.Sh</th><th>Jinsi</th><th>Yillari</th><th>Tug'ilgan joyi</th><th>Kiritgan</th></tr></thead>
@@ -93,7 +167,7 @@
             <td class="nowrap muted">{{ p.get_gender_display }}</td>
             <td class="nowrap">{{ p.display_year|default:"—" }}{% if p.death_year %} – {{ p.death_year }}{% endif %}</td>
             <td>{{ p.birth_place|default:p.location|default:"—" }}</td>
-            <td class="nowrap muted">{% if p.added_by_id %}#{{ p.added_by_id }}{% else %}—{% endif %}</td>
+            <td class="nowrap muted">{% if p.added_by_id %}<a href="{% url 'boshqaruv:user_detail' p.added_by_id %}">#{{ p.added_by_id }}</a>{% else %}—{% endif %}</td>
           </tr>
           {% endfor %}
         </tbody>
@@ -115,7 +189,7 @@
 
     <details class="danger-zone">
       <summary>Shajarani o'chirish</summary>
-      <p>Faqat shajara yozuvi o'chadi — shaxslar bazada qoladi va boshqa ulangan shajaralarda ko'rinishda davom etadi. Tasdiqlash uchun nomini yozing: <b>{{ tree.name }}</b></p>
+      <p>O'chirishdan oldin shajara JSON faylga yoziladi va serverda saqlanadi (Shajaralar sahifasining pastida). Shaxslar bazada qoladi va ulangan boshqa shajaralarda ko'rinishda davom etadi. Tasdiqlash uchun nomini yozing: <b>{{ tree.name }}</b></p>
       <form method="post">
         {% csrf_token %}
         <input type="hidden" name="action" value="delete">

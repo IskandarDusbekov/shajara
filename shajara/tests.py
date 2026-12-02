@@ -2546,3 +2546,97 @@ class TrackingAndStatsTests(TestCase):
         row = next(u for u in r.context["page"] if u.pk == self.user.pk)
         self.assertEqual((row.person_count, row.activity_count, row.tree_count), (3, 4, 0))
         self.assertEqual(r.context["page"][0].pk, self.user.pk)
+
+
+class AdminTreeManagementTests(TestCase):
+    """Admin panel → Shajaralar: score, growth filters, settings, owner, members, backup before delete."""
+
+    def setUp(self):
+        import tempfile
+        from django.core.cache import cache
+        from django.test import override_settings
+        from .models import Family
+        cache.clear()
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        self.backups = tmp.name
+        over = override_settings(TREE_BACKUP_DIR=tmp.name)
+        over.enable()
+        self.addCleanup(over.disable)
+        self.admin = User.objects.create_user("tree_admin", password="x", is_staff=True)
+        self.owner = User.objects.create_user("egasi")
+        self.other = User.objects.create_user("qarindosh")
+        father = Person.objects.create(first_name="Ota", gender="erkak", added_by=self.owner, birth_year="1950")
+        mother = Person.objects.create(first_name="Ona", gender="ayol", added_by=self.owner)
+        fam = Family.objects.create(father=father, mother=mother)
+        self.root = Person.objects.create(first_name="Bola", gender="erkak", added_by=self.owner, child_family=fam,
+                                          birth_region="Andijon viloyati")
+        self.tree = Tree.objects.create(owner=self.owner, root_person=self.root, name="Sinov oilasi")
+        lonely = Person.objects.create(first_name="Yolg'iz", gender="erkak", added_by=self.other)
+        self.empty = Tree.objects.create(owner=self.other, root_person=lonely, name="Bo'sh shajara")
+        self.client.force_login(self.admin)
+
+    def test_list_shows_score_and_filters(self):
+        r = self.client.get(reverse("boshqaruv:trees"))
+        row = next(t for t in r.context["page"] if t.pk == self.tree.pk)
+        self.assertEqual((row.people_count, row.new_30), (3, 3))
+        self.assertGreater(row.score, 0)
+        empty = self.client.get(reverse("boshqaruv:trees") + "?status=empty")
+        self.assertEqual([t.pk for t in empty.context["page"]], [self.empty.pk])
+        self.assertEqual(r.context["summary"]["empty"], 1)
+
+    def test_score_parts_add_up(self):
+        from .admin_trees import score
+        s = score({"n": 30, "year": 30, "place": 30, "photo": 30, "stories": 5, "new_30": 0, "last": None}, members=1)
+        self.assertEqual(s["total"], 100)
+        self.assertEqual(score(None)["total"], 0)
+
+    def test_settings_owner_and_members(self):
+        from .models import TreeMember
+        url = reverse("boshqaruv:tree_detail", args=[self.tree.pk])
+        r = self.client.post(url, {"action": "settings", "name": "Yangi nom", "description": "", "kind": "oilaviy",
+                                   "visibility": "private", "subject": "", "era": ""})
+        self.assertRedirects(r, url)
+        self.tree.refresh_from_db()
+        self.assertEqual(self.tree.name, "Yangi nom")
+
+        self.client.post(url, {"action": "member_add", "username": "qarindosh", "role": "kuzatuvchi"})
+        m = TreeMember.objects.get(tree=self.tree, user=self.other)
+        self.assertEqual(m.role, "kuzatuvchi")
+        self.client.post(url, {"action": "member_role", "member": m.pk, "role": "muharrir"})
+        m.refresh_from_db()
+        self.assertEqual(m.role, "muharrir")
+
+        self.client.post(url, {"action": "owner", "username": "qarindosh", "keep_old": "1"})
+        self.tree.refresh_from_db()
+        self.assertEqual(self.tree.owner, self.other)
+        self.assertFalse(TreeMember.objects.filter(tree=self.tree, user=self.other).exists())
+        self.assertEqual(TreeMember.objects.get(tree=self.tree, user=self.owner).role, "muharrir")
+
+        old = TreeMember.objects.get(tree=self.tree, user=self.owner)
+        self.client.post(url, {"action": "member_remove", "member": old.pk})
+        self.assertFalse(TreeMember.objects.filter(tree=self.tree).exists())
+
+    def test_delete_writes_backup_first(self):
+        import json
+        import os
+        url = reverse("boshqaruv:tree_detail", args=[self.tree.pk])
+        self.client.post(url, {"action": "delete", "confirm_name": "noto'g'ri"})
+        self.assertTrue(Tree.objects.filter(pk=self.tree.pk).exists())
+        r = self.client.post(url, {"action": "delete", "confirm_name": "Sinov oilasi"}, follow=True)
+        self.assertFalse(Tree.objects.filter(pk=self.tree.pk).exists())
+        self.assertTrue(Person.objects.filter(pk=self.root.pk).exists())
+        files = os.listdir(self.backups)
+        self.assertEqual(len(files), 1)
+        data = json.load(open(os.path.join(self.backups, files[0]), encoding="utf-8"))
+        self.assertEqual((data["tree_name"], data["owner"], len(data["people"])), ("Sinov oilasi", "egasi", 3))
+        self.assertContains(r, "zaxirasi")
+        dl = self.client.get(reverse("boshqaruv:tree_backup_file", args=[files[0]]))
+        self.assertEqual(dl.status_code, 200)
+        self.assertEqual(self.client.get(reverse("boshqaruv:tree_backup_file", args=["..%2Fx.json"])).status_code, 404)
+
+    def test_backup_download_and_staff_only(self):
+        r = self.client.get(reverse("boshqaruv:tree_backup", args=[self.tree.pk]))
+        self.assertEqual(r.json()["tree_name"], "Sinov oilasi")
+        self.client.force_login(self.owner)
+        self.assertEqual(self.client.get(reverse("boshqaruv:tree_detail", args=[self.tree.pk])).status_code, 404)

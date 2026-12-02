@@ -2,6 +2,7 @@ from django.urls import path
 
 from . import admin_messaging as m
 from . import admin_stats as st
+from . import admin_trees as tr
 from . import admin_views as v
 
 app_name = "boshqaruv"
@@ -22,8 +23,10 @@ urlpatterns = [
     path("telegram/", v.telegram_users, name="telegram_users"),
     path("telegram/rasmlar/", v.telegram_photos_refresh, name="telegram_photos_refresh"),
     path("telegram/<int:pk>/rasm.jpg", v.telegram_photo, name="telegram_photo"),
-    path("shajaralar/", v.tree_list, name="trees"),
-    path("shajaralar/<int:pk>/", v.tree_detail, name="tree_detail"),
+    path("shajaralar/", tr.tree_list, name="trees"),
+    path("shajaralar/<int:pk>/", tr.tree_detail, name="tree_detail"),
+    path("shajaralar/<int:pk>/zaxira.json", tr.tree_backup, name="tree_backup"),
+    path("shajaralar/zaxiralar/<str:name>", tr.backup_file, name="tree_backup_file"),
     path("moslik/", v.match_list, name="matches"),
     path("moslik/ishga-tushirish/", v.match_run, name="match_run"),
     path("moslik/<int:pk>/", v.match_detail, name="match_detail"),
