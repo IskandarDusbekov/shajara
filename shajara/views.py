@@ -183,7 +183,7 @@ def _telegram_choice(request):
     form stays one tap away (?usul=parol) and opens by itself on a form error."""
     from . import telegram_bot
 
-    on = telegram_bot.enabled()
+    on = telegram_bot.signup_open()
     show = on and request.method == "GET" and request.GET.get("usul") != "parol"
     return {"telegram_on": on, "telegram_first": show}
 

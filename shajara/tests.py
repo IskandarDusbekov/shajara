@@ -1904,6 +1904,14 @@ class TelegramSignupTests(TestCase):
         patcher = mock.patch.object(telegram_bot, "call", side_effect=lambda method, **p: self.sent.append((method, p)) or {})
         patcher.start()
         self.addCleanup(patcher.stop)
+        self.set_site(telegram_ok_bot="eshajara_test_bot", telegram_signup=True)
+
+    def set_site(self, **fields):
+        from django.core.cache import cache
+        from .models import SiteSetting
+        SiteSetting.objects.get_or_create(pk=1)
+        SiteSetting.objects.filter(pk=1).update(**fields)
+        cache.delete("site-setting")
 
     def hook(self, update, secret="s3cret", header="s3cret"):
         return self.client.post(reverse("telegram_webhook", args=[secret]), data=json.dumps(update),
@@ -2018,3 +2026,47 @@ class TelegramOffTests(TestCase):
         r = self.client.get(reverse("register"))
         self.assertNotContains(r, 'id="tg-first"')
         self.assertRedirects(self.client.get(reverse("telegram_start")), reverse("register"))
+
+
+@override_settings(TELEGRAM_BOT_TOKEN="123:abc", TELEGRAM_BOT_USERNAME="eshajara_test_bot",
+                   TELEGRAM_WEBHOOK_SECRET="s3cret", SITE_URL="https://e-shajara.uz")
+class TelegramSwitchTests(TestCase):
+    """The Telegram buttons show only for a connected bot, and the admin can close sign-up."""
+
+    def setUp(self):
+        from django.core.cache import cache
+        cache.delete("site-setting")
+        self.admin = User.objects.create_user("bosh", password="pw-12345678", is_staff=True)
+
+    def test_not_connected_bot_stays_hidden(self):
+        self.assertNotContains(self.client.get(reverse("register")), 'id="tg-first"')
+        self.assertNotContains(self.client.get(reverse("login")), "Telegram orqali kirish")
+        self.assertRedirects(self.client.get(reverse("telegram_start")), reverse("register"))
+
+    def test_admin_connects_then_switches_signup_off(self):
+        from unittest import mock
+        from . import telegram_bot
+        self.client.force_login(self.admin)
+        page = self.client.get(reverse("boshqaruv:system"))
+        self.assertContains(page, "Telegram orqali ro'yxatdan o'tish")
+        # a wrong token: refused, buttons stay hidden
+        with mock.patch.object(telegram_bot, "call", return_value=None):
+            r = self.client.post(reverse("boshqaruv:system_telegram"), {"action": "check"}, follow=True)
+        self.assertContains(r, "Token noto")
+        self.assertFalse(telegram_bot.enabled())
+        # the right bot: connected
+        def fake(method, **p):
+            return {"username": "eshajara_test_bot"} if method == "getMe" else True
+        with mock.patch.object(telegram_bot, "call", side_effect=fake):
+            self.client.post(reverse("boshqaruv:system_telegram"), {"action": "check"})
+        self.assertTrue(telegram_bot.signup_open())
+        self.client.logout()
+        self.assertContains(self.client.get(reverse("register")), 'id="tg-first"')
+        # sign-up switched off: register shows the old form, login keeps the Telegram button
+        self.client.force_login(self.admin)
+        self.client.post(reverse("boshqaruv:system_telegram"), {"action": "off"})
+        self.client.logout()
+        self.assertNotContains(self.client.get(reverse("register")), 'id="tg-first"')
+        self.assertContains(self.client.get(reverse("login")), "Telegram orqali kirish")
+        self.assertRedirects(self.client.get(reverse("telegram_start")), reverse("register"))
+        self.assertEqual(self.client.get(reverse("telegram_start") + "?maqsad=kirish").status_code, 200)

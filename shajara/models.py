@@ -972,6 +972,13 @@ class SiteSetting(models.Model):
         "Sitemap'ga qo'shimcha manzillar", blank=True,
         help_text="Har bir manzilni yangi qatordan yozing (masalan: /haqida/ yoki to'liq https://...).",
     )
+    # Telegram sign-up (shajara/telegram_bot.py). The buttons show only once
+    # the bot from .env has been checked and connected (telegram_ok_bot), and
+    # sign-up through it can be switched off here without touching .env.
+    telegram_signup = models.BooleanField("Telegram orqali ro'yxatdan o'tish yoqilgan", default=True)
+    telegram_ok_bot = models.CharField("Ulangan bot", max_length=64, blank=True)
+    telegram_checked_at = models.DateTimeField("Bot oxirgi tekshirilgan", null=True, blank=True)
+    telegram_error = models.CharField("Bot xatosi", max_length=300, blank=True)
     updated_at = models.DateTimeField(auto_now=True)
     updated_by = models.ForeignKey(
         settings.AUTH_USER_MODEL, null=True, blank=True, on_delete=models.SET_NULL, related_name="+",

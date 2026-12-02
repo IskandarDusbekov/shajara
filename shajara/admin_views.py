@@ -1085,7 +1085,50 @@ def system_health(request):
         "failures": failures[:8],
         "unverified": unverified, "total_users": total_users,
         "test_to": request.user.email,
+        "tg": _telegram_status(),
     })
+
+
+def _telegram_status():
+    from . import telegram_bot
+    from .models import SiteSetting, TelegramAccount
+    cfg = SiteSetting.load()
+    return {
+        "configured": telegram_bot.configured(),
+        "connected": telegram_bot.enabled(),
+        "signup": cfg.telegram_signup,
+        "open": telegram_bot.signup_open(),
+        "bot": settings.TELEGRAM_BOT_USERNAME,
+        "error": cfg.telegram_error,
+        "checked_at": cfg.telegram_checked_at,
+        "users": TelegramAccount.objects.count(),
+        "users_7": TelegramAccount.objects.filter(linked_at__gte=timezone.now() - timedelta(days=7)).count(),
+    }
+
+
+@staff_required
+@require_POST
+def system_telegram(request):
+    """Telegram sign-up: check / connect the bot, or switch sign-up on and off."""
+    from . import telegram_bot
+    from .models import SiteSetting
+    action = request.POST.get("action")
+    if action == "check":
+        ok, text = telegram_bot.connect()
+        (messages.success if ok else messages.error)(request, f"Telegram bot: {text}")
+        log_activity(request, "admin_seo_settings", detail=f"Telegram bot tekshiruvi: {text}"[:300])
+    elif action in ("on", "off"):
+        SiteSetting.objects.get_or_create(pk=1)
+        SiteSetting.objects.filter(pk=1).update(telegram_signup=(action == "on"))
+        from django.core.cache import cache
+        cache.delete("site-setting")
+        word = "yoqildi" if action == "on" else "o'chirildi"
+        log_activity(request, "admin_seo_settings", detail=f"Telegram orqali ro'yxatdan o'tish {word}")
+        if action == "on" and not telegram_bot.enabled():
+            messages.warning(request, "Yoqildi, lekin bot hali ulanmagan — tugma saytda bot ulangach chiqadi.")
+        else:
+            messages.success(request, f"Telegram orqali ro'yxatdan o'tish {word}.")
+    return redirect("boshqaruv:system")
 
 
 @staff_required

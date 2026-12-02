@@ -36,8 +36,71 @@ User = get_user_model()
 CONFIRM, DECLINE = "ok", "no"
 
 
-def enabled():
+def configured():
+    """The bot token and username are in .env."""
     return bool(settings.TELEGRAM_BOT_TOKEN and settings.TELEGRAM_BOT_USERNAME)
+
+
+def enabled():
+    """The bot works: configured, and this very bot was checked and connected
+    (manage.py telegram_setup or the admin panel). Until then no Telegram
+    button shows anywhere, so a missing or wrong token never reaches visitors."""
+    if not configured():
+        return False
+    from .models import SiteSetting
+    return SiteSetting.load().telegram_ok_bot.lower() == settings.TELEGRAM_BOT_USERNAME.lower()
+
+
+def signup_open():
+    """New people may sign up through the bot (the admin panel switch)."""
+    if not enabled():
+        return False
+    from .models import SiteSetting
+    return SiteSetting.load().telegram_signup
+
+
+last_error = ""
+
+
+def connect():
+    """Point the bot's webhook at this site and check it. Records the result
+    for enabled() and the admin panel. Returns (ok, message in Uzbek)."""
+    from django.core.cache import cache
+    from django.urls import reverse
+    from django.utils import timezone
+    from .models import SiteSetting
+
+    global last_error
+    last_error = ""
+    if not configured():
+        ok, text = False, ".env da TELEGRAM_BOT_TOKEN va TELEGRAM_BOT_USERNAME yo'q"
+    elif not settings.SITE_URL.startswith("https://"):
+        ok, text = False, ".env da SITE_URL https://... bo'lishi kerak, masalan SITE_URL=https://e-shajara.uz"
+    else:
+        me = call("getMe")
+        if not me:
+            ok, text = False, f"Token noto'g'ri yoki serverdan api.telegram.org ga ulanib bo'lmadi ({last_error})"
+        elif (me.get("username") or "").lower() != settings.TELEGRAM_BOT_USERNAME.lower():
+            ok, text = False, (f"Token @{me.get('username')} botiniki, .env da esa "
+                               f"TELEGRAM_BOT_USERNAME={settings.TELEGRAM_BOT_USERNAME}")
+        else:
+            secret = settings.TELEGRAM_WEBHOOK_SECRET
+            hooked = call("setWebhook", url=settings.SITE_URL + reverse("telegram_webhook", args=[secret]),
+                          secret_token=secret, allowed_updates=["message", "callback_query"], max_connections=10)
+            if hooked is None:
+                ok, text = False, f"Webhook o'rnatilmadi ({last_error})"
+            else:
+                call("setMyDescription", description=(
+                    "e-Shajara — oila shajarasini birga tuzing, yetti avlodni saqlang. "
+                    "Saytga ro'yxatdan o'tish va kirish shu bot orqali."))
+                call("setMyShortDescription", short_description="e-Shajara saytiga kirish va ro'yxatdan o'tish")
+                ok, text = True, f"@{me['username']} ulandi"
+    SiteSetting.objects.get_or_create(pk=1)
+    SiteSetting.objects.filter(pk=1).update(
+        telegram_ok_bot=settings.TELEGRAM_BOT_USERNAME if ok else "",
+        telegram_error="" if ok else text[:300], telegram_checked_at=timezone.now())
+    cache.delete("site-setting")
+    return ok, text
 
 
 def deep_link(token):
@@ -61,14 +124,23 @@ def call(method, **params):
         except Exception:
             detail = ""
         logger.warning("Telegram %s failed: HTTP %s %s", method, exc.code, detail)
+        _note_error(f"HTTP {exc.code} {detail[:150]}")
         return None
     except Exception as exc:
         logger.warning("Telegram %s failed: %s: %s", method, type(exc).__name__, exc)
+        _note_error(f"{type(exc).__name__}: {exc}")
         return None
     if not body.get("ok"):
         logger.warning("Telegram %s refused: %s", method, body.get("description"))
+        _note_error(str(body.get("description")))
         return None
     return body.get("result")
+
+
+def _note_error(text):
+    global last_error
+    token = settings.TELEGRAM_BOT_TOKEN
+    last_error = text.replace(token, "***") if token else text
 
 
 def send(chat_id, text, **extra):
@@ -139,6 +211,11 @@ def _on_start(chat_id, sender, token):
                  {"text": "✅ Ha, men kiryapman", "callback_data": f"{CONFIRM}:{req.token}"},
                  {"text": "❌ Yo'q", "callback_data": f"{DECLINE}:{req.token}"},
              ]]})
+        return
+    if not signup_open():
+        send(chat_id, "Telegram orqali yangi ro'yxatdan o'tish hozircha yopiq. "
+                      f"<a href=\"{_site()}/royxatdan-otish/?usul=parol\">Saytda</a> email va parol bilan "
+                      "ro'yxatdan o'tishingiz mumkin.")
         return
     req.status = TelegramAuthRequest.CONTACT
     req.save(update_fields=["telegram_id", "status"])

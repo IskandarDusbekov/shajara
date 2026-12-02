@@ -44,6 +44,30 @@
       </form>
     </section>
 
+    <section class="panel" id="telegram">
+      <header class="panel-head"><h2 class="panel-title">Telegram orqali ro'yxatdan o'tish</h2></header>
+      <ul class="seo-checks">
+        <li class="{% if tg.configured %}is-ok{% else %}is-warn{% endif %}"><b>.env sozlamasi</b> —
+          {% if tg.configured %}bot @{{ tg.bot }}{% else %}yo'q: <code>TELEGRAM_BOT_TOKEN</code> va <code>TELEGRAM_BOT_USERNAME</code> ni yozing{% endif %}</li>
+        <li class="{% if tg.connected %}is-ok{% else %}is-warn{% endif %}"><b>Bot ulanishi</b> —
+          {% if tg.connected %}ishlayapti{% elif tg.error %}xato: {{ tg.error }}{% else %}hali tekshirilmagan{% endif %}
+          {% if tg.checked_at %}<small>({{ tg.checked_at|date:"d.m H:i" }})</small>{% endif %}</li>
+        <li class="{% if tg.open %}is-ok{% else %}is-warn{% endif %}"><b>Saytda</b> —
+          {% if tg.open %}yangi foydalanuvchilarga asosiy yo'l Telegram{% elif not tg.signup %}o'chirilgan (admin), faqat email va parol{% else %}tugma ko'rinmaydi — bot ulanmagan, faqat email va parol{% endif %}</li>
+        <li><b>Telegram bilan bog'langan hisoblar</b> — {{ tg.users }} ta (7 kunda {{ tg.users_7 }})</li>
+      </ul>
+      <form method="post" action="{% url 'boshqaruv:system_telegram' %}" class="sf-inline">
+        {% csrf_token %}
+        {% if tg.configured %}<button class="btn" type="submit" name="action" value="check">Botni tekshirish va ulash</button>{% endif %}
+        {% if tg.signup %}
+        <button class="btn" type="submit" name="action" value="off">Ro'yxatdan o'tishni o'chirish</button>
+        {% else %}
+        <button class="btn btn-primary" type="submit" name="action" value="on">Ro'yxatdan o'tishni yoqish</button>
+        {% endif %}
+      </form>
+      <p class="panel-note">Tugma saytda faqat bot tekshirilib, ulangandan keyin chiqadi — token noto'g'ri bo'lsa, odamlar uni ko'rmaydi. O'chirilganda Telegram bilan oldin ro'yxatdan o'tganlar baribir bot orqali kira oladi.</p>
+    </section>
+
     <section class="panel">
       <header class="panel-head"><h2 class="panel-title">Tekshiruv</h2></header>
       <ul class="seo-checks">

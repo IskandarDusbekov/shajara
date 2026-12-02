@@ -28,11 +28,11 @@ _ROLES = {value for value, _ in USER_ROLE_CHOICES}
 
 def start_view(request):
     """Make a sign-in attempt for this browser and show the "open Telegram" page."""
-    if not telegram_bot.enabled():
-        return redirect("register")
     if request.user.is_authenticated:
         return redirect("my_trees")
     purpose = "login" if request.GET.get("maqsad") == "kirish" else "register"
+    if not (telegram_bot.enabled() if purpose == "login" else telegram_bot.signup_open()):
+        return redirect("login" if purpose == "login" else "register")
     role = request.GET.get("rol", "")
     source, source_ref = acquisition.for_signup(request.session)
     req = TelegramAuthRequest.issue(purpose, role=role if role in _ROLES else "",
