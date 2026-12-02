@@ -216,6 +216,29 @@
     });
   }
 
+  // ---- email: offer the fix for a common domain typo (the server checks it too) ----
+  var emailInput = form.querySelector('input[name="email"]');
+  var TYPOS = {"gmail.co": 1, "gmail.con": 1, "gmail.cm": 1, "gmail.om": 1, "gmail.comm": 1, "gmail.ru": 1,
+               "gmail.uz": 1, "gmail": 1, "gmial.com": 1, "gmal.com": 1, "gmai.com": 1, "gmil.com": 1,
+               "gamil.com": 1, "gnail.com": 1, "gmaill.com": 1, "gmali.com": 1, "gmeil.com": 1, "jmail.com": 1};
+  if (emailInput) {
+    emailInput.addEventListener("blur", function () {
+      var old = emailInput.parentNode.querySelector(".email-fix");
+      if (old) old.remove();
+      var v = emailInput.value.trim().toLowerCase(), at = v.lastIndexOf("@");
+      if (at < 1 || !TYPOS[v.slice(at + 1)]) return;
+      var fixed = v.slice(0, at) + "@gmail.com";
+      var hint = document.createElement("div");
+      hint.className = "reg-hint email-fix";
+      hint.innerHTML = "Xato yozilmadimi? <a href=\"#\"></a> demoqchimisiz?";
+      hint.querySelector("a").textContent = fixed;
+      hint.querySelector("a").addEventListener("click", function (e) {
+        e.preventDefault(); emailInput.value = fixed; hint.remove();
+      });
+      emailInput.parentNode.insertBefore(hint, emailInput.nextSibling);
+    });
+  }
+
   next.addEventListener("click", function () { if (stepValid(steps[i])) show(i + 1); });
   back.addEventListener("click", function () { show(i - 1); });
   form.addEventListener("submit", function (e) {

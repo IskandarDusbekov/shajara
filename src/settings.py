@@ -11,6 +11,7 @@ https://docs.djangoproject.com/en/6.0/ref/settings/
 """
 
 import os
+import sys
 from pathlib import Path
 
 from django.core.exceptions import ImproperlyConfigured
@@ -219,6 +220,9 @@ EMAIL_USE_SSL = _env_bool('EMAIL_USE_SSL', False)
 if EMAIL_USE_SSL:
     EMAIL_USE_TLS = False
 EMAIL_TIMEOUT = int(os.environ.get('EMAIL_TIMEOUT', '15'))
+# Look up an unfamiliar email domain in DNS before sending it a code (see
+# shajara/email_check.py). Off while running tests, which must not need a network.
+EMAIL_CHECK_DOMAIN = _env_bool('EMAIL_CHECK_DOMAIN', True) and sys.argv[1:2] != ['test']
 DEFAULT_FROM_EMAIL = (
     os.environ.get('DEFAULT_FROM_EMAIL')
     or (f'e-Shajara <{EMAIL_HOST_USER}>' if EMAIL_HOST_USER else 'e-Shajara <noreply@e-shajara.uz>')

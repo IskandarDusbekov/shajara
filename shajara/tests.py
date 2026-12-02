@@ -1834,3 +1834,56 @@ class SignupDoubleSubmitAndResendTests(TestCase):
             self.assertTrue(send_otp_email(otp, retry_delay=0))
         self.assertEqual(send.call_count, 2)
         self.assertFalse(ActivityLog.objects.filter(action="email_failed").exists())
+
+
+class EmailAddressCheckTests(TestCase):
+    """Typos and made-up addresses are refused before any code is sent to them."""
+
+    def register(self, email):
+        return self.client.post(reverse("register"), {
+            "first_name": "Guli", "username": "guli_test", "email": email,
+            "password1": "pw-12345678", "password2": "pw-12345678",
+        })
+
+    def test_typo_domain_is_refused_with_the_fix(self):
+        from django.core import mail
+        r = self.register("aziz.karimov@gmial.com")
+        self.assertEqual(r.status_code, 200)
+        self.assertContains(r, "aziz.karimov@gmail.com")
+        self.assertFalse(User.objects.filter(username="guli_test").exists())
+        self.assertEqual(len(mail.outbox), 0)
+
+    def test_impossible_gmail_name_is_refused(self):
+        for email in ("guli@gmail.com", "test@gmail.com", "a-b-c-d-e@gmail.com"):
+            r = self.register(email)
+            self.assertEqual(r.status_code, 200, email)
+            self.assertContains(r, "class=\"form-error\"", msg_prefix=email)
+        self.assertFalse(User.objects.filter(username="guli_test").exists())
+
+    def test_placeholder_names_on_free_mail_are_refused(self):
+        r = self.register("qwerty@mail.ru")
+        self.assertContains(r, "Bunday email mavjud emas")
+
+    def test_real_looking_addresses_pass(self):
+        from .email_check import check_email_address
+        for email in ("Guli.Rahimova@gmail.com", "gulirahimova+shajara@gmail.com", "guli@mail.ru",
+                      "a@company.uz", "admin@maktab.uz"):
+            self.assertEqual(check_email_address(email), email.lower())
+        r = self.register("guli.rahimova@gmail.com")
+        self.assertRedirects(r, reverse("email_verify"))
+
+    def test_domain_without_mail_server_is_refused(self):
+        from unittest import mock
+        from django import forms
+        from . import email_check
+        with mock.patch.object(email_check, "_domain_receives_mail", return_value=False):
+            with self.assertRaises(forms.ValidationError):
+                email_check.check_email_address("ali@yoq-domen.uz")
+        with mock.patch.object(email_check, "_domain_receives_mail", return_value=None):
+            self.assertEqual(email_check.check_email_address("ali@yoq-domen.uz"), "ali@yoq-domen.uz")
+
+    def test_email_setup_form_checks_too(self):
+        user = User.objects.create_user("emailsiz", password="pw-12345678")
+        self.client.force_login(user)
+        r = self.client.post(reverse("email_setup"), {"email": "emailsiz@gmail.con"})
+        self.assertContains(r, "emailsiz@gmail.com")

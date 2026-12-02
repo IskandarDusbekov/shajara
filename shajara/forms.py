@@ -6,6 +6,7 @@ from django import forms
 from django.contrib.auth import get_user_model
 from django.contrib.auth.forms import AuthenticationForm
 
+from .email_check import check_email_address
 from .models import (
     INVITE_TTL_CHOICES, MEMBER_ROLE_CHOICES, REGION_CHOICES, RELATION_CHOICES, TREE_KIND_CHOICES,
     USER_ROLE_CHOICES, VISIBILITY_CHOICES, ConnectionRequest, Person, Tree,
@@ -52,7 +53,9 @@ def check_password_strength(pw):
 
 
 def _validate_unique_email(email, exclude_user=None):
-    email = email.strip().lower()
+    # Typos and made-up addresses first: a code sent to them bounces, and many
+    # bounces get the site's mail account blocked.
+    email = check_email_address(email)
     qs = User.objects.filter(email__iexact=email)
     if exclude_user:
         qs = qs.exclude(pk=exclude_user.pk)
