@@ -694,7 +694,12 @@ def profile_view(request):
         profile.save(update_fields=["region", "district", "phone", "role"])
         messages.success(request, "Profilingiz saqlandi.")
         return redirect("profile")
+    from django.conf import settings
+    from .models import TelegramAccount
     return render(request, "shajara/profile.html", {
+        "tg": TelegramAccount.objects.filter(user=request.user).first(),
+        "tg_bot": settings.TELEGRAM_BOT_USERNAME,
+        "password_form": SetNewPasswordForm(),
         "region_form": region_form, "profile_region": profile.get_region_display() if profile.region else "",
         "trees_count": trees.count(),
         "shared_count": request.user.tree_memberships.count(),
@@ -704,6 +709,30 @@ def profile_view(request):
         "sent_count": request.user.sent_requests.count(),
         "accepted_count": request.user.sent_requests.filter(status="accepted").count(),
     })
+
+
+@login_required
+@require_POST
+def telegram_password_view(request):
+    """Someone who signs in through Telegram may also set a password (to sign
+    in with name + password too). Telegram already proved who they are, so no
+    old password is asked."""
+    from django.contrib.auth import update_session_auth_hash
+    from .models import TelegramAccount
+
+    if not TelegramAccount.objects.filter(user=request.user).exists():
+        return redirect("profile")
+    form = SetNewPasswordForm(request.POST)
+    if form.is_valid():
+        request.user.set_password(form.cleaned_data["password1"])
+        request.user.save(update_fields=["password"])
+        update_session_auth_hash(request, request.user)
+        log_activity(request, "password_reset", detail="Telegram foydalanuvchisi parol o'rnatdi")
+        messages.success(request, f"Parol saqlandi. Endi «{request.user.username}» nomi va parol bilan ham kira olasiz.")
+    else:
+        errors = [e for errs in form.errors.values() for e in errs]
+        messages.error(request, " ".join(errors) or "Parolni saqlab bo'lmadi.")
+    return redirect(f"{reverse('profile')}#xavfsizlik")
 
 
 # ------------------------------------------------------------------- tree --

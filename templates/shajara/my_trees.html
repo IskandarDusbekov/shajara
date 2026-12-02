@@ -3,7 +3,7 @@
 {% block body %}
 {% include "shajara/_header.html" %}
 <main class="pf-shell">
-  {% if not email_verified %}
+  {% if not email_verified and not tg_user %}
   <a class="verify-banner" href="{% url 'email_setup' %}">
     <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M4 6h16v12H4z"/><path d="m4 7 8 6 8-6"/></svg>
     <span class="verify-banner-text"><b>Emailingizni tasdiqlang.</b> Parolingizni unutsangiz, uni tiklash uchun tasdiqlangan email kerak bo'ladi.</span>

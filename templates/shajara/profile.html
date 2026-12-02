@@ -66,8 +66,34 @@
     </div>
   </form>
 
-  <section class="pf-card pf-formcard">
+  <section class="pf-card pf-formcard" id="xavfsizlik">
     <h2 class="pf-section-head">{% include "shajara/_icon.html" with name="shield" %}Hisob xavfsizligi</h2>
+    {% if tg %}
+    <dl class="verify-list" style="margin-top:10px;">
+      <div><dt>Kirish usuli</dt><dd><span class="pf-score">Telegram</span>{% if tg_bot %} — <a href="https://t.me/{{ tg_bot }}" target="_blank" rel="noopener">@{{ tg_bot }}</a>{% endif %}</dd></div>
+      {% if tg.tg_username %}<div><dt>Telegram</dt><dd>@{{ tg.tg_username }}</dd></div>{% endif %}
+      {% if tg.phone %}<div><dt>Raqam</dt><dd>{{ tg.phone }} <span class="pf-score">Tasdiqlangan</span></dd></div>{% endif %}
+      <div><dt>Foydalanuvchi nomi</dt><dd>{{ request.user.username }}</dd></div>
+      <div><dt>Parol</dt><dd>{% if request.user.has_usable_password %}<span class="pf-score">O'rnatilgan</span>{% else %}o'rnatilmagan — kerak emas{% endif %}</dd></div>
+    </dl>
+    <p class="pf-help">Saytga kirish uchun kirish sahifasida <b>«Telegram orqali kirish»</b> tugmasini bosing — parol ham, kod ham kerak emas. Telegram'ingizga kirish imkoni bor ekan, hisobingizni yo'qotmaysiz.</p>
+    <details style="margin-top:12px;">
+      <summary class="pf-label" style="cursor:pointer;">{% if request.user.has_usable_password %}Parolni almashtirish{% else %}Parol qo'yish (ixtiyoriy){% endif %}</summary>
+      <p class="pf-help">Parol qo'ysangiz, Telegram'siz ham — «{{ request.user.username }}» nomi va parol bilan kira olasiz.</p>
+      <form method="post" action="{% url 'telegram_password' %}" novalidate style="max-width:340px;">
+        {% csrf_token %}
+        {{ password_form.password1 }}
+        {{ password_form.password2 }}
+        <div class="pf-actions" style="margin-top:10px;"><button class="pf-btn pf-btn-primary" type="submit">Parolni saqlash</button></div>
+      </form>
+    </details>
+    <dl class="verify-list" style="margin-top:14px;">
+      <div><dt>Email <small>(ixtiyoriy)</small></dt><dd>{{ request.user.email|default:"kiritilmagan" }}{% if email_verified %} <span class="pf-score">Tasdiqlangan</span>{% endif %}</dd></div>
+    </dl>
+    {% if not email_verified %}
+    <div class="pf-actions" style="margin-top:10px;"><a class="pf-btn" href="{% url 'email_setup' %}">{% if request.user.email %}Emailni tasdiqlash{% else %}Email qo'shish{% endif %}</a></div>
+    {% endif %}
+    {% else %}
     <dl class="verify-list" style="margin-top:10px;">
       <div><dt>Email</dt><dd>{{ request.user.email|default:"kiritilmagan" }}</dd></div>
       <div><dt>Email holati</dt><dd>{% if email_verified %}<span class="pf-score">Tasdiqlangan</span>{% else %}<span class="pf-score is-low">Tasdiqlanmagan</span>{% endif %}</dd></div>
@@ -77,6 +103,7 @@
     <div class="pf-actions" style="margin-top:12px;">
       <a class="pf-btn pf-btn-primary" href="{% url 'email_setup' %}">Emailni tasdiqlash</a>
     </div>
+    {% endif %}
     {% endif %}
   </section>
 </main>

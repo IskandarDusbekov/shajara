@@ -32,6 +32,7 @@ urlpatterns = [
     path("telegram/webhook/<str:secret>/", telegram_views.webhook_view, name="telegram_webhook"),
     path("chiqish/", views.logout_view, name="logout"),
     path("profil/", views.profile_view, name="profile"),
+    path("profil/parol/", views.telegram_password_view, name="telegram_password"),
     path("tanishuv/tugadi/", views.tour_done_view, name="tour_done"),
 
     path("email/tasdiqlash/", views.email_setup_view, name="email_setup"),

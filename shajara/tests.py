@@ -2162,3 +2162,41 @@ class TelegramAdminPageTests(TestCase):
             telegram_bot.handle_update({"message": {"chat": {"id": 888, "type": "private"}, "from": {"id": 888, "first_name": "Ali"},
                                                     "contact": {"user_id": 888, "phone_number": "998900000001", "first_name": "Ali"}}})
         self.assertEqual(fetch.call_count, 1)
+
+
+class TelegramProfileTests(TestCase):
+    """A Telegram account's profile talks about Telegram, not email recovery."""
+
+    def setUp(self):
+        from .models import TelegramAccount, UserProfile
+        self.user = User.objects.create_user("tg_odam", first_name="Ali")
+        self.user.set_unusable_password()
+        self.user.save()
+        UserProfile.objects.create(user=self.user)
+        TelegramAccount.objects.create(user=self.user, telegram_id=4242, tg_username="ali_tg", phone="+998901112233")
+        self.client.force_login(self.user)
+
+    def test_profile_and_trees_page(self):
+        r = self.client.get(reverse("profile"))
+        self.assertContains(r, "Telegram orqali kirish")
+        self.assertContains(r, "+998901112233")
+        self.assertNotContains(r, "faqat tasdiqlangan email orqali tiklash")
+        self.assertNotContains(self.client.get(reverse("my_trees")), "Emailingizni tasdiqlang")
+
+    def test_can_set_a_password_without_the_old_one(self):
+        r = self.client.post(reverse("telegram_password"), {"password1": "yangi-parol-12", "password2": "yangi-parol-12"})
+        self.assertRedirects(r, reverse("profile") + "#xavfsizlik", fetch_redirect_response=False)
+        self.user.refresh_from_db()
+        self.assertTrue(self.user.check_password("yangi-parol-12"))
+        # still signed in after the password change
+        self.assertEqual(self.client.get(reverse("profile")).status_code, 200)
+        r = self.client.post(reverse("telegram_password"), {"password1": "qisqa", "password2": "qisqa"}, follow=True)
+        self.assertContains(r, "pf-alert-bad")
+
+    def test_password_users_cannot_skip_the_old_password(self):
+        other = User.objects.create_user("parolli", password="eski-parol-123")
+        self.client.force_login(other)
+        self.client.post(reverse("telegram_password"), {"password1": "yangi-parol-12", "password2": "yangi-parol-12"})
+        other.refresh_from_db()
+        self.assertTrue(other.check_password("eski-parol-123"))
+        self.assertContains(self.client.get(reverse("profile")), "faqat tasdiqlangan email orqali tiklash")
