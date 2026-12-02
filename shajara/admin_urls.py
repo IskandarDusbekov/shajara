@@ -1,5 +1,6 @@
 from django.urls import path
 
+from . import admin_config as cf
 from . import admin_messaging as m
 from . import admin_stats as st
 from . import admin_trees as tr
@@ -39,6 +40,7 @@ urlpatterns = [
     path("seo/", v.seo_pages, name="seo"),
     path("seo/sozlamalar/", v.seo_settings, name="seo_settings"),
     path("seo/fayllar/", v.seo_files, name="seo_files"),
+    path("sozlamalar/", cf.settings_page, name="config"),
     path("tizim/", v.system_health, name="system"),
     path("tizim/test-xat/", v.system_test_email, name="system_test_email"),
     path("tizim/telegram/", v.system_telegram, name="system_telegram"),

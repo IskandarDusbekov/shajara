@@ -2640,3 +2640,122 @@ class AdminTreeManagementTests(TestCase):
         self.assertEqual(r.json()["tree_name"], "Sinov oilasi")
         self.client.force_login(self.owner)
         self.assertEqual(self.client.get(reverse("boshqaruv:tree_detail", args=[self.tree.pk])).status_code, 404)
+
+
+class ConfigSettingsTests(TestCase):
+    """Admin panel → Sozlamalar: values in the database, defaults in code, applied on the site."""
+
+    def setUp(self):
+        from . import config
+        config.forget()
+        self.addCleanup(config.forget)
+        self.admin = User.objects.create_user("cfg_admin", password="x", is_staff=True)
+
+    def test_defaults_coerce_and_save(self):
+        from . import config
+        from .models import ConfigValue
+        self.assertEqual(config.get("max_active_invites"), 20)
+        with self.assertRaises(ValueError):
+            config.coerce(config.BY_KEY["photo_max_mb"], "99")
+        with self.assertRaises(ValueError):
+            config.coerce(config.BY_KEY["bot_welcome"], "   ")
+        self.assertEqual(config.coerce(config.BY_KEY["match_name_gate"], "0,9"), 0.9)
+        config.save({"max_active_invites": 3})
+        self.assertEqual(config.get("max_active_invites"), 3)
+        config.save({"max_active_invites": 20})          # back to default → row removed
+        self.assertFalse(ConfigValue.objects.exists())
+        ConfigValue.objects.create(key="online_minutes", value="buzuq")   # broken value → default
+        config.forget()
+        self.assertEqual(config.get("online_minutes"), 5)
+
+    def test_settings_page_is_staff_only_and_saves(self):
+        from . import config
+        from .models import ActivityLog
+        url = reverse("boshqaruv:config")
+        plain = User.objects.create_user("oddiy", password="x")
+        self.client.force_login(plain)
+        self.assertNotEqual(self.client.get(url).status_code, 200)
+        self.client.force_login(self.admin)
+        r = self.client.get(url)
+        self.assertContains(r, "Cheklovlar")
+        self.assertContains(r, "Texnik ishlar rejimi")
+        data = {"section": "limits", "max_active_invites": "30", "photo_max_mb": "15", "photos_per_upload": "10",
+                "photos_per_person": "20", "photos_per_day": "60", "map_image_max_mb": "20",
+                "resend_cooldown": "60", "online_minutes": "5"}
+        r = self.client.post(url, {**data, "photo_max_mb": "99"})
+        self.assertContains(r, "1 dan 24 gacha")
+        self.assertEqual(config.get("max_active_invites"), 20)   # nothing saved while one field is wrong
+        self.client.post(url, data)
+        self.assertEqual(config.get("max_active_invites"), 30)
+        self.assertTrue(ActivityLog.objects.filter(action="admin_config", user=self.admin).exists())
+        self.assertContains(self.client.get(url), "o'zgartirilgan")
+        self.client.post(url, {"reset": "max_active_invites"})
+        self.assertEqual(config.get("max_active_invites"), 20)
+        # an unticked checkbox means "off"
+        self.client.post(url, {"section": "tech", "maintenance_text": "Tez qaytamiz", "error_alerts_on": "on"})
+        self.assertFalse(config.get("maintenance_on"))
+        self.assertTrue(config.get("error_alerts_on"))
+
+    def test_maintenance_mode_closes_site_but_not_for_staff(self):
+        from . import config
+        config.save({"maintenance_on": True, "maintenance_text": "Ertaga ochamiz"})
+        r = self.client.get(reverse("landing"))
+        self.assertEqual(r.status_code, 503)
+        self.assertContains(r, "Ertaga ochamiz", status_code=503)
+        self.assertEqual(self.client.get(reverse("login")).status_code, 200)
+        self.client.force_login(self.admin)
+        self.assertNotEqual(self.client.get(reverse("landing")).status_code, 503)
+
+    def test_password_signup_can_be_closed(self):
+        from . import config
+        config.save({"signup_password_open": False})
+        r = self.client.get(reverse("register"))
+        self.assertContains(r, "vaqtincha yopiq")
+        r = self.client.post(reverse("register"), {"username": "yangi", "password1": "Qwerty!2345",
+                                                   "password2": "Qwerty!2345"})
+        self.assertRedirects(r, reverse("register"), fetch_redirect_response=False)
+        self.assertFalse(User.objects.filter(username="yangi").exists())
+
+    def test_bot_welcome_text_comes_from_settings(self):
+        from unittest import mock
+        from django.test import override_settings
+        over = override_settings(TELEGRAM_BOT_TOKEN="123:abc", TELEGRAM_BOT_USERNAME="eshajara_test_bot",
+                                 TELEGRAM_WEBHOOK_SECRET="s3cret", SITE_URL="https://e-shajara.uz")
+        over.enable()
+        self.addCleanup(over.disable)
+        from django.core.cache import cache
+        from . import config, telegram_bot
+        from .models import SiteSetting
+        SiteSetting.objects.get_or_create(pk=1)
+        SiteSetting.objects.filter(pk=1).update(telegram_ok_bot="eshajara_test_bot", telegram_signup=True)
+        cache.delete("site-setting")
+        config.save({"bot_welcome": "Salom, **do'st**!"})
+        sent = []
+        with mock.patch.object(telegram_bot, "call", side_effect=lambda m, **p: sent.append(p) or {}):
+            self.client.post(reverse("telegram_webhook", args=["s3cret"]), content_type="application/json",
+                             data=json.dumps({"update_id": 1, "message": {
+                                 "message_id": 1, "chat": {"id": 5, "type": "private"},
+                                 "from": {"id": 5, "first_name": "A"}, "text": "/start"}}),
+                             HTTP_X_TELEGRAM_BOT_API_SECRET_TOKEN="s3cret")
+        self.assertTrue(any("Salom, <b>do'st</b>!" in p.get("text", "") for p in sent), sent)
+
+    def test_error_alert_is_throttled(self):
+        from unittest import mock
+        from django.core.cache import cache
+        from django.test import RequestFactory
+        from . import config, maintenance
+        cache.clear()
+        request = RequestFactory().get("/xato/")
+        with mock.patch.object(maintenance.threading, "Thread") as thread:
+            try:
+                raise RuntimeError("boom")
+            except RuntimeError:
+                maintenance.on_request_exception(None, request=request)
+            self.assertFalse(thread.called)               # alerts off by default
+            config.save({"error_alerts_on": True})
+            for _ in range(3):
+                try:
+                    raise RuntimeError("boom")
+                except RuntimeError:
+                    maintenance.on_request_exception(None, request=request)
+            self.assertEqual(thread.call_count, 1)

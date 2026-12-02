@@ -159,6 +159,18 @@ def send(chat_id, text, **extra):
                 disable_web_page_preview=True, **extra)
 
 
+def admin_text(key):
+    """A bot message the admin panel may reword (Sozlamalar → Bot matnlari):
+    plain text, escaped, **bold** allowed."""
+    from .config import get as config_get
+    from .messaging import render_text
+    return render_text(config_get(key), None)
+
+
+def _site_host():
+    return _site().split("://", 1)[-1]
+
+
 def _site():
     return (settings.SITE_URL or "https://e-shajara.uz").rstrip("/")
 
@@ -201,9 +213,7 @@ def _open_request(token):
 
 def _on_start(chat_id, sender, token):
     if not token:
-        send(chat_id, "Assalomu alaykum! Bu <b>e-Shajara</b> — oila shajarasini tuzish platformasi boti.\n\n"
-                      f"Ro'yxatdan o'tish uchun <a href=\"{_site()}/royxatdan-otish/\">saytga kiring</a> "
-                      "va «Telegram orqali» tugmasini bosing.")
+        send(chat_id, admin_text("bot_welcome") + f"\n\n<a href=\"{_site()}/royxatdan-otish/\">{_site_host()}</a>")
         return
     req = _open_request(token)
     if req is None:
@@ -229,9 +239,7 @@ def _on_start(chat_id, sender, token):
              ]]})
         return
     if not signup_open():
-        send(chat_id, "Telegram orqali yangi ro'yxatdan o'tish hozircha yopiq. "
-                      f"<a href=\"{_site()}/royxatdan-otish/?usul=parol\">Saytda</a> email va parol bilan "
-                      "ro'yxatdan o'tishingiz mumkin.")
+        send(chat_id, admin_text("bot_signup_closed"))
         return
     req.status = TelegramAuthRequest.CONTACT
     req.save(update_fields=["telegram_id", "status"])
@@ -264,8 +272,7 @@ def _on_contact(chat_id, sender, contact):
     req.save(update_fields=["user", "is_new_user", "status"])
     if created:
         fetch_photo_later(tg_id)
-    send(chat_id, "✅ Tayyor! Endi brauzerga — e-Shajara sahifasiga qayting, u o'zi ochiladi.\n\n"
-                  "Keyingi safar ham saytga shu bot orqali kirasiz.",
+    send(chat_id, admin_text("bot_registered") + "\n\nKeyingi safar ham saytga shu bot orqali kirasiz.",
          reply_markup={"remove_keyboard": True})
 
 

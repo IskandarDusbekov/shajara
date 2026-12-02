@@ -31,7 +31,8 @@ def resend_wait(user, purpose):
     last = EmailOTP.objects.filter(user=user, purpose=purpose).order_by("-created_at").first()
     if not last:
         return 0
-    left = (last.created_at + RESEND_COOLDOWN - timezone.now()).total_seconds()
+    from .config import get as config_get
+    left = (last.created_at + timedelta(seconds=config_get("resend_cooldown")) - timezone.now()).total_seconds()
     return max(0, int(left + 0.999))
 
 

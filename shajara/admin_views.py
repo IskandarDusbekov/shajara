@@ -222,8 +222,8 @@ def dashboard(request):
     for t in big_trees:
         t.pct = round(t.people_count / (peak_tree or 1) * 100)
 
-    u = get_unified(AUTO_MERGE_SCORE)
-    regions = region_insights.build(u, AUTO_MERGE_SCORE)
+    u = get_unified(_unified_score())
+    regions = region_insights.build(u, _unified_score())
     stats["online"] = regions["totals"]["online"]
     stats["users_known_pct"] = regions["totals"]["users_known_pct"]
     region_rank = sorted((regions["rows"][n] for n in REGION_NAMES), key=lambda r: (-r["users"], -r["trees"], r["name"]))
@@ -632,6 +632,11 @@ from .unified import AUTO_MERGE_SCORE, get_unified  # noqa: E402
 from . import region_insights  # noqa: E402
 
 THRESHOLDS = (55, 70, 85)
+
+
+def _unified_score():
+    from .config import get as config_get
+    return config_get("unified_score")
 MAP_METRICS = [
     ("users", "Ro'yxatdan o'tganlar", "profilida shu viloyatni tanlagan foydalanuvchilar"),
     ("online", "Hozir onlayn", "so'nggi 5 daqiqada saytda bo'lganlar"),
@@ -643,10 +648,10 @@ MAP_METRICS = [
 
 def _threshold(request):
     try:
-        value = int(request.GET.get("chegara", AUTO_MERGE_SCORE))
+        value = int(request.GET.get("chegara", _unified_score()))
     except ValueError:
-        value = AUTO_MERGE_SCORE
-    return value if value in THRESHOLDS else AUTO_MERGE_SCORE
+        value = _unified_score()
+    return value if value in THRESHOLDS else _unified_score()
 
 
 @staff_required
@@ -675,7 +680,7 @@ def region_map(request):
 @staff_required
 def region_map_live(request):
     """Online counts for the map and dashboard, polled every few seconds."""
-    u = get_unified(AUTO_MERGE_SCORE)
+    u = get_unified(_unified_score())
     if not hasattr(u, "user_regions"):
         u.region_stats()
     return JsonResponse(region_insights.live_counts(u.user_regions))

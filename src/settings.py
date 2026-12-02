@@ -98,6 +98,7 @@ MIDDLEWARE = [
     'django.contrib.messages.middleware.MessageMiddleware',
     'shajara.acquisition.AcquisitionMiddleware',
     'shajara.presence.PresenceMiddleware',
+    'shajara.maintenance.MaintenanceMiddleware',
     'django.middleware.clickjacking.XFrameOptionsMiddleware',
 ]
 

@@ -82,7 +82,8 @@ class MapImageForm(forms.Form):
 
     def clean_image(self):
         f = self.cleaned_data["image"]
-        if f.size > MAX_IMAGE_BYTES:
+        from .config import mb
+        if f.size > mb("map_image_max_mb"):
             raise forms.ValidationError("Rasm 20 MB dan katta bo'lmasin.")
         try:
             img = Image.open(f)

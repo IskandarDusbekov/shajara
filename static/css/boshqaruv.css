@@ -699,3 +699,13 @@ html.app-light .leaf-node[data-merged]::after { color: #fff; background: #b9875c
 .tr-big b { font-size: 34px; color: var(--a-strong); font-variant-numeric: tabular-nums; }
 .tr-score-lg { flex: 1; width: auto; height: 10px; }
 .tr-check { display: flex; align-items: center; gap: 8px; margin: 10px 0; font-size: 13px; color: var(--a-muted); }
+
+/* ---- Sozlamalar ---- */
+.cf-nav { position: sticky; top: 0; z-index: 4; padding: 8px 0; background: var(--a-bg, transparent); }
+.cf-row { display: grid; grid-template-columns: minmax(0, 1fr) 210px; gap: 16px; align-items: start; padding: 12px 0; border-bottom: 1px solid var(--a-line); }
+.cf-row:last-of-type { border-bottom: 0; margin-bottom: 10px; }
+.cf-row .sf-field, .cf-row .sf-switch { margin: 0; }
+.cf-meta { display: flex; flex-direction: column; align-items: flex-end; gap: 6px; padding-top: 22px; text-align: right; font-size: 12px; }
+.cf-num { max-width: 160px; }
+.cf-reset { font-size: 12px; padding: 4px 10px; }
+@media (max-width: 720px) { .cf-row { grid-template-columns: 1fr; } .cf-meta { align-items: flex-start; padding-top: 0; text-align: left; } }

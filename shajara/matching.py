@@ -282,10 +282,13 @@ def score_pair(graph, a_id, b_id):
     parts, penalty = [], 0
 
     # 1. First name — a gate as well as evidence.
+    from .config import values as config_values
+    cfg = config_values()
+    gate, year_window, year_reject = cfg["match_name_gate"], cfg["match_year_window"], cfg["match_year_reject"]
     first = jaro_winkler(fold(a.first_name), fold(b.first_name))
-    if first < FIRST_NAME_GATE:
+    if first < gate:
         return None
-    parts.append(_criterion("first_name", "Ism", 25, (first - FIRST_NAME_GATE) / (1 - FIRST_NAME_GATE) * 0.4 + 0.6
+    parts.append(_criterion("first_name", "Ism", 25, (first - gate) / (1 - gate) * 0.4 + 0.6
                             if first < 1 else 1.0, f"{a.first_name} ↔ {b.first_name} ({round(first * 100)}%)"))
 
     # 2. Surname root.
@@ -303,17 +306,17 @@ def score_pair(graph, a_id, b_id):
         year_of(b.birth_date.year if b.birth_date else b.birth_year)
     if ya and yb:
         diff = abs(ya - yb)
-        if diff > YEAR_REJECT:
+        if diff > year_reject:
             return None
-        share = 1 - diff / (YEAR_WINDOW + 1) if diff <= YEAR_WINDOW else 0.0
+        share = 1 - diff / (year_window + 1) if diff <= year_window else 0.0
         parts.append(_criterion("birth", "Tug'ilgan yili", 14, share, f"{ya} ↔ {yb} (farq {diff} yil)"))
     else:
         parts.append(_criterion("birth", "Tug'ilgan yili", 14, 0, "bir tomonda noma'lum"))
     da, db = year_of(a.death_year), year_of(b.death_year)
     if da and db:
         diff = abs(da - db)
-        share = 1 - diff / (YEAR_WINDOW + 1) if diff <= YEAR_WINDOW else 0.0
-        if diff > YEAR_REJECT:
+        share = 1 - diff / (year_window + 1) if diff <= year_window else 0.0
+        if diff > year_reject:
             penalty += 8
         parts.append(_criterion("death", "Vafot etgan yili", 6, share, f"{da} ↔ {db} (farq {diff} yil)"))
     else:
@@ -462,9 +465,11 @@ def run_matching(triggered_by=None):
                 if result:
                     scored[(a_id, b_id)] = result
 
+    from .config import get as config_get
+    min_score = config_get("match_min_score")
     found = {}
     for (a_id, b_id), (score, parts) in apply_structure(graph, scored).items():
-        if score >= MIN_SCORE:
+        if score >= min_score:
             found[MatchCandidate.key_for(a_id, b_id)] = (a_id, b_id, (score, parts))
 
     new = 0

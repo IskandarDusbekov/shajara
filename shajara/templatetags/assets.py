@@ -29,3 +29,10 @@ def static_v(path):
     except (OSError, ValueError):
         pass
     return url
+
+
+@register.simple_tag
+def cfg(key):
+    """A setting from Boshqaruv → Sozlamalar, e.g. {% cfg "photo_max_mb" %}."""
+    from shajara.config import get
+    return get(key)

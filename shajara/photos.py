@@ -26,6 +26,7 @@ from django.urls import reverse
 from django.views.decorators.http import require_POST
 from PIL import Image, ImageOps, UnidentifiedImageError
 
+from . import config
 from .activity import log_activity
 from .models import Person, PersonPhoto, PersonStory, Tree
 from .tree import can_view_tree, person_ids_in_tree, tree_role
@@ -34,13 +35,22 @@ MAX_PHOTO_BYTES = 15 * 1024 * 1024
 MAX_PHOTOS_PER_UPLOAD = 10
 MAX_PHOTOS_PER_PERSON = 20      # a person's page is a family album, not a photo dump
 MAX_PHOTOS_PER_DAY = 60         # one account, all trees, last 24 hours
+# The numbers above are the defaults; the admin panel can change them (config.py).
+
+
+def max_photo_bytes():
+    return config.mb("photo_max_mb")
+
+
+def per_person():
+    return config.get("photos_per_person")
 MAX_SIDE = 2000
 Image.MAX_IMAGE_PIXELS = 60_000_000     # refuse decompression bombs
 
 
 def clean_image(upload):
     """ContentFile with a re-encoded JPEG, or None if `upload` isn't a usable picture."""
-    if not upload or upload.size > MAX_PHOTO_BYTES:
+    if not upload or upload.size > max_photo_bytes():
         return None
     try:
         upload.seek(0)
@@ -67,10 +77,10 @@ def room_for(request, person):
     """How many more pictures may be added to `person` by this user right now."""
     from datetime import timedelta
     from django.utils import timezone
-    left_here = MAX_PHOTOS_PER_PERSON - PersonPhoto.objects.filter(person=person).count()
+    left_here = per_person() - PersonPhoto.objects.filter(person=person).count()
     today = PersonPhoto.objects.filter(uploaded_by=request.user,
                                        created_at__gte=timezone.now() - timedelta(days=1)).count()
-    return max(0, min(MAX_PHOTOS_PER_UPLOAD, left_here, MAX_PHOTOS_PER_DAY - today))
+    return max(0, min(config.get("photos_per_upload"), left_here, config.get("photos_per_day") - today))
 
 
 def attach_photos(request, person, files, caption="", when="", story=None):
@@ -111,8 +121,8 @@ def report(request, saved, rejected):
     if saved:
         messages.success(request, f"{saved} ta surat qo'shildi." if saved > 1 else "Surat qo'shildi.")
     if getattr(request, "photo_limit_hit", False):
-        messages.error(request, f"Cheklov: bir kishiga ko'pi bilan {MAX_PHOTOS_PER_PERSON} ta surat, bir yuklashda "
-                                f"{MAX_PHOTOS_PER_UPLOAD} ta, bir kunda {MAX_PHOTOS_PER_DAY} ta. Ortiqchasi qo'shilmadi — "
+        messages.error(request, f"Cheklov: bir kishiga ko'pi bilan {per_person()} ta surat, bir yuklashda "
+                                f"{config.get('photos_per_upload')} ta, bir kunda {config.get('photos_per_day')} ta. Ortiqchasi qo'shilmadi — "
                                 "eng yaxshilarini tanlang yoki keraksizini o'chiring.")
     elif rejected:
         messages.error(request, f"{rejected} ta fayl qo'shilmadi: u rasm emas yoki 15 MB dan katta "

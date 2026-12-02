@@ -156,7 +156,7 @@
           <span class="pd-drop-ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 16V4"/><path d="m7 9 5-5 5 5"/><path d="M20 16v3a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2v-3"/></svg></span>
           <span class="pd-drop-btn">Suratlarni tanlash</span>
           <span class="pd-drop-hint" id="gal-count">yoki shu yerga tashlang · telefonda kamera bilan eski suratni rasmga oling</span>
-          <small>Bir vaqtda 10 tagacha · har biri 15 MB gacha · JPG yoki PNG</small>
+          <small>Bir vaqtda {% cfg "photos_per_upload" %} tagacha · har biri {% cfg "photo_max_mb" %} MB gacha · JPG yoki PNG</small>
         </label>
         <div class="pd-preview" id="gal-preview"></div>
         <div class="pf-row">

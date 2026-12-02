@@ -27,7 +27,7 @@ from .forms import InviteForm, MemberRoleForm
 from .models import MEMBER_ROLE_HELP, QuizAttempt, Tree, TreeInvite, TreeMember
 from .tree import tree_role
 
-MAX_ACTIVE_INVITES = 20
+MAX_ACTIVE_INVITES = 20   # default; the admin panel may change it (config.py)
 
 
 def _tree_or_404(tree_key):
@@ -94,7 +94,8 @@ def invite_create_view(request, tree_key):
         messages.error(request, "Huquq va muddatni tanlang.")
         return redirect("tree_members", tree_key=tree.url_key)
     active = [i for i in tree.invites.filter(revoked=False) if not i.is_expired]
-    if len(active) >= MAX_ACTIVE_INVITES:
+    from .config import get as config_get
+    if len(active) >= config_get("max_active_invites"):
         messages.error(request, "Faol havolalar juda ko'p. Keraksizlarini bekor qiling.")
         return redirect("tree_members", tree_key=tree.url_key)
     days = int(form.cleaned_data["ttl"])

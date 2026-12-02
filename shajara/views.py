@@ -131,6 +131,10 @@ def families_json_for(families):
 def register_view(request):
     if request.user.is_authenticated:
         return redirect("my_trees")
+    from .config import get as config_get
+    if request.method == "POST" and not config_get("signup_password_open"):
+        messages.error(request, "Login va parol bilan ro'yxatdan o'tish hozir yopiq.")
+        return redirect("register")
     initial_role = request.GET.get("rol", "")
     form = RegisterForm(request.POST or None, initial={"role": initial_role})
     next_url = safe_next(request)
@@ -183,9 +187,12 @@ def _telegram_choice(request):
     form stays one tap away (?usul=parol) and opens by itself on a form error."""
     from . import telegram_bot
 
+    from .config import get as config_get
     on = telegram_bot.signup_open()
-    show = on and request.method == "GET" and request.GET.get("usul") != "parol"
-    return {"telegram_on": on, "telegram_first": show}
+    password_open = config_get("signup_password_open")
+    show = on and (not password_open or request.method == "GET" and request.GET.get("usul") != "parol")
+    return {"telegram_on": on, "telegram_first": show, "password_open": password_open,
+            "signup_closed": not on and not password_open}
 
 
 def username_suggest_view(request):
@@ -1001,8 +1008,8 @@ def person_detail_view(request, tree_key, pk):
         "siblings": person.siblings(),
         "stories": stories,
         "gallery": [ph for ph in pictures if not ph.story_id],
-        "photo_count": len(pictures), "photo_max": photos.MAX_PHOTOS_PER_PERSON,
-        "photo_room": len(pictures) < photos.MAX_PHOTOS_PER_PERSON,
+        "photo_count": len(pictures), "photo_max": photos.per_person(),
+        "photo_room": len(pictures) < photos.per_person(),
         "story_prompts": STORY_PROMPTS,
     }))
 

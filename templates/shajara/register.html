@@ -15,12 +15,15 @@
       <li>✓ 10 soniya — parol va kod kerak emas</li>
       <li>✓ Keyin ham saytga shu bot orqali bir bosishda kirasiz</li>
     </ul>
-    <div class="or-line">yoki</div>
-    <a class="note" href="?usul=parol{% if request.GET.rol %}&amp;rol={{ request.GET.rol|urlencode }}{% endif %}{% if next %}&amp;next={{ next|urlencode }}{% endif %}" id="tg-other">Email va parol bilan ro'yxatdan o'tish</a>
+    {% if password_open %}<div class="or-line">yoki</div>
+    <a class="note" href="?usul=parol{% if request.GET.rol %}&amp;rol={{ request.GET.rol|urlencode }}{% endif %}{% if next %}&amp;next={{ next|urlencode }}{% endif %}" id="tg-other">Email va parol bilan ro'yxatdan o'tish</a>{% endif %}
   </div>
   {% endif %}
+  {% if signup_closed %}
+  <p class="tg-status" style="max-width:400px;text-align:center;">Yangi ro'yxatdan o'tish vaqtincha yopiq. Hisobingiz bo'lsa — <a href="{% url 'login' %}">kiring</a>.</p>
+  {% endif %}
 
-  <form method="post" novalidate class="register-form reg-wizard" style="width:100%; max-width:400px;{% if telegram_first %} display:none;{% endif %}"
+  <form method="post" novalidate class="register-form reg-wizard" style="width:100%; max-width:400px;{% if telegram_first or signup_closed %} display:none;{% endif %}"
         data-suggest-url="{% url 'username_suggest' %}">
     {% csrf_token %}
     {% if next %}<input type="hidden" name="next" value="{{ next }}">{% endif %}

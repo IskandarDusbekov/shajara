@@ -9,14 +9,15 @@ import time
 
 from django.utils import timezone
 
-from .models import ONLINE_WINDOW, UserProfile
+from .config import online_window
+from .models import UserProfile
 
 TOUCH_EVERY = 60  # seconds
 _SESSION_KEY = "_seen_at"
 
 
 def online_since():
-    return timezone.now() - ONLINE_WINDOW
+    return timezone.now() - online_window()
 
 
 def touch(user):
@@ -47,4 +48,4 @@ class PresenceMiddleware:
 
 
 def go_offline(user):
-    UserProfile.objects.filter(user=user).update(last_seen=online_since() - ONLINE_WINDOW)
+    UserProfile.objects.filter(user=user).update(last_seen=online_since() - online_window())

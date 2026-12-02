@@ -317,7 +317,7 @@ def archive_image(value):
     import base64
     import binascii
     from django.core.files.base import ContentFile
-    from .photos import MAX_PHOTO_BYTES, clean_image
+    from .photos import clean_image, max_photo_bytes
 
     if not isinstance(value, str) or not value:
         return None
@@ -326,7 +326,7 @@ def archive_image(value):
         if ";base64" not in head:
             return None
     value = "".join(value.split())
-    if len(value) > MAX_PHOTO_BYTES * 4 // 3 + 4:
+    if len(value) > max_photo_bytes() * 4 // 3 + 4:
         return None
     try:
         raw = base64.b64decode(value, validate=True)
@@ -349,7 +349,7 @@ def import_tree_json(user, data):
     Raises ValueError on a file that isn't a tree archive."""
     import datetime
     from .models import GENDER_CHOICES, REGION_CHOICES, Person, PersonPhoto, PersonStory
-    from .photos import MAX_PHOTOS_PER_PERSON
+    from .photos import per_person
 
     if not isinstance(data, dict) or not isinstance(data.get("people"), list):
         raise ValueError("Fayl formati noto'g'ri.")
@@ -399,7 +399,7 @@ def import_tree_json(user, data):
     def add_photos(person, items, story=None):
         nonlocal photos_left
         for pic in items if isinstance(items, list) else []:
-            if photos_left <= 0 or person.photos.count() >= MAX_PHOTOS_PER_PERSON:
+            if photos_left <= 0 or person.photos.count() >= per_person():
                 return
             if not isinstance(pic, dict):
                 continue

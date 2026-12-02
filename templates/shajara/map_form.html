@@ -1,4 +1,5 @@
 {% extends "shajara/base.html" %}
+{% load assets %}
 {% block title %}{% if creating %}Yangi xarita{% else %}Sozlamalar — {{ hmap.title }}{% endif %} — e-Shajara{% endblock %}
 {% block body %}
 {% include "shajara/_header.html" %}
@@ -20,7 +21,7 @@
     {% csrf_token %}
     <section class="pf-card pf-formcard">
       <h2 class="pf-section-head">{% include "shajara/_icon.html" with name="map" %}Xarita rasmi</h2>
-      <p class="pf-section-note">JPG yoki PNG, 20 MB gacha. Aniqroq rasm — kattalashtirganda tiniqroq ko'rinadi.</p>
+      <p class="pf-section-note">JPG yoki PNG, {% cfg "map_image_max_mb" %} MB gacha. Aniqroq rasm — kattalashtirganda tiniqroq ko'rinadi.</p>
       <label class="hm-drop" id="hm-drop">
         <input type="file" name="image" accept="image/png,image/jpeg,image/webp" {% if creating %}required{% endif %}>
         <span class="hm-drop-preview" id="hm-drop-preview">

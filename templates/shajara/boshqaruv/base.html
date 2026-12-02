@@ -74,6 +74,11 @@
         <span>SEO va ochiq sahifalar</span>
       </a>
 
+      <a class="adm-nav-item{% if section == 'config' %} is-current{% endif %}" href="{% url 'boshqaruv:config' %}">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 6h10M18 6h2M4 12h4M12 12h8M4 18h12M20 18h0"/><circle cx="16" cy="6" r="2"/><circle cx="10" cy="12" r="2"/><circle cx="18" cy="18" r="2"/></svg>
+        <span>Sozlamalar</span>
+      </a>
+
       <p class="adm-side-group">Nazorat</p>
       <a class="adm-nav-item{% if section == 'system' %} is-current{% endif %}" href="{% url 'boshqaruv:system' %}">
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="12" rx="2"/><path d="M8 20h8M12 16v4"/><path d="m7 10 3 2 4-4 3 2"/></svg>

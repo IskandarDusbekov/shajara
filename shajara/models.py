@@ -451,7 +451,8 @@ class UserProfile(models.Model):
 
     @property
     def is_online(self):
-        return bool(self.last_seen and timezone.now() - self.last_seen <= ONLINE_WINDOW)
+        from .config import online_window
+        return bool(self.last_seen and timezone.now() - self.last_seen <= online_window())
 
     @property
     def is_learner(self):
@@ -837,6 +838,7 @@ ACTIVITY_CHOICES = [
     ("admin_message", "Admin: foydalanuvchiga xabar yubordi"),
     ("admin_announcement", "Admin: saytdagi e'lonni o'zgartirdi"),
     ("admin_reminders", "Admin: eslatma sozlamalarini o'zgartirdi"),
+    ("admin_config", "Admin: sayt sozlamalarini o'zgartirdi"),
 ]
 
 
@@ -1374,3 +1376,18 @@ class UserDay(models.Model):
 
     def __str__(self):
         return f"{self.user_id} {self.date}"
+
+
+class ConfigValue(models.Model):
+    """One admin-panel setting that differs from its default (shajara/config.py)."""
+
+    key = models.CharField(max_length=60, unique=True)
+    value = models.JSONField()
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        verbose_name = "Sozlama"
+        verbose_name_plural = "Sozlamalar"
+
+    def __str__(self):
+        return self.key
