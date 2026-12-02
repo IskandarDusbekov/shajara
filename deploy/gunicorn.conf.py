@@ -10,7 +10,11 @@ umask = 0o007          # the socket is readable by the www-data group (nginx)
 # 2 cores, 4 GB RAM, shared with another site: three workers is a comfortable
 # ceiling (each ~70–100 MB).
 workers = min(3, multiprocessing.cpu_count() * 2 + 1)
-worker_class = "sync"
+# Each worker serves several requests at once in threads, so one slow request
+# (a PDF book, a call to Telegram) no longer queues everyone behind it.
+# Threads share the worker's memory, so this costs almost no RAM.
+worker_class = "gthread"
+threads = 8
 
 # Building a big PDF book can take a while.
 timeout = 120
