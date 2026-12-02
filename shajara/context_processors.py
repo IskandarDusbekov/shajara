@@ -33,3 +33,17 @@ def seo(request):
     from .seo import absolute
     cfg = SiteSetting.load()
     return {"seo": cfg, "seo_og_default": absolute(site_url(request), cfg.default_og_image)}
+
+
+def announcements(request):
+    """Site notices for this visitor (not on the admin panel)."""
+    match = getattr(request, "resolver_match", None)
+    if match and match.namespace in ("boshqaruv", "admin"):
+        return {}
+    from .messaging import announcements_for
+    try:
+        return {"site_announcements": announcements_for(request)}
+    except Exception:  # a notice must never take a page down
+        import logging
+        logging.getLogger(__name__).exception("announcements failed")
+        return {}

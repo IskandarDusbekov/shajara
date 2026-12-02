@@ -37,6 +37,7 @@ urlpatterns = [
     path("profil/", views.profile_view, name="profile"),
     path("profil/parol/", views.telegram_password_view, name="telegram_password"),
     path("tanishuv/tugadi/", views.tour_done_view, name="tour_done"),
+    path("elon/<int:pk>/<str:event>/", views.announcement_event_view, name="announcement_event"),
 
     path("email/tasdiqlash/", views.email_setup_view, name="email_setup"),
     path("email/kod/", views.email_verify_view, name="email_verify"),

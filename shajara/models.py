@@ -833,6 +833,10 @@ ACTIVITY_CHOICES = [
     ("telegram_link", "Hisobini Telegram'ga uladi"),
     ("login_link", "Bir martalik havola bilan kirdi"),
     ("admin_login_link", "Admin: bir martalik kirish havolasi yaratdi"),
+    ("admin_broadcast", "Admin: Telegram orqali xabar yubordi"),
+    ("admin_message", "Admin: foydalanuvchiga xabar yubordi"),
+    ("admin_announcement", "Admin: saytdagi e'lonni o'zgartirdi"),
+    ("admin_reminders", "Admin: eslatma sozlamalarini o'zgartirdi"),
 ]
 
 
@@ -982,6 +986,18 @@ class SiteSetting(models.Model):
     telegram_ok_bot = models.CharField("Ulangan bot", max_length=64, blank=True)
     telegram_checked_at = models.DateTimeField("Bot oxirgi tekshirilgan", null=True, blank=True)
     telegram_error = models.CharField("Bot xatosi", max_length=300, blank=True)
+
+    # Automatic Telegram reminders (shajara/messaging.py, run daily by cron).
+    remind_start_on = models.BooleanField("Shajara boshlamaganlarga eslatma", default=False)
+    remind_start_text = models.TextField(
+        "Eslatma matni (shajara boshlamaganlar)", blank=True,
+        default="Assalomu alaykum, {ism}! Shajarangizni boshlashga atigi 2 daqiqa kerak: avval o'zingizni, "
+                "keyin ota-onangizni qo'shing. Qarindoshlaringiz ham qo'shila oladi.")
+    remind_idle_on = models.BooleanField("Uzoq kirmaganlarga eslatma", default=False)
+    remind_idle_days = models.PositiveSmallIntegerField("Necha kun kirmasa", default=14)
+    remind_idle_text = models.TextField(
+        "Eslatma matni (uzoq kirmaganlar)", blank=True,
+        default="{ism}, shajarangiz sizni kutyapti! Yangi qarindoshlarni qo'shib, oila tarixini davom ettiring.")
     updated_at = models.DateTimeField(auto_now=True)
     updated_by = models.ForeignKey(
         settings.AUTH_USER_MODEL, null=True, blank=True, on_delete=models.SET_NULL, related_name="+",
@@ -1112,6 +1128,9 @@ class TelegramAccount(models.Model):
     photo = models.ImageField("Telegram rasmi", upload_to="people/telegram/", blank=True)
     photo_checked_at = models.DateTimeField(null=True, blank=True)
     linked_at = models.DateTimeField(auto_now_add=True)
+    # Set when a message to them came back "bot was blocked by the user";
+    # cleared when they write to the bot again or a message gets through.
+    blocked_at = models.DateTimeField("Botni bloklagan", null=True, blank=True)
 
     class Meta:
         verbose_name = "Telegram hisobi"
@@ -1183,3 +1202,149 @@ class LoginLink(models.Model):
         # One live link per person: a new one cancels the old.
         cls.objects.filter(user=user, used_at__isnull=True).update(used_at=timezone.now())
         return cls.objects.create(token=secrets.token_urlsafe(24), user=user, created_by=created_by)
+
+
+class Broadcast(models.Model):
+    """A Telegram message the admin panel sent: to many people, to one person,
+    or an automatic reminder. Each recipient gets a BroadcastDelivery row."""
+
+    KIND_CHOICES = [("broadcast", "Ommaviy"), ("personal", "Shaxsiy"), ("reminder", "Eslatma")]
+    STATUS_CHOICES = [
+        ("draft", "Qoralama"), ("sending", "Yuborilmoqda"), ("done", "Yuborildi"), ("stopped", "To'xtatildi"),
+    ]
+
+    kind = models.CharField(max_length=10, choices=KIND_CHOICES, default="broadcast", db_index=True)
+    reminder_key = models.CharField(max_length=10, blank=True, db_index=True)
+    title = models.CharField("Ichki nom", max_length=120, blank=True)
+    text = models.TextField("Matn")
+    button_text = models.CharField("Tugma matni", max_length=40, blank=True)
+    button_url = models.URLField("Tugma havolasi", blank=True)
+    audience = models.JSONField("Kimga", default=dict, blank=True)
+    status = models.CharField(max_length=10, choices=STATUS_CHOICES, default="draft", db_index=True)
+    total = models.PositiveIntegerField(default=0)
+    sent = models.PositiveIntegerField(default=0)
+    blocked = models.PositiveIntegerField(default=0)
+    failed = models.PositiveIntegerField(default=0)
+    created_by = models.ForeignKey(settings.AUTH_USER_MODEL, null=True, blank=True,
+                                   on_delete=models.SET_NULL, related_name="+")
+    created_at = models.DateTimeField(auto_now_add=True)
+    started_at = models.DateTimeField(null=True, blank=True)
+    finished_at = models.DateTimeField(null=True, blank=True)
+
+    class Meta:
+        ordering = ["-created_at"]
+        verbose_name = "Telegram xabari"
+        verbose_name_plural = "Telegram xabarlari"
+
+    @property
+    def done_count(self):
+        return self.sent + self.blocked + self.failed
+
+    @property
+    def progress(self):
+        return round(self.done_count * 100 / self.total) if self.total else 0
+
+    @property
+    def audience_text(self):
+        if not self.audience:
+            return "Hamma"
+        names = {**dict(REGION_CHOICES), **dict(USER_ROLE_CHOICES)}
+        parts = []
+        for key, value in self.audience.items():
+            if key == "empty":
+                parts.append("shajarasi bo'shlar")
+            elif key == "inactive_days":
+                parts.append(f"{value} kundan beri kirmaganlar")
+            elif key == "joined_after":
+                parts.append(f"{value} dan keyin kelganlar")
+            elif key == "joined_before":
+                parts.append(f"{value} gacha kelganlar")
+            elif key == "users":
+                parts.append(f"{len(value)} ta tanlangan")
+            else:
+                parts.append(str(names.get(value, value)))
+        return ", ".join(parts)
+
+    def __str__(self):
+        return self.title or self.text[:50]
+
+
+class BroadcastDelivery(models.Model):
+    STATUS_CHOICES = [("pending", "Navbatda"), ("sending", "Yuborilmoqda"), ("sent", "Yetdi"),
+                      ("blocked", "Botni bloklagan"), ("failed", "Xato")]
+
+    broadcast = models.ForeignKey(Broadcast, on_delete=models.CASCADE, related_name="deliveries")
+    user = models.ForeignKey(settings.AUTH_USER_MODEL, null=True, blank=True,
+                             on_delete=models.SET_NULL, related_name="tg_messages")
+    telegram_id = models.BigIntegerField()
+    status = models.CharField(max_length=10, choices=STATUS_CHOICES, default="pending", db_index=True)
+    error = models.CharField(max_length=200, blank=True)
+    sent_at = models.DateTimeField(null=True, blank=True)
+
+    class Meta:
+        constraints = [models.UniqueConstraint(fields=["broadcast", "telegram_id"], name="uniq_broadcast_recipient")]
+
+
+class Announcement(models.Model):
+    """A notice shown on the site itself: a strip on top of the page or a
+    pop-up window, to everyone or to a group, for a set period."""
+
+    STYLE_CHOICES = [("banner", "Sahifa tepasida chiziq"), ("modal", "Oyna (ekran o'rtasida)")]
+    TONE_CHOICES = [("info", "Ma'lumot"), ("success", "Yaxshi xabar"), ("warning", "Ogohlantirish")]
+    AUDIENCE_CHOICES = [
+        ("all", "Hamma (mehmonlar ham)"), ("auth", "Faqat kirganlar"), ("anon", "Faqat mehmonlar"),
+        ("no_tg", "Telegram'i ulanmaganlar"), ("tg", "Telegram ulanganlar"),
+    ]
+
+    title = models.CharField("Sarlavha", max_length=120)
+    text = models.TextField("Matn", blank=True)
+    link_url = models.CharField("Tugma havolasi", max_length=300, blank=True,
+                                help_text="https://... yoki /shajaralarim/ kabi sayt ichidagi yo'l")
+    link_text = models.CharField("Tugma matni", max_length=40, blank=True)
+    style = models.CharField("Ko'rinishi", max_length=10, choices=STYLE_CHOICES, default="banner")
+    tone = models.CharField("Rangi", max_length=10, choices=TONE_CHOICES, default="info")
+    audience = models.CharField("Kimga", max_length=10, choices=AUDIENCE_CHOICES, default="auth")
+    region = models.CharField("Faqat shu viloyat", max_length=60, blank=True, choices=REGION_CHOICES)
+    role = models.CharField("Faqat shu kimlik", max_length=12, blank=True, choices=USER_ROLE_CHOICES)
+    starts_at = models.DateTimeField("Qachondan", null=True, blank=True)
+    ends_at = models.DateTimeField("Qachongacha", null=True, blank=True)
+    is_active = models.BooleanField("Yoqilgan", default=True)
+    dismissible = models.BooleanField("Yopish mumkin", default=True)
+    views = models.PositiveIntegerField(default=0)
+    clicks = models.PositiveIntegerField(default=0)
+    dismissals = models.PositiveIntegerField(default=0)
+    created_by = models.ForeignKey(settings.AUTH_USER_MODEL, null=True, blank=True,
+                                   on_delete=models.SET_NULL, related_name="+")
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ["-created_at"]
+        verbose_name = "E'lon"
+        verbose_name_plural = "E'lonlar"
+
+    @property
+    def state(self):
+        now = timezone.now()
+        if not self.is_active:
+            return "off"
+        if self.starts_at and self.starts_at > now:
+            return "scheduled"
+        if self.ends_at and self.ends_at <= now:
+            return "ended"
+        return "live"
+
+    def __str__(self):
+        return self.title
+
+
+class AnnouncementSeen(models.Model):
+    """One signed-in person and one announcement: seen, clicked, closed."""
+
+    announcement = models.ForeignKey(Announcement, on_delete=models.CASCADE, related_name="seen")
+    user = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.CASCADE, related_name="+")
+    seen_at = models.DateTimeField(auto_now_add=True)
+    clicked_at = models.DateTimeField(null=True, blank=True)
+    dismissed_at = models.DateTimeField(null=True, blank=True)
+
+    class Meta:
+        constraints = [models.UniqueConstraint(fields=["announcement", "user"], name="uniq_announcement_seen")]

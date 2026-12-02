@@ -1419,3 +1419,18 @@ def accept_request_view(request, pk):
             error = err
 
     return render(request, "shajara/accept_flow.html", {"req": req, "form": form, "error": error})
+
+
+@require_POST
+def announcement_event_view(request, pk, event):
+    """The page script reports that an announcement was seen, its button
+    clicked or the announcement closed."""
+    from .messaging import record
+    from .models import Announcement
+
+    if event not in ("seen", "click", "close"):
+        return HttpResponse(status=404)
+    announcement = Announcement.objects.filter(pk=pk).first()
+    if announcement is not None:
+        record(announcement, event, request.user)
+    return HttpResponse(status=204)

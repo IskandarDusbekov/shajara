@@ -26,6 +26,7 @@
 {% block extra_head %}{% endblock %}
 </head>
 <body {% block body_attrs %}{% endblock %}>
+{% include "shajara/_announcements.html" %}
 {% block body %}{% endblock %}
 {% if request.user.is_authenticated and request.resolver_match.namespace != 'boshqaruv' %}{% include "shajara/_tabbar.html" %}{% endif %}
 {% if request.user.is_authenticated %}

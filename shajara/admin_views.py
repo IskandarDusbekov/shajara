@@ -347,6 +347,7 @@ def user_detail(request, pk):
         "section": "users", "member": member, "profile": profile, "trees": trees, "memberships": memberships,
         "tg": TelegramAccount.objects.filter(user=member).first(),
         "login_link": _pop_login_link(request, member),
+        "tg_messages": (member.tg_messages.select_related("broadcast").order_by("-pk")[:10]),
         "counts": {
             "persons": Person.objects.filter(added_by=member).count(),
             "stories": PersonStory.objects.filter(author=member).count(),

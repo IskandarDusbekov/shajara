@@ -99,6 +99,27 @@
     {% endif %}
   </section>
 
+  {% if tg %}
+  <section class="panel" id="xabar">
+    <header class="panel-head"><h2 class="panel-title">Telegram orqali xabar</h2>
+      {% if tg.blocked_at %}<span class="tag tag-bad">Botni bloklagan</span>{% endif %}</header>
+    <form method="post" action="{% url 'boshqaruv:user_message' member.pk %}" onsubmit="return confirm('Xabar {{ member.username|escapejs }}ga Telegram orqali yuborilsinmi?');">
+      {% csrf_token %}
+      <textarea class="f-input" name="text" rows="3" maxlength="3500" required placeholder="Assalomu alaykum, {ism}! …"></textarea>
+      <div class="sf-inline" style="margin-top:8px;align-items:center;"><button class="btn btn-primary" type="submit">Yuborish</button>
+        <small class="sf-help">{ism} — ismi, **so'z** — qalin.</small></div>
+    </form>
+    {% if tg_messages %}
+    <ul class="list" style="margin-top:12px;">
+      {% for d in tg_messages %}
+      <li class="list-row list-static"><span class="list-main"><b>{% if d.broadcast.kind == 'personal' %}{{ d.broadcast.text|truncatechars:70 }}{% else %}{{ d.broadcast.title|default:d.broadcast.text|truncatechars:60 }}{% endif %}</b><small>{{ d.broadcast.get_kind_display }} · {{ d.sent_at|default:d.broadcast.created_at|date:"d.m.Y H:i" }}</small></span>
+        <span class="tag {% if d.status == 'sent' %}tag-good{% elif d.status == 'pending' or d.status == 'sending' %}{% else %}tag-bad{% endif %}">{{ d.get_status_display }}</span></li>
+      {% endfor %}
+    </ul>
+    {% endif %}
+  </section>
+  {% endif %}
+
   <section class="panel">
     <header class="panel-head"><h2 class="panel-title">Qaysi manzillardan kirgan</h2></header>
     {% if ips %}

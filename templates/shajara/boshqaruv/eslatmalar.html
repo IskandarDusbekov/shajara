@@ -1,0 +1,51 @@
+{% extends "shajara/boshqaruv/base.html" %}
+{% block adm_title %}Avtomatik eslatmalar{% endblock %}
+{% block adm_crumb %}Avtomatik eslatmalar{% endblock %}
+{% block adm_content %}
+<header class="adm-head">
+  <div>
+    <h1 class="adm-title">Avtomatik eslatmalar</h1>
+    <p class="adm-sub">Bot har kuni soat 11:00 da o'zi yuboradi: ro'yxatdan o'tib shajara boshlamaganlarga va uzoq vaqt kirmaganlarga. Bir odamga bir xil eslatma qayta-qayta bormaydi.</p>
+  </div>
+  <div class="head-actions"><a class="btn" href="{% url 'boshqaruv:broadcasts' %}?tur=reminder">Yuborilgan eslatmalar</a></div>
+</header>
+
+{% if not bot_on %}
+<div class="panel" style="border-color:var(--a-warn);margin-bottom:16px;"><p class="panel-note" style="margin:0;">Bot ulanmagan — eslatmalar yuborilmaydi. <a href="{% url 'boshqaruv:system' %}">Tizim holati</a>.</p></div>
+{% endif %}
+
+<form method="post" class="sf-form" novalidate>
+  {% csrf_token %}
+  <div class="adm-grid-2">
+    <section class="panel">
+      <header class="panel-head"><h2 class="panel-title">Shajara boshlamaganlar</h2><span class="panel-meta">hozir {{ candidates.start }} kishi mos</span></header>
+      {% include "shajara/boshqaruv/_switch.html" with f=form.remind_start_on %}
+      {% include "shajara/boshqaruv/_field.html" with f=form.remind_start_text %}
+      <p class="sf-help">{ism} — ismi, **so'z** — qalin. Xabar ostida «Saytga kirish» tugmasi bo'ladi.</p>
+      <button class="btn" type="submit" name="action" value="start" formnovalidate {% if not candidates.start %}disabled{% endif %}
+              onclick="return confirm('Hozir {{ candidates.start }} kishiga yuborilsinmi?');">Hozir yuborish ({{ candidates.start }})</button>
+    </section>
+    <section class="panel">
+      <header class="panel-head"><h2 class="panel-title">Uzoq kirmaganlar</h2><span class="panel-meta">hozir {{ candidates.idle }} kishi mos</span></header>
+      {% include "shajara/boshqaruv/_switch.html" with f=form.remind_idle_on %}
+      {% include "shajara/boshqaruv/_field.html" with f=form.remind_idle_days %}
+      {% include "shajara/boshqaruv/_field.html" with f=form.remind_idle_text %}
+      <button class="btn" type="submit" name="action" value="idle" formnovalidate {% if not candidates.idle %}disabled{% endif %}
+              onclick="return confirm('Hozir {{ candidates.idle }} kishiga yuborilsinmi?');">Hozir yuborish ({{ candidates.idle }})</button>
+    </section>
+  </div>
+  <div class="sf-savebar"><button class="btn btn-primary" type="submit" name="action" value="save">Saqlash</button>
+    <span class="sf-help">«Hozir yuborish» oldin saqlangan matnni ishlatadi — o'zgartirsangiz, avval saqlang.</span></div>
+</form>
+
+<section class="panel" style="margin-top:16px;">
+  <header class="panel-head"><h2 class="panel-title">Oxirgi eslatmalar</h2></header>
+  {% if history %}
+  <ul class="list">
+    {% for b in history %}
+    <li class="list-row"><a class="list-main" href="{% url 'boshqaruv:broadcast_detail' b.pk %}"><b>{{ b.title }}</b><small>{{ b.created_at|date:"d.m.Y H:i" }} · {{ b.get_status_display }}</small></a><span class="list-num">{{ b.sent }} / {{ b.total }}</span></li>
+    {% endfor %}
+  </ul>
+  {% else %}<p class="empty-line">Hali eslatma yuborilmagan.</p>{% endif %}
+</section>
+{% endblock %}

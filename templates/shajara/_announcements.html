@@ -1,0 +1,55 @@
+{% if site_announcements %}{% load assets %}
+<link rel="stylesheet" href="{% static_v 'css/announcements.css' %}">
+<div class="ann-stack" id="ann-stack" data-url="{% url 'announcement_event' 0 'seen' %}" data-csrf="{{ csrf_token }}">
+  {% for a in site_announcements %}{% if a.style == 'banner' %}
+  <div class="ann ann-banner ann-{{ a.tone }}" data-ann="{{ a.pk }}" role="status" hidden>
+    <div class="ann-body"><b class="ann-title">{{ a.title }}</b>{% if a.text %}<span class="ann-text">{{ a.text|linebreaksbr }}</span>{% endif %}</div>
+    {% if a.link_url %}<a class="ann-link" href="{{ a.link_url }}" data-ann-click>{{ a.link_text }}</a>{% endif %}
+    {% if a.dismissible %}<button type="button" class="ann-close" data-ann-close aria-label="Yopish">×</button>{% endif %}
+  </div>
+  {% endif %}{% endfor %}
+</div>
+{% for a in site_announcements %}{% if a.style == 'modal' %}
+<div class="ann-modal-wrap" data-ann="{{ a.pk }}" data-modal hidden>
+  <div class="ann ann-modal ann-{{ a.tone }}" role="dialog" aria-modal="true" aria-labelledby="ann-t-{{ a.pk }}">
+    {% if a.dismissible %}<button type="button" class="ann-close" data-ann-close aria-label="Yopish">×</button>{% endif %}
+    <h2 class="ann-title" id="ann-t-{{ a.pk }}">{{ a.title }}</h2>
+    {% if a.text %}<p class="ann-text">{{ a.text|linebreaksbr }}</p>{% endif %}
+    <div class="ann-actions">
+      {% if a.link_url %}<a class="ann-link" href="{{ a.link_url }}" data-ann-click>{{ a.link_text }}</a>{% endif %}
+      {% if a.dismissible %}<button type="button" class="ann-later" data-ann-close>Yopish</button>{% endif %}
+    </div>
+  </div>
+</div>
+{% endif %}{% endfor %}
+<script>
+(function () {
+  var stack = document.getElementById("ann-stack");
+  if (!stack) return;
+  var base = stack.dataset.url, csrf = stack.dataset.csrf;
+  function key(id, what) { return "ann_" + what + "_" + id; }
+  function has(id, what) { try { return localStorage.getItem(key(id, what)) === "1"; } catch (e) { return false; } }
+  function mark(id, what) { try { localStorage.setItem(key(id, what), "1"); } catch (e) {} }
+  function post(id, event) {
+    var url = base.replace("/0/", "/" + id + "/").replace(/seen\/$/, event + "/");
+    var body = new FormData(); body.append("csrfmiddlewaretoken", csrf);
+    if (navigator.sendBeacon) { navigator.sendBeacon(url, body); return; }
+    fetch(url, {method: "POST", body: body, credentials: "same-origin", keepalive: true});
+  }
+  var modalShown = false;
+  document.querySelectorAll("[data-ann]").forEach(function (el) {
+    var id = el.dataset.ann;
+    if (has(id, "closed")) { el.remove(); return; }
+    if (el.hasAttribute("data-modal")) { if (modalShown) return; modalShown = true; }
+    el.hidden = false;
+    if (!has(id, "seen")) { post(id, "seen"); mark(id, "seen"); }
+    el.querySelectorAll("[data-ann-close]").forEach(function (b) {
+      b.addEventListener("click", function () { post(id, "close"); mark(id, "closed"); el.remove(); });
+    });
+    el.querySelectorAll("[data-ann-click]").forEach(function (a) {
+      a.addEventListener("click", function () { if (!has(id, "clicked")) { post(id, "click"); mark(id, "clicked"); } });
+    });
+  });
+})();
+</script>
+{% endif %}

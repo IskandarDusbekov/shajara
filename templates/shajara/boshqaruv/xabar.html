@@ -1,0 +1,67 @@
+{% extends "shajara/boshqaruv/base.html" %}
+{% block adm_title %}Xabar #{{ b.pk }}{% endblock %}
+{% block adm_crumb %}Telegram xabar{% endblock %}
+{% block adm_head %}{% if live %}<meta http-equiv="refresh" content="4">{% endif %}{% endblock %}
+{% block adm_content %}
+<header class="adm-head">
+  <div>
+    <h1 class="adm-title">{{ b.title|default:"Telegram xabar" }}</h1>
+    <p class="adm-sub">{{ b.get_kind_display }} · {{ b.audience_text }} · {{ b.created_by.username|default:"avtomatik" }}, {{ b.created_at|date:"d.m.Y H:i" }}</p>
+  </div>
+  <div class="head-actions">
+    <a class="btn" href="{% url 'boshqaruv:broadcasts' %}">← Xabarlar</a>
+    {% if b.status == 'sending' and not stuck %}
+    <form method="post" onsubmit="return confirm('Yuborish to\'xtatilsinmi? Qolganlarga xabar bormaydi.');">{% csrf_token %}<input type="hidden" name="action" value="stop"><button class="btn btn-danger" type="submit">To'xtatish</button></form>
+    {% elif left %}
+    <form method="post">{% csrf_token %}<input type="hidden" name="action" value="resume"><button class="btn btn-primary" type="submit">Davom ettirish ({{ left }} ta qolgan)</button></form>
+    {% endif %}
+    {% if b.failed and b.status != 'sending' %}
+    <form method="post">{% csrf_token %}<input type="hidden" name="action" value="retry_failed"><button class="btn" type="submit">Xatolarni qayta yuborish</button></form>
+    {% endif %}
+  </div>
+</header>
+
+{% if stuck %}
+<div class="panel" style="border-color:var(--a-warn);margin-bottom:16px;"><p class="panel-note" style="margin:0;">Yuborish to'xtab qolgan ko'rinadi (server qayta ishga tushgan bo'lishi mumkin). «Davom ettirish»ni bosing — faqat hali yuborilmaganlarga boradi.</p></div>
+{% endif %}
+
+<section class="panel">
+  <header class="panel-head"><h2 class="panel-title">Natija</h2>
+    <span class="panel-meta">{% if live %}yangilanib turadi…{% elif b.finished_at %}tugadi: {{ b.finished_at|date:"d.m.Y H:i" }}{% endif %}</span></header>
+  <div class="bc-progress"><i class="is-sent" style="width:{% widthratio b.sent b.total|default:1 100 %}%"></i><i class="is-blocked" style="width:{% widthratio b.blocked b.total|default:1 100 %}%"></i><i class="is-failed" style="width:{% widthratio b.failed b.total|default:1 100 %}%"></i></div>
+  <div class="kpi-grid" style="margin-top:14px;">
+    <a class="kpi" href="?holat=sent"><span class="kpi-label">Yetdi</span><span class="kpi-value">{{ b.sent }}</span><span class="kpi-foot">{{ b.total }} tadan</span></a>
+    <a class="kpi" href="?holat=blocked"><span class="kpi-label">Botni bloklagan</span><span class="kpi-value">{{ b.blocked }}</span><span class="kpi-foot">xabar yetmadi</span></a>
+    <a class="kpi" href="?holat=failed"><span class="kpi-label">Xato</span><span class="kpi-value">{{ b.failed }}</span><span class="kpi-foot">qayta yuborish mumkin</span></a>
+    <a class="kpi" href="?holat=pending"><span class="kpi-label">Navbatda</span><span class="kpi-value">{{ left }}</span><span class="kpi-foot">{{ b.progress }}% bajarildi</span></a>
+  </div>
+</section>
+
+<div class="adm-grid-2 adm-grid-wide-left">
+  <section class="panel panel-flush">
+    <header class="panel-head panel-head-pad"><h2 class="panel-title">Kimga {% if status %}· {{ status }}{% endif %}</h2>{% if status %}<a class="panel-link" href="?">hammasi</a>{% endif %}</header>
+    <div class="table-wrap">
+      <table class="table">
+        <thead><tr><th>Foydalanuvchi</th><th>Holat</th><th>Vaqt</th></tr></thead>
+        <tbody>
+          {% for d in page %}
+          <tr>
+            <td>{% if d.user %}<a href="{% url 'boshqaruv:user_detail' d.user.pk %}">{{ d.user.get_full_name|default:d.user.username }}</a> <small class="muted">@{{ d.user.username }}</small>{% else %}<span class="muted">tg:{{ d.telegram_id }}</span>{% endif %}</td>
+            <td><span class="tag {% if d.status == 'sent' %}tag-good{% elif d.status == 'blocked' or d.status == 'failed' %}tag-bad{% endif %}" {% if d.error %}title="{{ d.error }}"{% endif %}>{{ d.get_status_display }}</span>{% if d.status == 'failed' %} <small class="muted">{{ d.error|truncatechars:50 }}</small>{% endif %}</td>
+            <td class="nowrap muted">{{ d.sent_at|date:"d.m H:i:s"|default:"—" }}</td>
+          </tr>
+          {% empty %}
+          <tr><td colspan="3" class="empty-line">Bu holatda hech kim yo'q.</td></tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+    {% include "shajara/boshqaruv/_pagination.html" with qs=status|yesno:"holat=,"|add:status %}
+  </section>
+  <section class="panel">
+    <header class="panel-head"><h2 class="panel-title">Matn</h2></header>
+    <div class="bc-preview">{{ b.text|linebreaksbr }}{% if b.button_text %}<span class="bc-preview-btn">{{ b.button_text }}</span>{% endif %}</div>
+    {% if b.button_url %}<p class="sf-help" style="margin-top:8px;">Tugma: <a href="{{ b.button_url }}" target="_blank" rel="noopener">{{ b.button_url }}</a></p>{% endif %}
+  </section>
+</div>
+{% endblock %}

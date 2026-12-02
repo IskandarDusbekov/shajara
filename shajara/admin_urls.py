@@ -1,5 +1,6 @@
 from django.urls import path
 
+from . import admin_messaging as m
 from . import admin_views as v
 
 app_name = "boshqaruv"
@@ -8,6 +9,14 @@ urlpatterns = [
     path("", v.dashboard, name="dashboard"),
     path("foydalanuvchilar/", v.user_list, name="users"),
     path("foydalanuvchilar/<int:pk>/", v.user_detail, name="user_detail"),
+    path("foydalanuvchilar/<int:pk>/xabar/", m.user_message, name="user_message"),
+    path("xabarlar/", m.broadcast_list, name="broadcasts"),
+    path("xabarlar/yangi/", m.broadcast_new, name="broadcast_new"),
+    path("xabarlar/<int:pk>/", m.broadcast_detail, name="broadcast_detail"),
+    path("eslatmalar/", m.reminders, name="reminders"),
+    path("elonlar/", m.announcement_list, name="announcements"),
+    path("elonlar/yangi/", m.announcement_edit, name="announcement_new"),
+    path("elonlar/<int:pk>/", m.announcement_edit, name="announcement_edit"),
     path("telegram/", v.telegram_users, name="telegram_users"),
     path("telegram/rasmlar/", v.telegram_photos_refresh, name="telegram_photos_refresh"),
     path("telegram/<int:pk>/rasm.jpg", v.telegram_photo, name="telegram_photo"),

@@ -110,8 +110,15 @@ def deep_link(token):
 def call(method, **params):
     """Call a Bot API method. Returns its `result`, or None if it failed
     (failures are logged, never raised: a bot hiccup must not break a page)."""
+    return call_full(method, **params)[0]
+
+
+def call_full(method, **params):
+    """Like call(), but also says why it failed: (result, error_code,
+    description, retry_after). error_code is Telegram's (403 = the person
+    blocked the bot, 429 = too fast) or 0 for a network problem."""
     if not settings.TELEGRAM_BOT_TOKEN:
-        return None
+        return None, 0, "token yo'q", 0
     url = f"https://api.telegram.org/bot{settings.TELEGRAM_BOT_TOKEN}/{method}"
     data = json.dumps(params).encode()
     req = urllib.request.Request(url, data=data, headers={"Content-Type": "application/json"})
@@ -120,21 +127,25 @@ def call(method, **params):
             body = json.loads(resp.read().decode())
     except urllib.error.HTTPError as exc:
         try:
-            detail = exc.read().decode()[:300]
+            raw = exc.read().decode()[:300]
         except Exception:
-            detail = ""
-        logger.warning("Telegram %s failed: HTTP %s %s", method, exc.code, detail)
-        _note_error(f"HTTP {exc.code} {detail[:150]}")
-        return None
+            raw = ""
+        try:
+            body = json.loads(raw)
+        except ValueError:
+            body = {"ok": False, "error_code": exc.code, "description": raw or f"HTTP {exc.code}"}
     except Exception as exc:
         logger.warning("Telegram %s failed: %s: %s", method, type(exc).__name__, exc)
         _note_error(f"{type(exc).__name__}: {exc}")
-        return None
+        return None, 0, f"{type(exc).__name__}: {exc}"[:150], 0
     if not body.get("ok"):
-        logger.warning("Telegram %s refused: %s", method, body.get("description"))
-        _note_error(str(body.get("description")))
-        return None
-    return body.get("result")
+        description = str(body.get("description") or "")
+        code = int(body.get("error_code") or 0)
+        retry = int((body.get("parameters") or {}).get("retry_after") or 0)
+        logger.warning("Telegram %s refused: %s %s", method, code, description)
+        _note_error(f"{code} {description}"[:150])
+        return None, code, description[:150], retry
+    return body.get("result"), 200, "", 0
 
 
 def _note_error(text):
@@ -166,6 +177,8 @@ def handle_update(update):
     if sender.get("is_bot"):
         return
     chat_id = message["chat"]["id"]
+    # They wrote to the bot, so they have not blocked it (any more).
+    TelegramAccount.objects.filter(telegram_id=sender.get("id"), blocked_at__isnull=False).update(blocked_at=None)
     if "contact" in message:
         _on_contact(chat_id, sender, message["contact"])
         return

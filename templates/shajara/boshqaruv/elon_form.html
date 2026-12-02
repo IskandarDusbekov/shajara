@@ -1,0 +1,76 @@
+{% extends "shajara/boshqaruv/base.html" %}
+{% block adm_title %}{% if item %}E'lonni tahrirlash{% else %}Yangi e'lon{% endif %}{% endblock %}
+{% block adm_crumb %}Saytdagi e'lonlar{% endblock %}
+{% block adm_content %}
+<header class="adm-head">
+  <div>
+    <h1 class="adm-title">{% if item %}E'lonni tahrirlash{% else %}Yangi e'lon{% endif %}</h1>
+    <p class="adm-sub">Saqlagach, saytda 1 daqiqa ichida ko'rinadi. O'ngda taxminiy ko'rinishi.</p>
+  </div>
+  <div class="head-actions"><a class="btn" href="{% url 'boshqaruv:announcements' %}">← E'lonlar</a></div>
+</header>
+
+<form method="post" class="sf-form" novalidate>
+  {% csrf_token %}
+  <div class="adm-grid-2 adm-grid-wide-left">
+    <div>
+      <section class="panel">
+        <header class="panel-head"><h2 class="panel-title">Matn</h2></header>
+        {% include "shajara/boshqaruv/_field.html" with f=form.title %}
+        {% include "shajara/boshqaruv/_field.html" with f=form.text %}
+        <div class="adm-grid-2">
+          {% include "shajara/boshqaruv/_field.html" with f=form.link_text %}
+          {% include "shajara/boshqaruv/_field.html" with f=form.link_url %}
+        </div>
+      </section>
+      <section class="panel">
+        <header class="panel-head"><h2 class="panel-title">Kimga va qachon</h2></header>
+        <div class="adm-grid-2">
+          {% include "shajara/boshqaruv/_field.html" with f=form.audience %}
+          {% include "shajara/boshqaruv/_field.html" with f=form.region %}
+          {% include "shajara/boshqaruv/_field.html" with f=form.role %}
+          <div></div>
+          {% include "shajara/boshqaruv/_field.html" with f=form.starts_at %}
+          {% include "shajara/boshqaruv/_field.html" with f=form.ends_at %}
+        </div>
+        <p class="sf-help">Viloyat yoki kimlik tanlansa, e'lon faqat profilida shu ko'rsatilgan, saytga kirgan odamlarga chiqadi.</p>
+      </section>
+    </div>
+    <div>
+      <section class="panel">
+        <header class="panel-head"><h2 class="panel-title">Ko'rinishi</h2></header>
+        {% include "shajara/boshqaruv/_field.html" with f=form.style %}
+        {% include "shajara/boshqaruv/_field.html" with f=form.tone %}
+        {% include "shajara/boshqaruv/_switch.html" with f=form.dismissible %}
+        {% include "shajara/boshqaruv/_switch.html" with f=form.is_active %}
+        <div class="ann-demo" id="ann-demo" data-tone="{{ form.tone.value|default:'info' }}">
+          <b data-demo="title">{{ form.title.value|default:"Sarlavha" }}</b>
+          <span data-demo="text">{{ form.text.value|default:"" }}</span>
+          <em data-demo="link">{{ form.link_text.value|default:"" }}</em>
+        </div>
+      </section>
+      {% if item %}
+      <section class="panel">
+        <header class="panel-head"><h2 class="panel-title">Natija</h2></header>
+        <dl class="sf-dl"><dt>Ko'rdi</dt><dd>{{ item.views }}</dd><dt>Tugmani bosdi</dt><dd>{{ item.clicks }}</dd><dt>Yopdi</dt><dd>{{ item.dismissals }}</dd>
+          <dt>Yaratgan</dt><dd>{{ item.created_by.username|default:"—" }}, {{ item.created_at|date:"d.m.Y H:i" }}</dd></dl>
+      </section>
+      {% endif %}
+    </div>
+  </div>
+  <div class="sf-savebar"><button class="btn btn-primary" type="submit">Saqlash</button></div>
+</form>
+<script>
+(function () {
+  var demo = document.getElementById("ann-demo");
+  function bind(id, key) {
+    var el = document.getElementById(id); if (!el) return;
+    el.addEventListener("input", function () {
+      if (key === "tone") { demo.dataset.tone = el.value; return; }
+      demo.querySelector('[data-demo="' + key + '"]').textContent = el.value || (key === "title" ? "Sarlavha" : "");
+    });
+  }
+  bind("id_title", "title"); bind("id_text", "text"); bind("id_link_text", "link"); bind("id_tone", "tone");
+})();
+</script>
+{% endblock %}

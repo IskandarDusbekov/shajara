@@ -43,6 +43,14 @@ systemctl --no-pager --lines=0 status "$SERVICE"
 echo "==> Telegram bot"
 as_app "DJANGO_DEBUG=0 venv/bin/python manage.py telegram_setup" || true
 
+# Avtomatik eslatmalar: har soatda tekshiradi, faqat Toshkent vaqti 11:00 da yuboradi
+# (admin panel → Avtomatik eslatmalar'da yoqilgan bo'lsa).
+cat > /etc/cron.d/e-shajara <<CRON
+# e-Shajara (deploy/update.sh yozadi — qo'lda o'zgartirmang)
+5 * * * * $APP_USER cd $APP_DIR && DJANGO_DEBUG=0 venv/bin/python manage.py telegram_eslatmalar 2>&1 | logger -t e-shajara-eslatma
+CRON
+chmod 644 /etc/cron.d/e-shajara
+
 echo "==> Email (SMTP login) tekshiruvi"
 as_app "DJANGO_DEBUG=0 venv/bin/python manage.py shell -c \"
 import smtplib; from django.conf import settings as s

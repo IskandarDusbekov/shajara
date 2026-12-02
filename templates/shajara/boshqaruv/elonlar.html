@@ -1,0 +1,46 @@
+{% extends "shajara/boshqaruv/base.html" %}
+{% block adm_title %}Saytdagi e'lonlar{% endblock %}
+{% block adm_crumb %}Saytdagi e'lonlar{% endblock %}
+{% block adm_content %}
+<header class="adm-head">
+  <div>
+    <h1 class="adm-title">Saytdagi e'lonlar</h1>
+    <p class="adm-sub">Sahifa tepasida chiziq yoki ekran o'rtasida oyna: hammaga yoki tanlangan guruhga, belgilangan muddatga. Kim ko'rgani, bosgani va yopgani sanaladi.</p>
+  </div>
+  <div class="head-actions"><a class="btn btn-primary" href="{% url 'boshqaruv:announcement_new' %}">+ Yangi e'lon</a></div>
+</header>
+
+<div class="panel panel-flush">
+  <div class="table-wrap">
+    <table class="table">
+      <thead><tr><th>E'lon</th><th>Kimga</th><th>Muddat</th><th>Holat</th><th class="num">Ko'rdi</th><th class="num">Bosdi</th><th class="num">Yopdi</th><th></th></tr></thead>
+      <tbody>
+        {% for a in items %}
+        <tr>
+          <td><a class="strong-link" href="{% url 'boshqaruv:announcement_edit' a.pk %}"><b>{{ a.title }}</b></a><br><small class="muted">{{ a.get_style_display }} · {{ a.get_tone_display }}</small></td>
+          <td class="muted">{{ a.get_audience_display }}{% if a.region %} · {{ a.get_region_display }}{% endif %}{% if a.role %} · {{ a.get_role_display }}{% endif %}</td>
+          <td class="nowrap muted">{{ a.starts_at|date:"d.m H:i"|default:"darhol" }} → {{ a.ends_at|date:"d.m H:i"|default:"cheksiz" }}</td>
+          <td class="nowrap">
+            {% if a.state == 'live' %}<span class="tag tag-good"><i class="dot dot-live"></i> saytda</span>
+            {% elif a.state == 'scheduled' %}<span class="tag tag-admin">rejalashtirilgan</span>
+            {% elif a.state == 'ended' %}<span class="tag">muddati tugagan</span>
+            {% else %}<span class="tag tag-bad">o'chiq</span>{% endif %}
+          </td>
+          <td class="num">{{ a.views }}</td>
+          <td class="num">{{ a.clicks }}</td>
+          <td class="num">{{ a.dismissals }}</td>
+          <td class="nowrap">
+            <form method="post" style="display:inline;">{% csrf_token %}<input type="hidden" name="pk" value="{{ a.pk }}"><input type="hidden" name="action" value="toggle">
+              <button class="btn" type="submit">{% if a.is_active %}O'chirish{% else %}Yoqish{% endif %}</button></form>
+            <form method="post" style="display:inline;" onsubmit="return confirm('E\'lon butunlay o\'chirilsinmi? Statistikasi ham yo\'qoladi.');">{% csrf_token %}<input type="hidden" name="pk" value="{{ a.pk }}"><input type="hidden" name="action" value="delete">
+              <button class="btn btn-danger" type="submit" title="Butunlay o'chirish">×</button></form>
+          </td>
+        </tr>
+        {% empty %}
+        <tr><td colspan="8" class="empty-line">Hali e'lon yo'q. «+ Yangi e'lon» tugmasini bosing.</td></tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</div>
+{% endblock %}

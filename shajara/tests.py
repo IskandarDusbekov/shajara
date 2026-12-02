@@ -2309,3 +2309,138 @@ class TelegramLinkOldAccountTests(TestCase):
         self.assertNotContains(r, "@tgli")
         r = self.client.get(reverse("boshqaruv:users") + "?status=tg")
         self.assertContains(r, "@tgli")
+
+
+@override_settings(TELEGRAM_BOT_TOKEN="123:abc", TELEGRAM_BOT_USERNAME="eshajara_test_bot",
+                   TELEGRAM_WEBHOOK_SECRET="s3cret", SITE_URL="https://e-shajara.uz")
+class MessagingTests(TestCase):
+    """Admin panel → Telegram broadcasts, personal messages, reminders, site announcements."""
+
+    def setUp(self):
+        from unittest import mock
+        from django.core.cache import cache
+        from . import telegram_bot
+        from .models import SiteSetting, TelegramAccount, UserProfile
+        self.sent = []
+        self.blocked_ids = set()
+
+        def fake(method, **p):
+            self.sent.append((method, p))
+            if p.get("chat_id") in self.blocked_ids:
+                return None, 403, "Forbidden: bot was blocked by the user", 0
+            return {"message_id": 1}, 200, "", 0
+
+        patcher = mock.patch.object(telegram_bot, "call_full", side_effect=fake)
+        patcher.start()
+        self.addCleanup(patcher.stop)
+        SiteSetting.objects.get_or_create(pk=1)
+        SiteSetting.objects.filter(pk=1).update(telegram_ok_bot="eshajara_test_bot")
+        cache.clear()
+        self.admin = User.objects.create_user("bosh_admin", password="x", is_staff=True)
+        self.users = []
+        for i, region in enumerate(["Andijon viloyati", "Andijon viloyati", "Buxoro viloyati"]):
+            u = User.objects.create_user(f"odam{i}", first_name=f"Ism{i}")
+            UserProfile.objects.create(user=u, region=region)
+            TelegramAccount.objects.create(user=u, telegram_id=1000 + i)
+            Person.objects.create(first_name=u.first_name, gender="M", added_by=u)
+            self.users.append(u)
+        User.objects.create_user("telegramsiz")  # no Telegram: never a recipient
+        self.client.force_login(self.admin)
+
+    def test_audience_filters(self):
+        from . import messaging
+        self.assertEqual(messaging.audience_users({}).count(), 3)
+        self.assertEqual(messaging.audience_users(messaging.clean_audience({"region": "Andijon viloyati"})).count(), 2)
+        Person.objects.create(first_name="Ota", gender="M", added_by=self.users[0])
+        self.assertEqual(set(messaging.audience_users({"empty": True})), {self.users[1], self.users[2]})
+        self.assertEqual(messaging.clean_audience({"region": "yo'q", "inactive_days": "abc", "joined_after": "x"}), {})
+
+    def test_text_is_escaped_with_bold_and_name(self):
+        from . import messaging
+        out = messaging.render_text("Salom, {ism}! **Yangi** <script>", self.users[0])
+        self.assertEqual(out, "Salom, Ism0! <b>Yangi</b> &lt;script&gt;")
+
+    def test_broadcast_sends_records_results_and_marks_blocked(self):
+        from .models import Broadcast, TelegramAccount
+        self.blocked_ids = {1001}
+        r = self.client.post(reverse("boshqaruv:broadcast_new"), {
+            "text": "Assalomu alaykum, {ism}!", "button_text": "Kirish", "button_url": "https://e-shajara.uz/",
+            "region": "Andijon viloyati", "action": "send"})
+        b = Broadcast.objects.get()
+        self.assertRedirects(r, reverse("boshqaruv:broadcast_detail", args=[b.pk]))
+        self.assertEqual((b.status, b.total, b.sent, b.blocked, b.failed), ("done", 2, 1, 1, 0))
+        self.assertEqual(self.sent[0][1]["text"], "Assalomu alaykum, Ism0!")
+        self.assertEqual(self.sent[0][1]["reply_markup"]["inline_keyboard"][0][0]["url"], "https://e-shajara.uz/")
+        self.assertIsNotNone(TelegramAccount.objects.get(telegram_id=1001).blocked_at)
+        self.assertContains(self.client.get(reverse("boshqaruv:broadcast_detail", args=[b.pk])), "Botni bloklagan")
+
+    def test_stopped_broadcast_sends_nothing_more_and_can_resume(self):
+        from . import messaging
+        from .models import Broadcast, BroadcastDelivery
+        b = Broadcast.objects.create(text="Salom", created_by=self.admin, status="stopped", total=3)
+        for u in self.users:
+            BroadcastDelivery.objects.create(broadcast=b, user=u, telegram_id=u.telegram.telegram_id)
+        messaging.run(b.pk)
+        self.assertEqual(self.sent, [])
+        self.client.post(reverse("boshqaruv:broadcast_detail", args=[b.pk]), {"action": "resume"})
+        b.refresh_from_db()
+        self.assertEqual((b.status, b.sent), ("done", 3))
+
+    def test_test_message_goes_only_to_admin(self):
+        from .models import Broadcast, TelegramAccount
+        r = self.client.post(reverse("boshqaruv:broadcast_new"), {"text": "Sinov", "action": "test"}, follow=True)
+        self.assertContains(r, "Telegram ulanmagan")
+        TelegramAccount.objects.create(user=self.admin, telegram_id=5)
+        self.client.post(reverse("boshqaruv:broadcast_new"), {"text": "Sinov", "action": "test"})
+        self.assertEqual([p["chat_id"] for _, p in self.sent], [5])
+        self.assertFalse(Broadcast.objects.exists())
+
+    def test_personal_message_from_user_page(self):
+        u = self.users[2]
+        r = self.client.post(reverse("boshqaruv:user_message", args=[u.pk]), {"text": "Salom {ism}"}, follow=True)
+        self.assertContains(r, "yetkazildi")
+        self.assertEqual((self.sent[-1][1]["chat_id"], self.sent[-1][1]["text"]), (1002, "Salom Ism2"))
+        self.assertContains(r, "Salom {ism}")  # the text, in the history on the page
+
+    def test_staff_only(self):
+        self.client.force_login(self.users[0])
+        for name in ("boshqaruv:broadcasts", "boshqaruv:reminders", "boshqaruv:announcements"):
+            self.assertEqual(self.client.get(reverse(name)).status_code, 404)
+
+    def test_reminders_go_once(self):
+        import io
+        from datetime import timedelta
+        from django.core.cache import cache
+        from django.core.management import call_command
+        from django.utils import timezone
+        from .models import SiteSetting, UserProfile
+        User.objects.filter(pk=self.users[0].pk).update(date_joined=timezone.now() - timedelta(days=2))
+        # users[1] built a tree and has been away for 20 days
+        Person.objects.create(first_name="Ota", gender="M", added_by=self.users[1])
+        UserProfile.objects.filter(user=self.users[1]).update(last_seen=timezone.now() - timedelta(days=20))
+        SiteSetting.objects.filter(pk=1).update(remind_start_on=True, remind_idle_on=True, remind_idle_days=14)
+        cache.delete("site-setting")
+        call_command("telegram_eslatmalar", "--hozir", stdout=io.StringIO())
+        self.assertEqual(sorted(p["chat_id"] for _, p in self.sent), [1000, 1001])
+        self.sent.clear()
+        call_command("telegram_eslatmalar", "--hozir", stdout=io.StringIO())
+        self.assertEqual(self.sent, [])
+
+    def test_announcement_audience_dismiss_and_counts(self):
+        from .models import Announcement
+        r = self.client.post(reverse("boshqaruv:announcement_new"), {
+            "title": "Yangi bo'lim", "text": "Ko'ring", "link_text": "Ochish", "link_url": "/shajaralarim/",
+            "style": "banner", "tone": "info", "audience": "tg", "dismissible": "on", "is_active": "on"})
+        self.assertRedirects(r, reverse("boshqaruv:announcements"))
+        a = Announcement.objects.get()
+        self.client.force_login(self.users[0])
+        self.assertContains(self.client.get(reverse("my_trees")), "Yangi bo&#x27;lim")
+        url = reverse("announcement_event", args=[a.pk, "seen"])
+        self.client.post(url)
+        self.client.post(url)
+        self.client.post(reverse("announcement_event", args=[a.pk, "close"]))
+        a.refresh_from_db()
+        self.assertEqual((a.views, a.dismissals), (1, 1))
+        self.assertNotContains(self.client.get(reverse("my_trees")), "Yangi bo&#x27;lim")
+        self.client.force_login(User.objects.get(username="telegramsiz"))  # audience: Telegram users only
+        self.assertNotContains(self.client.get(reverse("my_trees")), "Yangi bo&#x27;lim")

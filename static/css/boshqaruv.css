@@ -645,3 +645,25 @@ html.app-light .leaf-node[data-merged]::after { color: #fff; background: #b9875c
   vertical-align: middle; margin-right: 6px; overflow: hidden; }
 .tg-progress > i { display: block; height: 100%; background: var(--a-accent); }
 .tg-mark { color: #229ed9; font-weight: 600; }
+
+/* ---- Messaging (Telegram xabarlar, e'lonlar) ---- */
+.sf-field select { width: 100%; font: inherit; font-size: 13.5px; color: var(--a-strong); background: var(--a-panel);
+  border: 1px solid var(--a-line); border-radius: 8px; padding: 8px 10px; }
+.bc-count { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; margin: 6px 0 4px; font-size: 13.5px; color: var(--a-muted); }
+.bc-count .kpi-value { font-size: 26px; color: var(--a-strong); }
+.bc-count .btn { margin-left: auto; }
+.bc-progress { display: flex; height: 10px; border-radius: 999px; overflow: hidden; background: var(--a-line); }
+.bc-progress i { display: block; height: 100%; transition: width .4s; }
+.bc-progress .is-sent { background: var(--a-good); }
+.bc-progress .is-blocked { background: var(--a-warn); }
+.bc-progress .is-failed { background: var(--a-bad); }
+.bc-preview { padding: 12px 14px; border-radius: 12px 12px 12px 4px; font-size: 13.5px; line-height: 1.5; color: var(--a-strong);
+  background: var(--a-accent-soft); white-space: normal; word-break: break-word; }
+.bc-preview-btn { display: block; margin-top: 10px; padding: 7px; border-radius: 8px; text-align: center; font-weight: 600;
+  color: var(--a-accent); background: var(--a-panel); }
+.ann-demo { display: flex; flex-wrap: wrap; gap: 4px 10px; align-items: baseline; margin-top: 8px; padding: 12px 14px; border-radius: 10px;
+  font-size: 13.5px; color: #fff; background: #1f6f8b; }
+.ann-demo[data-tone="success"] { background: #1a7a46; }
+.ann-demo[data-tone="warning"] { background: #b8641a; }
+.ann-demo em { font-style: normal; font-weight: 600; padding: 2px 10px; border-radius: 999px; background: rgba(255,255,255,.2); }
+.ann-demo em:empty { display: none; }

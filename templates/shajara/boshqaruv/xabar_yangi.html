@@ -1,0 +1,62 @@
+{% extends "shajara/boshqaruv/base.html" %}
+{% block adm_title %}Yangi Telegram xabar{% endblock %}
+{% block adm_crumb %}Yangi Telegram xabar{% endblock %}
+{% block adm_content %}
+<header class="adm-head">
+  <div>
+    <h1 class="adm-title">Yangi Telegram xabar</h1>
+    <p class="adm-sub">Matnni yozing, kimga borishini tanlang, avval o'zingizga sinab ko'ring — keyin yuboring. Xabar fonda, sekundiga ~20 tadan ketadi; istalgan payt to'xtatish mumkin.</p>
+  </div>
+  <div class="head-actions"><a class="btn" href="{% url 'boshqaruv:broadcasts' %}">← Xabarlar</a></div>
+</header>
+
+<form method="post" class="sf-form" novalidate id="bc-form">
+  {% csrf_token %}
+  <div class="adm-grid-2 adm-grid-wide-left">
+    <div>
+      <section class="panel">
+        <header class="panel-head"><h2 class="panel-title">1. Xabar</h2></header>
+        {% for e in form.non_field_errors %}<p class="sf-err">{{ e }}</p>{% endfor %}
+        {% include "shajara/boshqaruv/_field.html" with f=form.text %}
+        {% include "shajara/boshqaruv/_field.html" with f=form.title %}
+        <div class="adm-grid-2">
+          {% include "shajara/boshqaruv/_field.html" with f=form.button_text %}
+          {% include "shajara/boshqaruv/_field.html" with f=form.button_url %}
+        </div>
+      </section>
+    </div>
+    <div>
+      <section class="panel">
+        <header class="panel-head"><h2 class="panel-title">2. Kimga</h2><span class="panel-meta">bo'sh qoldirilsa — hammaga</span></header>
+        <div class="sf-field"><label for="a-region">Viloyat</label>
+          <select class="f-select" id="a-region" name="region"><option value="">Hamma viloyatlar</option>
+            {% for v, l in regions %}<option value="{{ v }}"{% if audience.region == v %} selected{% endif %}>{{ l }}</option>{% endfor %}</select></div>
+        <div class="sf-field"><label for="a-role">Kimligi</label>
+          <select class="f-select" id="a-role" name="role"><option value="">Hamma</option>
+            {% for v, l in roles %}<option value="{{ v }}"{% if audience.role == v %} selected{% endif %}>{{ l }}</option>{% endfor %}</select></div>
+        <div class="sf-field"><label for="a-days">Shuncha kundan beri kirmaganlar</label>
+          <input id="a-days" type="number" min="1" max="3650" name="inactive_days" value="{{ audience.inactive_days|default:'' }}" placeholder="masalan, 14"></div>
+        <div class="adm-grid-2">
+          <div class="sf-field"><label for="a-after">Shu sanadan keyin kelgan</label><input id="a-after" type="date" name="joined_after" value="{{ audience.joined_after|default:'' }}"></div>
+          <div class="sf-field"><label for="a-before">Shu sanagacha kelgan</label><input id="a-before" type="date" name="joined_before" value="{{ audience.joined_before|default:'' }}"></div>
+        </div>
+        <label class="seo-toggle sf-switch"><input type="checkbox" name="empty" value="1"{% if audience.empty %} checked{% endif %}><span class="seo-switch" aria-hidden="true"></span>
+          <span class="seo-name"><b>Faqat shajarasi bo'shlar</b><small>O'zidan boshqa hech kimni qo'shmaganlar</small></span></label>
+        <div class="bc-count"><span class="kpi-value">{{ count }}</span> kishiga boradi <button class="btn" type="submit" name="action" value="count" formnovalidate>Qayta hisoblash</button></div>
+        <p class="sf-help">Faqat Telegram'i ulangan, bloklanmagan hisoblar sanaladi.</p>
+      </section>
+
+      <section class="panel">
+        <header class="panel-head"><h2 class="panel-title">3. Yuborish</h2></header>
+        <div class="sf-inline">
+          <button class="btn" type="submit" name="action" value="test"{% if not has_tg %} disabled title="Hisobingizga Telegram ulanmagan"{% endif %}>Menga sinov xabari</button>
+          <button class="btn btn-primary" type="submit" name="action" value="send"{% if not bot_on or not count %} disabled{% endif %}
+                  onclick="return confirm('Xabar {{ count }} kishiga yuborilsinmi? Yuborilganini qaytarib bo\'lmaydi.');">{{ count }} kishiga yuborish</button>
+        </div>
+        {% if not has_tg %}<p class="sf-help">Sinov uchun o'z <a href="{% url 'profile' %}">profilingizdan</a> Telegram'ni ulang.</p>{% endif %}
+        {% if not bot_on %}<p class="sf-err">Bot ulanmagan — «Tizim holati»da tekshiring.</p>{% endif %}
+      </section>
+    </div>
+  </div>
+</form>
+{% endblock %}

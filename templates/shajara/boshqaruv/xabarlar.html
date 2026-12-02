@@ -1,0 +1,63 @@
+{% extends "shajara/boshqaruv/base.html" %}
+{% block adm_title %}Telegram xabarlar{% endblock %}
+{% block adm_crumb %}Telegram xabarlar{% endblock %}
+{% block adm_content %}
+<header class="adm-head">
+  <div>
+    <h1 class="adm-title">Telegram xabarlar</h1>
+    <p class="adm-sub">Bot orqali hammaga, tanlangan guruhga yoki bitta odamga xabar yuborish. Har bir xabar kimga yetgani, kim botni bloklagani shu yerda ko'rinadi.</p>
+  </div>
+  <div class="head-actions">
+    <a class="btn" href="{% url 'boshqaruv:reminders' %}">Avtomatik eslatmalar</a>
+    <a class="btn btn-primary" href="{% url 'boshqaruv:broadcast_new' %}">+ Yangi xabar</a>
+  </div>
+</header>
+
+{% if not bot_on %}
+<div class="panel" style="border-color:var(--a-warn);margin-bottom:16px;"><p class="panel-note" style="margin:0;">Bot hali ulanmagan — xabar yuborib bo'lmaydi. <a href="{% url 'boshqaruv:system' %}">Tizim holati</a> sahifasida Telegram'ni tekshiring.</p></div>
+{% endif %}
+
+<section class="kpi-grid" aria-label="Ko'rsatkichlar">
+  <div class="kpi"><span class="kpi-label">Xabar oladiganlar</span><span class="kpi-value">{{ stats.linked }}</span><span class="kpi-foot">Telegram ulangan faol hisob</span></div>
+  <div class="kpi"><span class="kpi-label">Botni bloklagan</span><span class="kpi-value">{{ stats.blocked }}</span><span class="kpi-foot">xabar ularga yetmaydi</span></div>
+  <div class="kpi"><span class="kpi-label">Ommaviy xabarlar</span><span class="kpi-value">{{ stats.sent_total }}</span><span class="kpi-foot">jami yuborilgan</span></div>
+  <div class="kpi{% if stats.sending %} kpi-live{% endif %}"><span class="kpi-label">Hozir yuborilmoqda</span><span class="kpi-value">{{ stats.sending }}</span><span class="kpi-foot">fonda ishlayapti</span></div>
+</section>
+
+<nav class="filters" aria-label="Turi">
+  <a class="btn{% if not kind %} btn-primary{% endif %}" href="?">Hammasi</a>
+  <a class="btn{% if kind == 'broadcast' %} btn-primary{% endif %}" href="?tur=broadcast">Ommaviy</a>
+  <a class="btn{% if kind == 'personal' %} btn-primary{% endif %}" href="?tur=personal">Shaxsiy</a>
+  <a class="btn{% if kind == 'reminder' %} btn-primary{% endif %}" href="?tur=reminder">Eslatmalar</a>
+</nav>
+
+<div class="panel panel-flush">
+  <div class="table-wrap">
+    <table class="table">
+      <thead><tr><th>Xabar</th><th>Kimga</th><th>Holat</th><th class="num">Yetdi</th><th class="num">Bloklagan</th><th class="num">Xato</th><th>Kim</th><th>Qachon</th></tr></thead>
+      <tbody>
+        {% for b in page %}
+        <tr class="row-link">
+          <td><a class="strong-link" href="{% url 'boshqaruv:broadcast_detail' b.pk %}"><b>{{ b.title|default:b.text|truncatechars:60 }}</b></a><br><small class="muted">{{ b.get_kind_display }}</small></td>
+          <td class="muted">{{ b.audience_text|truncatechars:50 }}</td>
+          <td class="nowrap">
+            {% if b.status == 'sending' %}<span class="tag tag-admin">{{ b.progress }}% · yuborilmoqda</span>
+            {% elif b.status == 'done' %}<span class="tag tag-good">Yuborildi</span>
+            {% elif b.status == 'stopped' %}<span class="tag tag-bad">To'xtatildi</span>
+            {% else %}<span class="tag">{{ b.get_status_display }}</span>{% endif %}
+          </td>
+          <td class="num">{{ b.sent }} / {{ b.total }}</td>
+          <td class="num">{{ b.blocked }}</td>
+          <td class="num">{{ b.failed }}</td>
+          <td class="muted">{{ b.created_by.username|default:"avtomatik" }}</td>
+          <td class="nowrap muted">{{ b.created_at|date:"d.m.y H:i" }}</td>
+        </tr>
+        {% empty %}
+        <tr><td colspan="8" class="empty-line">Hali xabar yuborilmagan. «+ Yangi xabar» tugmasini bosing.</td></tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</div>
+{% include "shajara/boshqaruv/_pagination.html" %}
+{% endblock %}

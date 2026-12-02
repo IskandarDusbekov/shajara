@@ -115,6 +115,7 @@ TEMPLATES = [
                 'django.contrib.messages.context_processors.messages',
                 'shajara.context_processors.pending_requests',
                 'shajara.context_processors.seo',
+                'shajara.context_processors.announcements',
             ],
         },
     },
