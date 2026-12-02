@@ -2705,3 +2705,39 @@ class PasswordResetTelegramTests(TestCase):
         self.assertEqual(self.client.get("/email/tasdiqlash/").status_code, 404)
         r = self.client.post(reverse("login"), {"username": "old@example.com", "password": "eski-parol-1"})
         self.assertEqual(r.status_code, 302)
+
+
+class QuickStartTests(TestCase):
+    """First visit: «Shajaralarim» starts the tree right there — you and your parents in one form."""
+
+    def setUp(self):
+        self.user = User.objects.create_user("yangi_kelgan", password="pw-12345678", first_name="Malika")
+        self.client.force_login(self.user)
+
+    def test_welcome_page_has_the_form_and_keeps_the_tour_quiet(self):
+        page = self.client.get(reverse("my_trees"))
+        self.assertContains(page, 'action="%s"' % reverse("tree_quick_start"))
+        self.assertContains(page, "data-tour-quiet")
+        self.assertContains(page, 'value="Malika"')
+
+    def test_creates_tree_with_parents(self):
+        r = self.client.post(reverse("tree_quick_start"), {
+            "first_name": "Malika", "last_name": "Karimova", "gender": "ayol",
+            "father_name": "Karim", "mother_name": "Zuhra"})
+        tree = Tree.objects.get(owner=self.user)
+        self.assertRedirects(r, reverse("index", args=[tree.url_key]), fetch_redirect_response=False)
+        self.assertEqual(tree.name, "Karimovlar oilasi")
+        me = tree.root_person
+        self.assertEqual(me.gender, "ayol")
+        self.assertEqual(me.child_family.father.full_name, "Karim Karimov")
+        self.assertEqual(me.child_family.mother.first_name, "Zuhra")
+        self.assertEqual(ActivityLog.objects.filter(user=self.user, action="person_add").count(), 2)
+
+    def test_only_a_name_is_needed(self):
+        self.client.post(reverse("tree_quick_start"), {"first_name": "Malika"})
+        tree = Tree.objects.get(owner=self.user)
+        self.assertEqual(tree.name, "Malikaning oilasi")
+        self.assertIsNone(tree.root_person.child_family_id)
+        r = self.client.post(reverse("tree_quick_start"), {"first_name": "  "})
+        self.assertRedirects(r, reverse("my_trees"), fetch_redirect_response=False)
+        self.assertEqual(Tree.objects.filter(owner=self.user).count(), 1)

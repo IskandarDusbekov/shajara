@@ -353,6 +353,7 @@ def my_trees_view(request):
         t.generations, t.people = stats["generations"], stats["people"]
     profile = _get_profile(request.user)
     return render(request, "shajara/my_trees.html", {
+        "quick_start": profile.role not in ("oqituvchi", "talaba", "abituriyent", "ixlosmand"),
         "trees": owned, "shared_trees": shared, "kind": kind, "profile": profile,
         "has_any": Tree.objects.filter(owner=request.user).exists() or bool(roles),
     })
@@ -381,6 +382,53 @@ def tree_create_view(request):
     return render(request, "shajara/tree_create.html", {
         "form": form, "kind": form.data.get("kind", kind) if form.is_bound else kind,
     })
+
+
+def _family_surname(last_name):
+    """«Karimova» → «Karimov», so the tree is «Karimovlar oilasi» and the
+    father gets the family name in its men's form."""
+    name = (last_name or "").strip()
+    if name.lower().endswith(("ova", "eva", "yeva", "ова", "ева")):
+        return name[:-1]
+    return name
+
+
+@login_required
+@require_POST
+def tree_quick_start_view(request):
+    """The first-visit form on «Shajaralarim»: you and (optionally) your
+    parents in one go — the map opens with them already on it."""
+    first = (request.POST.get("first_name") or "").strip()[:100]
+    last = (request.POST.get("last_name") or "").strip()[:100]
+    gender = "ayol" if request.POST.get("gender") == "ayol" else "erkak"
+    father = (request.POST.get("father_name") or "").strip()[:100]
+    mother = (request.POST.get("mother_name") or "").strip()[:100]
+    if not first:
+        messages.error(request, "Ismingizni yozing — shajara sizdan boshlanadi.")
+        return redirect("my_trees")
+    surname = _family_surname(last)
+    with transaction.atomic():
+        me = Person.objects.create(first_name=first, last_name=last, gender=gender, added_by=request.user)
+        tree = Tree.objects.create(owner=request.user, root_person=me, kind="oilaviy",
+                                   name=f"{surname}lar oilasi" if surname else f"{first}ning oilasi")
+        added = []
+        if father or mother:
+            fam = get_or_create_child_family(me)
+            if father:
+                fam.father = Person.objects.create(first_name=father, last_name=surname, gender="erkak",
+                                                   added_by=request.user)
+                added.append((fam.father, "otasi"))
+            if mother:
+                fam.mother = Person.objects.create(first_name=mother, gender="ayol", added_by=request.user)
+                added.append((fam.mother, "onasi"))
+            fam.save()
+    log_activity(request, "tree_create", tree=tree, person=me, detail=f"{tree.name} (tezkor boshlash)")
+    for person, word in added:
+        log_activity(request, "person_add", tree=tree, person=person,
+                     detail=f"{person.full_name} — {me.full_name}ning {word} «{tree.name}»")
+    if added:
+        messages.success(request, "Shajarangiz tayyor! Endi bobo-buvilaringizni qo'shing — kartochkani bosing.")
+    return redirect("index", tree_key=tree.url_key)
 
 
 MAX_ARCHIVE_BYTES = 20 * 1024 * 1024     # pictures may ride along; nginx allows 25 MB

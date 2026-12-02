@@ -27,22 +27,22 @@
   var STEPS = [
     { page: "my_trees", title: "e-Shajara'ga xush kelibsiz!", primary: "Boshlash",
       body: "Sizga 2 daqiqa yetadi: birinchi shajarangizni birga tuzamiz. Faqat kerakli tugmalarni bosasiz." },
-    { page: "my_trees", el: '[data-tour="start-fam"]', action: "click", title: "1. Boshlaymiz",
+    { page: "my_trees", el: '[data-tour="start-fam"]', action: "click", title: "Boshlaymiz",
       body: "Oilaviy shajara tugmasini bosing." },
 
-    { page: "tree_create", el: '[data-tour="tree-name"]', require: "#id_tree_name", title: "2. Nom bering",
+    { page: "tree_create", el: '[data-tour="tree-name"]', require: "#id_tree_name", title: "Nom bering",
       body: "Masalan «Karimovlar oilasi». Yozgach «Keyingi» ochiladi." },
-    { page: "tree_create", el: '[data-tour="root-person"]', require: "#id_first_name", title: "3. O'zingiz",
+    { page: "tree_create", el: '[data-tour="root-person"]', require: "#id_first_name", title: "O'zingiz",
       body: "Ismingizni yozing va jinsingizni tanlang. Qolganini keyin qo'shasiz." },
-    { page: "tree_create", el: '[data-tour="create-submit"]', action: "click", title: "4. Yarating",
+    { page: "tree_create", el: '[data-tour="create-submit"]', action: "click", title: "Yarating",
       body: "«Shajarani yaratish» tugmasini bosing." },
 
-    { page: "index", el: '[data-tour="start-next"]', action: "click", title: "5. Birinchi qarindosh",
+    { page: "index", el: '[data-tour="start-next"]', action: "click", title: "Keyingi qarindosh",
       body: "Yashil tugma keyingi qadamni o'zi tanlaydi. Bosing — ota yoki onangizni qo'shamiz." },
 
-    { page: "add_relative", el: '[data-tour="person-name"]', require: "#id_first_name", title: "6. Ismini yozing",
+    { page: "add_relative", el: '[data-tour="person-name"]', require: "#id_first_name", title: "Ismini yozing",
       body: "Faqat ism kerak, qolganini keyin to'ldirasiz." },
-    { page: "add_relative", el: '[data-tour="save"]', action: "click", title: "7. Saqlang",
+    { page: "add_relative", el: '[data-tour="save"]', action: "click", title: "Saqlang",
       body: "«Saqlash» ni bosing. Ikkinchi tugma esa shu odamning yana bir qarindoshini (masalan, onasini) qo'shishga o'tkazadi." },
 
     { page: "index", el: "#next-card, #nc-pill", title: "Tayyor!", primary: "Tugatish",
@@ -400,7 +400,9 @@
       if (STEPS[state.from] && STEPS[state.from].page === CFG.page) { setTimeout(function () { show(state.from); }, 250); return; }
       return;   // paused on another page; resume when the person gets there
     }
-    if (CFG.pending) {
+    // The first-visit form on «Shajaralarim» is its own guide: don't cover it
+    // with the tour. The tour starts on the map, after the tree exists.
+    if (CFG.pending && !document.querySelector("[data-tour-quiet]")) {
       var ids = pageSteps();
       if (ids.length) setTimeout(function () { show(ids[0]); }, 400);
     }

@@ -17,8 +17,42 @@
 
   {% if not has_any %}
   {% comment %}First visit: one clear next step instead of a wall of options.{% endcomment %}
-  <section class="pf-welcome" aria-labelledby="welcome-title">
+  <section class="pf-welcome{% if quick_start %} is-quick{% endif %}" aria-labelledby="welcome-title">
     <div class="pf-welcome-main">
+      {% if quick_start %}
+      <h1 class="pf-welcome-title" id="welcome-title">Salom, {{ request.user.first_name|default:request.user.username }}!<br>Shajarangizni hoziroq boshlaymiz</h1>
+      <p class="pf-welcome-lead">Ismlarni yozing — shajara xaritasi shu zahoti tayyor bo'ladi. Bilmaganingizni keyin qo'shasiz yoki qarindoshlar to'ldiradi.</p>
+
+      <form class="qs" method="post" action="{% url 'tree_quick_start' %}" data-tour-quiet>
+        {% csrf_token %}
+        <fieldset class="qs-group">
+          <legend class="qs-legend"><span class="qs-dot is-me"></span>Siz</legend>
+          <div class="qs-row">
+            <input class="pf-input" name="first_name" value="{{ request.user.first_name }}" placeholder="Ismingiz" autocomplete="given-name" required maxlength="100" aria-label="Ismingiz">
+            <input class="pf-input" name="last_name" value="{{ request.user.last_name }}" placeholder="Familyangiz" autocomplete="family-name" maxlength="100" aria-label="Familyangiz">
+          </div>
+          <div class="pf-seg qs-seg" role="radiogroup" aria-label="Jinsingiz">
+            <label><input type="radio" name="gender" value="erkak" checked><span>Erkak</span></label>
+            <label><input type="radio" name="gender" value="ayol"><span>Ayol</span></label>
+          </div>
+        </fieldset>
+        <fieldset class="qs-group">
+          <legend class="qs-legend"><span class="qs-dot"></span>Ota-onangiz <small>ixtiyoriy</small></legend>
+          <div class="qs-row">
+            <input class="pf-input" name="father_name" placeholder="Otangiz ismi" maxlength="100" aria-label="Otangizning ismi">
+            <input class="pf-input" name="mother_name" placeholder="Onangiz ismi" maxlength="100" aria-label="Onangizning ismi">
+          </div>
+        </fieldset>
+        <button class="pf-btn pf-btn-primary pf-btn-lg qs-go" type="submit">{% include "shajara/_icon.html" with name="leaf" %}Shajaramni yaratish</button>
+        <p class="qs-after">Keyin bobo-buvi, aka-uka va farzandlarni qo'shasiz. Hammasi shaxsiy — faqat siz taklif qilganlar ko'radi.</p>
+      </form>
+
+      <div class="qs-links">
+        <a data-tour="start-fam" href="{% url 'tree_create' %}?tur=oilaviy">To'liq forma bilan</a>
+        <a href="{% url 'public_trees' %}">Tarixiy shajaralar</a>
+        <a href="{% url 'tree_create' %}?tur=talimiy">Ta'limiy shajara</a>
+      </div>
+      {% else %}
       <span class="pf-welcome-badge">{% include "shajara/_icon.html" with name="leaf" %}Xush kelibsiz</span>
       <h1 class="pf-welcome-title" id="welcome-title">Salom, {{ request.user.first_name|default:request.user.username }}!<br>Keling, shajarangizni boshlaymiz</h1>
       <p class="pf-welcome-lead">Bir necha daqiqada birinchi shajarangiz tayyor bo'ladi: o'zingizni kiritasiz, qolganini qarindoshlaringiz birga to'ldiradi.</p>
@@ -35,6 +69,7 @@
         <a class="pf-btn pf-btn-lg" href="{% url 'public_trees' %}">{% include "shajara/_icon.html" with name="book" %}Tarixiy shajaralarni ko'rish</a>
         {% endif %}
       </div>
+      {% endif %}
       <p class="pf-welcome-note">{% include "shajara/_icon.html" with name="link" %}Sizni kimdir taklif qilganmi? U yuborgan havolani oching — shajara shu yerda paydo bo'ladi.</p>
     </div>
 
@@ -57,7 +92,7 @@
     </div>
   </section>
 
-  <section class="pf-steps" aria-label="Qanday boshlanadi">
+  <section class="pf-steps{% if quick_start %} is-quick{% endif %}" aria-label="Qanday boshlanadi">
     <h2 class="pf-h2">{% include "shajara/_icon.html" with name="flag" %}Uch qadamda tayyor</h2>
     <ol class="pf-steps-list">
       <li><span class="pf-step-n">1</span><div><b>O'zingizni kiriting</b><p>Faqat ism majburiy. Yilni bilmasangiz, «taxminan» deb yozasiz.</p></div></li>

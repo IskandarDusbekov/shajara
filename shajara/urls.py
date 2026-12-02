@@ -42,6 +42,7 @@ urlpatterns = [
     path("parol/tiklash/", views.password_reset_request_view, name="password_reset"),
 
     path("shajara/yangi/", views.tree_create_view, name="tree_create"),
+    path("shajara/tez/", views.tree_quick_start_view, name="tree_quick_start"),
     path("shajara/tiklash/", views.tree_import_create_view, name="tree_import_create"),
     path("shajara/eng-yaxshilari/", views.public_trees_view, name="public_trees"),
 
