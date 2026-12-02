@@ -351,4 +351,6 @@ html.app-light .menu-item-admin .menu-ic { color: var(--l-gold); }
   html.app-light .tab-fab-btn { background: var(--l-green); color: #fff; box-shadow: 0 8px 18px rgba(26,122,70,0.35); }
   html.app-light .tab-badge { background: var(--l-gold); color: #fff; }
   html.app-light .app-header { background: rgba(248,252,246,0.96); }
-}
+}html.app-light .verify-banner-tg { background: linear-gradient(180deg, #e8f4fb, #dcEEF8); border-color: #9fd0ea; }
+html.app-light .verify-banner-tg svg, html.app-light .verify-banner-tg .verify-banner-cta { color: #1c8cc2; }
+html.app-light .verify-banner-tg .verify-banner-text b { color: #10577a; }

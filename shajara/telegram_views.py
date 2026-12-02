@@ -16,7 +16,7 @@ from django.views.decorators.http import require_POST
 from . import acquisition, telegram_bot
 from .activity import log_activity
 from .forms import RegionForm
-from .models import USER_ROLE_CHOICES, TelegramAuthRequest, UserProfile
+from .models import USER_ROLE_CHOICES, TelegramAccount, TelegramAuthRequest, UserProfile
 from .views import safe_next
 
 logger = logging.getLogger(__name__)
@@ -59,6 +59,8 @@ def status_view(request):
         return JsonResponse({"status": "rejected"})
     if req.status != TelegramAuthRequest.CONFIRMED and req.is_expired:
         return JsonResponse({"status": "expired"})
+    if req.purpose == "link":
+        return _link_status(request, req)
     if req.status == TelegramAuthRequest.CONFIRMED and req.user and req.user.is_active:
         # Mark it used first, so a second poll racing this one can't reuse it.
         updated = (TelegramAuthRequest.objects
@@ -80,6 +82,52 @@ def status_view(request):
     if req.status == TelegramAuthRequest.CONTACT:
         return JsonResponse({"status": "contact"})
     return JsonResponse({"status": "confirm" if req.telegram_id else "pending"})
+
+
+def _link_status(request, req):
+    """Linking an account the browser is already signed in to: nothing to
+    sign in, just say it's done."""
+    if req.status == TelegramAuthRequest.CONFIRMED:
+        if not (request.user.is_authenticated and request.user.id == req.user_id):
+            return JsonResponse({"status": "none"})
+        TelegramAuthRequest.objects.filter(pk=req.pk).update(status=TelegramAuthRequest.USED)
+        request.session.pop(SESSION_TOKEN, None)
+        messages.success(request, "Hisobingiz Telegram'ga ulandi. Endi saytga parolsiz, bot orqali kirasiz.")
+        return JsonResponse({"status": "ok", "redirect": request.session.pop(SESSION_NEXT, "") or reverse("profile")})
+    if req.status == TelegramAuthRequest.CONTACT:
+        return JsonResponse({"status": "contact"})
+    return JsonResponse({"status": "pending"})
+
+
+@login_required
+def link_prompt_view(request):
+    """Shown after a password sign-in to people whose account has no Telegram
+    yet: one tap to tie it, or "later"."""
+    next_url = safe_next(request) or reverse("my_trees")
+    if not telegram_bot.enabled() or TelegramAccount.objects.filter(user=request.user).exists():
+        return redirect(next_url)
+    return render(request, "shajara/telegram_link_prompt.html", {"next": next_url})
+
+
+@login_required
+def link_start_view(request):
+    """Start tying the signed-in account to a Telegram user."""
+    next_url = safe_next(request)
+    if not telegram_bot.enabled():
+        return redirect(next_url or "profile")
+    if TelegramAccount.objects.filter(user=request.user).exists():
+        messages.info(request, "Hisobingiz allaqachon Telegram'ga ulangan.")
+        return redirect(next_url or "profile")
+    req = TelegramAuthRequest.issue("link", user=request.user)
+    request.session[SESSION_TOKEN] = req.token
+    request.session[SESSION_NEXT] = next_url
+    return render(request, "shajara/telegram_wait.html", {
+        "link": telegram_bot.deep_link(req.token),
+        "bot": settings.TELEGRAM_BOT_USERNAME,
+        "purpose": "link",
+        "status_url": reverse("telegram_status"),
+        "next": next_url,
+    })
 
 
 @login_required

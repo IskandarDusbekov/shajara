@@ -1,0 +1,18 @@
+{% extends "shajara/base.html" %}
+{% block title %}Telegram'ni ulang — e-Shajara{% endblock %}
+{% block body %}
+<div class="center-screen">
+  <div class="big-leaf">{% include "shajara/_logo.html" %}</div>
+  <h1>Hisobingizni Telegram'ga ulang</h1>
+  <p class="sub">Bir daqiqa ham olmaydi. Hisobingiz, shajaralaringiz — hammasi joyida qoladi.</p>
+  <div class="tg-box">
+    <a class="btn-tg" href="{% url 'telegram_link' %}?next={{ next|urlencode }}">{% include "shajara/_tg_icon.html" %} Telegram'ni ulash</a>
+    <ul class="tg-perks">
+      <li>✓ Keyingi safar saytga parolsiz, bir bosishda kirasiz</li>
+      <li>✓ Parolni unutsangiz ham hisobingiz yo'qolmaydi</li>
+      <li>✓ Qarindoshlaringiz qo'shilganda Telegram'da xabar olasiz</li>
+    </ul>
+  </div>
+  <p class="note"><a href="{{ next }}">Keyinroq →</a></p>
+</div>
+{% endblock %}

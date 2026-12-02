@@ -22,6 +22,8 @@
     <option value="staff" {% if status == 'staff' %}selected{% endif %}>Adminlar</option>
     <option value="verified" {% if status == 'verified' %}selected{% endif %}>Email tasdiqlangan</option>
     <option value="unverified" {% if status == 'unverified' %}selected{% endif %}>Email tasdiqlanmagan</option>
+    <option value="tg" {% if status == 'tg' %}selected{% endif %}>Telegram ulangan</option>
+    <option value="no_tg" {% if status == 'no_tg' %}selected{% endif %}>Telegram ulanmagan</option>
   </select>
   <select class="f-select" name="source" aria-label="Manba">
     <option value="" {% if not source %}selected{% endif %}>Har qanday manba</option>
@@ -52,8 +54,8 @@
         <tr class="row-link">
           <td>
             <a class="user-cell" href="{% url 'boshqaruv:user_detail' u.pk %}">
-              <span class="avatar">{{ u.username|first|upper }}</span>
-              <span><b>{{ u.get_full_name|default:u.username }}</b><small>@{{ u.username }}</small></span>
+              {% if u.telegram.photo %}<img class="avatar avatar-img" src="{% url 'boshqaruv:telegram_photo' u.telegram.pk %}" alt="" loading="lazy">{% else %}<span class="avatar">{{ u.username|first|upper }}</span>{% endif %}
+              <span><b>{{ u.get_full_name|default:u.username }}</b><small>@{{ u.username }}{% if u.telegram %} · <span class="tg-mark" title="Telegram ulangan">Telegram</span>{% endif %}</small></span>
             </a>
           </td>
           <td class="nowrap cell-clip" title="{{ u.email }}">

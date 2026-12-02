@@ -259,7 +259,7 @@ def user_list(request):
     sort = request.GET.get("sort", "joined")
     source = request.GET.get("source", "")
 
-    qs = User.objects.select_related("profile").annotate(
+    qs = User.objects.select_related("profile", "telegram").annotate(
         tree_count=Count("trees", distinct=True),
         person_count=Count("added_people", distinct=True),
         activity_count=Count("activity", distinct=True),
@@ -285,6 +285,10 @@ def user_list(request):
         qs = qs.filter(profile__email_verified=True)
     elif status == "unverified":
         qs = qs.exclude(profile__email_verified=True)
+    elif status == "tg":
+        qs = qs.filter(telegram__isnull=False)
+    elif status == "no_tg":
+        qs = qs.filter(telegram__isnull=True)
     qs = qs.order_by(USER_SORTS.get(sort, "-date_joined"), "username")
 
     if request.GET.get("eksport") == "csv":
@@ -313,6 +317,14 @@ def user_detail(request, pk):
             state = "faollashtirildi" if member.is_active else "bloklandi"
             log_activity(request, "admin_user_update", detail=f"{member.username} {state}")
             messages.success(request, f"{member.username} {state}.")
+        elif action == "login_link":
+            from .models import LoginLink
+            from .public_views import site_url
+            link = LoginLink.issue(member, request.user)
+            url = site_url(request) + reverse("login_link", args=[link.token])
+            log_activity(request, "admin_login_link", detail=f"{member.username} uchun")
+            request.session["adm_login_link"] = {"user": member.pk, "url": url}
+            messages.success(request, f"{member.username} uchun bir martalik kirish havolasi tayyor (24 soat amal qiladi).")
         elif action == "toggle_staff" and request.user.is_superuser:
             member.is_staff = not member.is_staff
             member.save(update_fields=["is_staff"])
@@ -334,6 +346,7 @@ def user_detail(request, pk):
     return render(request, "shajara/boshqaruv/user_detail.html", {
         "section": "users", "member": member, "profile": profile, "trees": trees, "memberships": memberships,
         "tg": TelegramAccount.objects.filter(user=member).first(),
+        "login_link": _pop_login_link(request, member),
         "counts": {
             "persons": Person.objects.filter(added_by=member).count(),
             "stories": PersonStory.objects.filter(author=member).count(),
@@ -1212,8 +1225,12 @@ def telegram_users(request):
     start_today = timezone.localtime(now).replace(hour=0, minute=0, second=0, microsecond=0)
     total = base.count()
     built = base.annotate(n=Count("user__added_people")).filter(n__gt=1).count()
+    all_users = User.objects.filter(is_active=True).count()
     stats = {
         "total": total,
+        "all_users": all_users,
+        "linked_pct": round(total * 100 / all_users) if all_users else 0,
+        "old_linked": ActivityLog.objects.filter(action="telegram_link").values("user").distinct().count(),
         "today": base.filter(linked_at__gte=start_today).count(),
         "week": base.filter(linked_at__gte=now - timedelta(days=7)).count(),
         "online": base.filter(user__profile__last_seen__gte=online_since()).count(),
@@ -1251,3 +1268,12 @@ def telegram_photos_refresh(request):
     messages.success(request, f"{len(batch)} ta hisob tekshirildi, {got} ta rasm olindi. "
                               "Rasmi yo'qlar Telegram'da rasm qo'ymagan yoki uni yashirgan.")
     return redirect("boshqaruv:telegram_users")
+
+
+def _pop_login_link(request, member):
+    """The sign-in link just made for this person, shown once on their page."""
+    data = request.session.get("adm_login_link")
+    if data and data.get("user") == member.pk:
+        request.session.pop("adm_login_link", None)
+        return data["url"]
+    return ""

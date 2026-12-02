@@ -3,7 +3,13 @@
 {% block body %}
 {% include "shajara/_header.html" %}
 <main class="pf-shell">
-  {% if not email_verified and not tg_user %}
+  {% if tg_link_offer %}
+  <a class="verify-banner verify-banner-tg" href="{% url 'telegram_link' %}?next={{ request.path|urlencode }}">
+    {% include "shajara/_tg_icon.html" %}
+    <span class="verify-banner-text"><b>Hisobingizni Telegram'ga ulang.</b> Keyin saytga parolsiz kirasiz, parolni unutsangiz ham hisobingiz yo'qolmaydi.</span>
+    <span class="verify-banner-cta">Ulash →</span>
+  </a>
+  {% elif not email_verified and not tg_user %}
   <a class="verify-banner" href="{% url 'email_setup' %}">
     <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M4 6h16v12H4z"/><path d="m4 7 8 6 8-6"/></svg>
     <span class="verify-banner-text"><b>Emailingizni tasdiqlang.</b> Parolingizni unutsangiz, uni tiklash uchun tasdiqlangan email kerak bo'ladi.</span>

@@ -94,6 +94,15 @@
     <div class="pf-actions" style="margin-top:10px;"><a class="pf-btn" href="{% url 'email_setup' %}">{% if request.user.email %}Emailni tasdiqlash{% else %}Email qo'shish{% endif %}</a></div>
     {% endif %}
     {% else %}
+    {% if tg_link_offer %}
+    <div class="pf-tg-offer">
+      <p class="pf-help"><b>Telegram'ni ulang.</b> Saytga parolsiz, bot orqali kirasiz. Parolni unutsangiz ham hisobingiz
+        va shajaralaringiz yo'qolmaydi — hammasi joyida qoladi.</p>
+      <div class="pf-actions" style="margin-top:10px;">
+        <a class="btn-tg" style="width:auto;" href="{% url 'telegram_link' %}?next={% url 'profile' %}">{% include "shajara/_tg_icon.html" %} Telegram'ni ulash</a>
+      </div>
+    </div>
+    {% endif %}
     <dl class="verify-list" style="margin-top:10px;">
       <div><dt>Email</dt><dd>{{ request.user.email|default:"kiritilmagan" }}</dd></div>
       <div><dt>Email holati</dt><dd>{% if email_verified %}<span class="pf-score">Tasdiqlangan</span>{% else %}<span class="pf-score is-low">Tasdiqlanmagan</span>{% endif %}</dd></div>

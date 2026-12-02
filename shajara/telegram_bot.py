@@ -198,6 +198,9 @@ def _on_start(chat_id, sender, token):
                       "Saytga qaytib, «Telegram orqali» tugmasini qayta bosing.")
         return
     tg_id = sender["id"]
+    if req.purpose == "link":
+        _start_link(chat_id, tg_id, req)
+        return
     req.telegram_id = tg_id
     account = TelegramAccount.objects.filter(telegram_id=tg_id).select_related("user").first()
     if account:
@@ -237,6 +240,9 @@ def _on_contact(chat_id, sender, contact):
     if req is None or req.is_expired:
         send(chat_id, "Avval saytda «Telegram orqali» tugmasini bosing, so'ng shu yerga qayting.",
              reply_markup={"remove_keyboard": True})
+        return
+    if req.purpose == "link":
+        _finish_link(chat_id, sender, contact, req)
         return
     user, created = create_or_get_user(sender, contact, req)
     req.user = user
@@ -278,6 +284,69 @@ def _on_callback(query):
     call("answerCallbackQuery", callback_query_id=query.get("id"))
     if chat_id and message.get("message_id"):
         call("editMessageText", chat_id=chat_id, message_id=message["message_id"], text=note)
+
+
+# ------------------------------------------------------ linking old accounts --
+
+def _start_link(chat_id, tg_id, req):
+    """An existing site account (signed in with a password) asks to be tied
+    to this Telegram user."""
+    user = req.user
+    mine = TelegramAccount.objects.filter(telegram_id=tg_id).select_related("user").first()
+    if mine and mine.user_id == user.id:
+        req.telegram_id = tg_id
+        req.status = TelegramAuthRequest.CONFIRMED
+        req.save(update_fields=["telegram_id", "status"])
+        send(chat_id, "✅ Bu hisob allaqachon shu Telegram'ga ulangan. Brauzerga qayting.")
+        return
+    if mine:
+        req.status = TelegramAuthRequest.REJECTED
+        req.save(update_fields=["status"])
+        send(chat_id, f"Bu Telegram e-Shajara'dagi boshqa hisobga (<b>@{_esc(mine.user.username)}</b>) ulangan. "
+                      "Bitta Telegram faqat bitta hisobga ulanadi.\n\n"
+                      "O'sha hisob bilan kirish uchun saytda «Telegram orqali kirish» tugmasini bosing.")
+        return
+    if TelegramAccount.objects.filter(user=user).exists():
+        req.status = TelegramAuthRequest.REJECTED
+        req.save(update_fields=["status"])
+        send(chat_id, "Bu sayt hisobi boshqa Telegram'ga ulangan. Saytdan o'sha Telegram orqali kiring.")
+        return
+    req.telegram_id = tg_id
+    req.status = TelegramAuthRequest.CONTACT
+    req.save(update_fields=["telegram_id", "status"])
+    name = user.get_full_name() or user.username
+    send(chat_id,
+         f"e-Shajara'dagi <b>{_esc(name)}</b> (@{_esc(user.username)}) hisobini Telegram'ingizga ulaymizmi?\n\n"
+         "Hisobingiz, shajaralaringiz — hammasi joyida qoladi. Ulagandan keyin saytga parolsiz, "
+         "shu bot orqali kirasiz.\n\nUlash uchun pastdagi <b>«📱 Raqamni yuborish»</b> tugmasini bosing.",
+         reply_markup={"keyboard": [[{"text": "📱 Raqamni yuborish", "request_contact": True}]],
+                       "resize_keyboard": True, "one_time_keyboard": True})
+
+
+def _finish_link(chat_id, sender, contact, req):
+    tg_id = sender["id"]
+    phone = _phone(contact.get("phone_number"))
+    try:
+        with transaction.atomic():
+            TelegramAccount.objects.create(user=req.user, telegram_id=tg_id, phone=phone,
+                                           tg_username=(sender.get("username") or "")[:64])
+    except IntegrityError:
+        req.status = TelegramAuthRequest.REJECTED
+        req.save(update_fields=["status"])
+        send(chat_id, "Ulab bo'lmadi: bu Telegram yoki bu hisob allaqachon boshqasiga ulangan.",
+             reply_markup={"remove_keyboard": True})
+        return
+    profile, _ = UserProfile.objects.get_or_create(user=req.user)
+    if phone and not profile.phone:
+        profile.phone = phone
+        profile.save(update_fields=["phone"])
+    req.status = TelegramAuthRequest.CONFIRMED
+    req.save(update_fields=["status"])
+    log_activity(None, "telegram_link", user=req.user, detail=f"tg:{tg_id} {phone}")
+    fetch_photo_later(tg_id)
+    send(chat_id, "✅ Hisobingiz Telegram'ga ulandi!\n\nEndi saytga parolsiz kirasiz: kirish sahifasida "
+                  "«Telegram orqali kirish» tugmasini bosing. Brauzerga qayting — sahifa o'zi davom etadi.",
+         reply_markup={"remove_keyboard": True})
 
 
 # ----------------------------------------------------------------- accounts --

@@ -3,6 +3,15 @@
 {% block adm_content %}
 <a class="crumb" href="{% url 'boshqaruv:users' %}">← Foydalanuvchilar</a>
 
+{% if login_link %}
+<section class="panel" style="border-color:var(--a-accent);">
+  <header class="panel-head"><h2 class="panel-title">Bir martalik kirish havolasi</h2><span class="panel-meta">24 soat · bir marta</span></header>
+  <p class="panel-note">Havolani faqat <b>{{ member.get_full_name|default:member.username }}</b>ning o'ziga (masalan, telefon yoki Telegram orqali) yuboring. Ochilgach u hisobiga kiradi va Telegram'ni ulash taklif qilinadi. Bu sahifadan chiqsangiz, havola qayta ko'rsatilmaydi.</p>
+  <div class="sf-inline"><input class="f-input" type="text" value="{{ login_link }}" readonly onclick="this.select()" style="flex:1;">
+    <button class="btn" type="button" onclick="navigator.clipboard.writeText('{{ login_link }}'); this.textContent='Nusxalandi';">Nusxalash</button></div>
+</section>
+{% endif %}
+
 <header class="profile-head panel">
   {% if tg.photo %}<img class="avatar avatar-lg avatar-img" src="{% url 'boshqaruv:telegram_photo' tg.pk %}" alt="">{% else %}<span class="avatar avatar-lg">{{ member.username|first|upper }}</span>{% endif %}
   <div class="profile-main">
@@ -25,6 +34,12 @@
   </div>
   {% if member != request.user %}
   <div class="profile-actions">
+    {% if member.is_active %}
+    <form method="post" onsubmit="return confirm('{{ member.username }} uchun bir martalik kirish havolasi yaratilsinmi? Havolani faqat shu odamning o\'ziga bering.');">
+      {% csrf_token %}<input type="hidden" name="action" value="login_link">
+      <button class="btn" type="submit" title="Parolini unutgan, Telegram'i ulanmagan odam uchun">Kirish havolasi</button>
+    </form>
+    {% endif %}
     {% if not member.is_superuser or request.user.is_superuser %}
     <form method="post" onsubmit="return confirm('{% if member.is_active %}Bu hisobni bloklaysizmi? U tizimga kira olmaydi.{% else %}Hisobni qayta faollashtirasizmi?{% endif %}');">
       {% csrf_token %}

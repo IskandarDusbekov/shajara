@@ -830,6 +830,9 @@ ACTIVITY_CHOICES = [
     ("email_failed", "Email yuborilmadi"),
     ("telegram_register", "Telegram orqali ro'yxatdan o'tdi"),
     ("telegram_login", "Telegram orqali kirdi"),
+    ("telegram_link", "Hisobini Telegram'ga uladi"),
+    ("login_link", "Bir martalik havola bilan kirdi"),
+    ("admin_login_link", "Admin: bir martalik kirish havolasi yaratdi"),
 ]
 
 
@@ -1156,3 +1159,27 @@ class TelegramAuthRequest(models.Model):
 
     def __str__(self):
         return f"{self.purpose} {self.status} {self.created_at:%Y-%m-%d %H:%M}"
+
+
+LOGIN_LINK_TTL = timedelta(hours=24)
+
+
+class LoginLink(models.Model):
+    """A one-time sign-in link an admin hands to someone who can't get in
+    (forgot the password, no Telegram linked yet) — instead of an email."""
+
+    token = models.CharField(max_length=64, unique=True)
+    user = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.CASCADE, related_name="login_links")
+    created_by = models.ForeignKey(settings.AUTH_USER_MODEL, null=True, on_delete=models.SET_NULL, related_name="+")
+    created_at = models.DateTimeField(auto_now_add=True)
+    used_at = models.DateTimeField(null=True, blank=True)
+
+    @property
+    def is_valid(self):
+        return self.used_at is None and timezone.now() - self.created_at <= LOGIN_LINK_TTL
+
+    @classmethod
+    def issue(cls, user, created_by):
+        # One live link per person: a new one cancels the old.
+        cls.objects.filter(user=user, used_at__isnull=True).update(used_at=timezone.now())
+        return cls.objects.create(token=secrets.token_urlsafe(24), user=user, created_by=created_by)

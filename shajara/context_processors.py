@@ -11,7 +11,9 @@ def pending_requests(request):
     # People who came through the Telegram bot sign in there, so the "verify
     # your email or you can't recover your password" nag doesn't apply to them.
     tg_user = TelegramAccount.objects.filter(user=request.user).exists()
+    from . import telegram_bot
     context = {"pending_count": count, "email_verified": email_verified, "tg_user": tg_user,
+               "tg_link_offer": not tg_user and telegram_bot.enabled(),
                "tour_pending": bool(profile and not profile.tour_done)}
     if request.user.is_staff:
         from .models import MatchCandidate

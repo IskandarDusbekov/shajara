@@ -18,7 +18,11 @@
 </header>
 
 <section class="kpi-grid kpi-grid-5" aria-label="Ko'rsatkichlar">
-  <div class="kpi"><span class="kpi-label">Jami</span><span class="kpi-value">{{ stats.total }}</span><span class="kpi-foot">Telegram bilan bog'langan hisob</span></div>
+  <a class="kpi kpi-accent" href="{% url 'boshqaruv:users' %}?status=no_tg" title="Ulanmaganlar ro'yxati">
+    <span class="kpi-label">Telegram'ga o'tganlar</span>
+    <span class="kpi-value">{{ stats.linked_pct }}%</span>
+    <span class="kpi-foot"><span class="tg-progress"><i style="width:{{ stats.linked_pct }}%"></i></span>{{ stats.total }} / {{ stats.all_users }} · eskilardan {{ stats.old_linked }}</span>
+  </a>
   <div class="kpi"><span class="kpi-label">Bugun</span><span class="kpi-value">{{ stats.today }}</span><span class="kpi-foot">yangi ro'yxatdan o'tgan</span></div>
   <div class="kpi"><span class="kpi-label">7 kunda</span><span class="kpi-value">{{ stats.week }}</span><span class="kpi-foot">yangi ro'yxatdan o'tgan</span></div>
   <div class="kpi kpi-live"><span class="kpi-label">Hozir onlayn</span><span class="kpi-value">{{ stats.online }}</span><span class="kpi-foot">so'nggi daqiqalarda saytda</span></div>

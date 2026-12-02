@@ -1,23 +1,24 @@
 {% extends "shajara/base.html" %}
-{% block title %}Telegram orqali {% if purpose == "login" %}kirish{% else %}ro'yxatdan o'tish{% endif %} — e-Shajara{% endblock %}
+{% block title %}{% if purpose == "link" %}Telegram'ni ulash{% elif purpose == "login" %}Telegram orqali kirish{% else %}Telegram orqali ro'yxatdan o'tish{% endif %} — e-Shajara{% endblock %}
 {% block body %}
 <div class="center-screen">
   <div class="big-leaf">{% include "shajara/_logo.html" %}</div>
-  <h1>{% if purpose == "login" %}Telegram orqali kirish{% else %}Telegram orqali ro'yxatdan o'tish{% endif %}</h1>
+  <h1>{% if purpose == "link" %}Hisobni Telegram'ga ulash{% elif purpose == "login" %}Telegram orqali kirish{% else %}Telegram orqali ro'yxatdan o'tish{% endif %}</h1>
   <p class="sub">Bot ochiladi — u yerda bir tugmani bosasiz va shu sahifaga qaytasiz.</p>
 
   <div class="tg-box">
     <a class="btn-tg" id="tg-open" href="{{ link }}" target="_blank" rel="noopener">{% include "shajara/_tg_icon.html" %} Telegram'ni ochish</a>
     <ol class="tg-steps">
       <li>Telegram'da <b>Start</b> (yoki «Запустить») ni bosing.</li>
-      <li>{% if purpose == "login" %}«✅ Ha, men kiryapman» ni bosing (yangi bo'lsangiz — «📱 Raqamni yuborish»).{% else %}«📱 Raqamni yuborish» tugmasini bosing.{% endif %}</li>
+      <li>{% if purpose == "link" %}«📱 Raqamni yuborish» tugmasini bosing — hisobingiz ulanadi.{% elif purpose == "login" %}«✅ Ha, men kiryapman» ni bosing (yangi bo'lsangiz — «📱 Raqamni yuborish»).{% else %}«📱 Raqamni yuborish» tugmasini bosing.{% endif %}</li>
       <li>Shu sahifaga qayting — u o'zi davom etadi.</li>
     </ol>
     <p class="tg-status" id="tg-status" aria-live="polite"><span class="tg-spin"></span>Telegram'dagi tasdiq kutilmoqda…</p>
   </div>
 
   <p class="note">Telegram ochilmadimi? Botni qidiruvdan toping: <b>@{{ bot }}</b> — so'ng yuqoridagi tugmani qayta bosing.</p>
-  <p class="note"><a href="{% url 'register' %}?usul=parol{% if next %}&next={{ next|urlencode }}{% endif %}">Email va parol bilan ro'yxatdan o'tish</a></p>
+  {% if purpose == "link" %}<p class="note"><a href="{{ next|default:'/shajaralarim/' }}">Keyinroq ulayman →</a></p>{% else %}
+  <p class="note"><a href="{% url 'register' %}?usul=parol{% if next %}&next={{ next|urlencode }}{% endif %}">Email va parol bilan ro'yxatdan o'tish</a></p>{% endif %}
 </div>
 <script>
 (function () {
@@ -39,7 +40,7 @@
       .then(function (d) {
         if (d.status === "ok") { stopped = true; say("Tayyor! Ochilmoqda…", false, true); location.href = d.redirect; return; }
         if (d.status === "expired" || d.status === "none") { stopped = true; say("Vaqt tugadi. Sahifani yangilang va qayta urinib ko'ring.", true); return; }
-        if (d.status === "rejected") { stopped = true; say("Telegram'da bekor qilindi.", true); return; }
+        if (d.status === "rejected") { stopped = true; say("Bo'lmadi — sababini bot Telegram'da yozdi.", true); return; }
         say(texts[d.status] || texts.pending, false, true);
         setTimeout(poll, 2000);
       })

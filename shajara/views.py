@@ -326,6 +326,18 @@ class ShajaraLoginView(LoginView):
         from . import telegram_bot
         return {**super().get_context_data(**kwargs), "telegram_on": telegram_bot.enabled()}
 
+    def get_success_url(self):
+        """After a password sign-in, people without Telegram get one page
+        asking them to link it (they can skip it)."""
+        from urllib.parse import urlencode
+        from . import telegram_bot
+        from .models import TelegramAccount
+        url = super().get_success_url()
+        user = self.request.user
+        if telegram_bot.enabled() and not TelegramAccount.objects.filter(user=user).exists():
+            return reverse("telegram_link_prompt") + "?" + urlencode({"next": url})
+        return url
+
     def _key(self):
         ip = self.request.META.get("REMOTE_ADDR", "")
         uname = (self.request.POST.get("username") or "").strip().lower()[:150]
@@ -709,6 +721,25 @@ def profile_view(request):
         "sent_count": request.user.sent_requests.count(),
         "accepted_count": request.user.sent_requests.filter(status="accepted").count(),
     })
+
+
+def login_link_view(request, token):
+    """A one-time sign-in link made by an admin (boshqaruv → user page)."""
+    from django.utils import timezone
+    from .models import LoginLink
+
+    link = LoginLink.objects.filter(token=token).select_related("user").first()
+    if link is None or not link.is_valid or not link.user.is_active:
+        messages.error(request, "Bu kirish havolasi eskirgan yoki allaqachon ishlatilgan. Admin bilan bog'laning.")
+        return redirect("login")
+    if not LoginLink.objects.filter(pk=link.pk, used_at__isnull=True).update(used_at=timezone.now()):
+        return redirect("login")
+    if request.user.is_authenticated:
+        logout(request)
+    login(request, link.user, backend="django.contrib.auth.backends.ModelBackend")
+    log_activity(request, "login_link", detail=f"admin: {link.created_by.username if link.created_by else '—'}")
+    messages.success(request, "Xush kelibsiz! Endi hisobingizni Telegram'ga ulang — keyin parolsiz kirasiz.")
+    return redirect("telegram_link_prompt")
 
 
 @login_required

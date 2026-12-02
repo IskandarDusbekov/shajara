@@ -2200,3 +2200,112 @@ class TelegramProfileTests(TestCase):
         other.refresh_from_db()
         self.assertTrue(other.check_password("eski-parol-123"))
         self.assertContains(self.client.get(reverse("profile")), "faqat tasdiqlangan email orqali tiklash")
+
+
+@override_settings(TELEGRAM_BOT_TOKEN="123:abc", TELEGRAM_BOT_USERNAME="eshajara_test_bot",
+                   TELEGRAM_WEBHOOK_SECRET="s3cret", SITE_URL="https://e-shajara.uz")
+class TelegramLinkOldAccountTests(TestCase):
+    """People who signed up with a password tie their account to Telegram — same account, same trees."""
+
+    def setUp(self):
+        from unittest import mock
+        from django.core.cache import cache
+        from . import telegram_bot
+        from .models import SiteSetting
+        self.sent = []
+        patcher = mock.patch.object(telegram_bot, "call", side_effect=lambda method, **p: self.sent.append((method, p)) or {})
+        patcher.start()
+        self.addCleanup(patcher.stop)
+        SiteSetting.objects.get_or_create(pk=1)
+        SiteSetting.objects.filter(pk=1).update(telegram_ok_bot="eshajara_test_bot")
+        cache.delete("site-setting")
+        self.user = User.objects.create_user("eski_odam", first_name="Karim", password="eski-parol-123")
+        root = Person.objects.create(first_name="Karim", gender="M", added_by=self.user)
+        self.tree = Tree.objects.create(owner=self.user, root_person=root, name="Karimovlar")
+
+    def hook(self, update):
+        return self.client.post(reverse("telegram_webhook", args=["s3cret"]), data=json.dumps(update),
+                                content_type="application/json", HTTP_X_TELEGRAM_BOT_API_SECRET_TOKEN="s3cret")
+
+    def msg(self, tg_id=901, **m):
+        return {"message": {"chat": {"id": tg_id, "type": "private"},
+                            "from": {"id": tg_id, "first_name": "Karim", "username": "karim_tg"}, **m}}
+
+    def test_password_login_offers_linking_then_links(self):
+        from .models import ActivityLog, TelegramAccount, TelegramAuthRequest
+        r = self.client.post(reverse("login"), {"username": "eski_odam", "password": "eski-parol-123"})
+        self.assertTrue(r["Location"].startswith(reverse("telegram_link_prompt")))
+        page = self.client.get(r["Location"])
+        self.assertContains(page, "Telegram'ni ulash")
+        self.assertContains(self.client.get(reverse("my_trees")), "Telegram'ga ulang")
+        wait = self.client.get(reverse("telegram_link") + "?next=/shajaralarim/")
+        self.assertContains(wait, "https://t.me/eshajara_test_bot?start=")
+        req = TelegramAuthRequest.objects.latest("id")
+        self.assertEqual((req.purpose, req.user_id), ("link", self.user.id))
+        self.hook(self.msg(text=f"/start {req.token}"))
+        self.assertIn("eski_odam", self.sent[-1][1]["text"])
+        self.assertEqual(self.client.get(reverse("telegram_status")).json()["status"], "contact")
+        self.hook(self.msg(contact={"user_id": 901, "phone_number": "998935554433", "first_name": "Karim"}))
+        d = self.client.get(reverse("telegram_status")).json()
+        self.assertEqual(d, {"status": "ok", "redirect": "/shajaralarim/"})
+        acc = TelegramAccount.objects.get(telegram_id=901)
+        self.assertEqual(acc.user, self.user)                    # the same account
+        self.assertEqual(self.user.trees.get(), self.tree)       # with its tree
+        self.assertEqual(self.user.profile.phone, "+998935554433")
+        self.assertTrue(ActivityLog.objects.filter(action="telegram_link", user=self.user).exists())
+        self.assertNotContains(self.client.get(reverse("my_trees")), "Telegram'ga ulang")
+        # and from now on Telegram signs them in
+        self.client.logout()
+        self.client.get(reverse("telegram_start") + "?maqsad=kirish")
+        login_req = TelegramAuthRequest.objects.latest("id")
+        self.hook(self.msg(text=f"/start {login_req.token}"))
+        self.hook({"callback_query": {"id": "q", "data": f"ok:{login_req.token}", "from": {"id": 901},
+                                      "message": {"message_id": 1, "chat": {"id": 901}}}})
+        self.assertEqual(self.client.get(reverse("telegram_status")).json()["status"], "ok")
+        self.assertEqual(int(self.client.session["_auth_user_id"]), self.user.id)
+
+    def test_a_telegram_already_used_elsewhere_is_refused(self):
+        from .models import TelegramAccount, TelegramAuthRequest
+        other = User.objects.create_user("boshqa")
+        TelegramAccount.objects.create(user=other, telegram_id=901)
+        self.client.force_login(self.user)
+        self.client.get(reverse("telegram_link"))
+        req = TelegramAuthRequest.objects.latest("id")
+        self.hook(self.msg(text=f"/start {req.token}"))
+        self.assertIn("boshqa hisobga", self.sent[-1][1]["text"])
+        self.assertEqual(self.client.get(reverse("telegram_status")).json()["status"], "rejected")
+        self.assertFalse(TelegramAccount.objects.filter(user=self.user).exists())
+
+    def test_linked_users_are_not_asked_again(self):
+        from .models import TelegramAccount
+        TelegramAccount.objects.create(user=self.user, telegram_id=901)
+        r = self.client.post(reverse("login"), {"username": "eski_odam", "password": "eski-parol-123"})
+        self.assertFalse(r["Location"].startswith(reverse("telegram_link_prompt")))
+
+    def test_admin_one_time_login_link(self):
+        from .models import LoginLink
+        admin = User.objects.create_user("bosh3", is_staff=True)
+        self.client.force_login(admin)
+        r = self.client.post(reverse("boshqaruv:user_detail", args=[self.user.pk]), {"action": "login_link"}, follow=True)
+        link = LoginLink.objects.get(user=self.user)
+        self.assertContains(r, "/kirish/havola/" + link.token)
+        self.client.logout()
+        r = self.client.get(reverse("login_link", args=[link.token]))
+        self.assertRedirects(r, reverse("telegram_link_prompt"), fetch_redirect_response=False)
+        self.assertEqual(int(self.client.session["_auth_user_id"]), self.user.id)
+        self.client.logout()
+        r = self.client.get(reverse("login_link", args=[link.token]), follow=True)  # only once
+        self.assertContains(r, "eskirgan yoki allaqachon")
+        self.assertNotIn("_auth_user_id", self.client.session)
+
+    def test_admin_sees_progress_and_filter(self):
+        from .models import TelegramAccount
+        TelegramAccount.objects.create(user=User.objects.create_user("tgli"), telegram_id=5)
+        admin = User.objects.create_user("bosh4", is_staff=True)
+        self.client.force_login(admin)
+        self.assertContains(self.client.get(reverse("boshqaruv:telegram_users")), "Telegram'ga o'tganlar")
+        r = self.client.get(reverse("boshqaruv:users") + "?status=no_tg")
+        self.assertContains(r, "eski_odam")
+        self.assertNotContains(r, "@tgli")
+        r = self.client.get(reverse("boshqaruv:users") + "?status=tg")
+        self.assertContains(r, "@tgli")

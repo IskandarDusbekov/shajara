@@ -1104,3 +1104,8 @@ body.map-page .leaf-node-root .leaf-icon { width: 15px; height: 15px; }
 .tg-spin { display: inline-block; width: 14px; height: 14px; border: 2px solid currentColor; border-right-color: transparent;
   border-radius: 50%; animation: tg-spin 0.8s linear infinite; vertical-align: -2px; margin-right: 6px; }
 @keyframes tg-spin { to { transform: rotate(360deg); } }
+.verify-banner-tg { background: linear-gradient(180deg, rgba(34,158,217,0.16), rgba(34,158,217,0.06)); border-color: rgba(34,158,217,0.55); }
+.verify-banner-tg svg { color: #229ed9; }
+.verify-banner-tg .verify-banner-cta { color: #229ed9; }
+.pf-tg-offer { margin-top: 10px; padding: 12px 14px; border-radius: 12px; border: 1.5px solid rgba(34,158,217,0.45);
+  background: rgba(34,158,217,0.07); }
