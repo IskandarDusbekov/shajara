@@ -2444,3 +2444,105 @@ class MessagingTests(TestCase):
         self.assertNotContains(self.client.get(reverse("my_trees")), "Yangi bo&#x27;lim")
         self.client.force_login(User.objects.get(username="telegramsiz"))  # audience: Telegram users only
         self.assertNotContains(self.client.get(reverse("my_trees")), "Yangi bo&#x27;lim")
+
+
+class TrackingAndStatsTests(TestCase):
+    """Daily UserDay records, the Statistika page, the user timeline and the faster users list."""
+
+    def setUp(self):
+        from .models import UserProfile
+        self.admin = User.objects.create_user("stat_admin", password="x", is_staff=True)
+        self.user = User.objects.create_user("kuzatuv", password="parol-123", first_name="Ali")
+        UserProfile.objects.create(user=self.user, tour_done=True)
+
+    def test_pages_and_time_are_recorded_once_a_minute(self):
+        import time
+        from unittest import mock
+        from .models import UserDay
+        self.client.force_login(self.user)
+        self.client.get(reverse("my_trees"))
+        day = UserDay.objects.get(user=self.user)
+        self.assertEqual((day.visits, day.seconds), (1, 30))
+        self.client.get(reverse("profile"))
+        self.client.get(reverse("profile"))
+        # within the minute: counted in the session only
+        self.assertEqual(UserDay.objects.get(user=self.user).pages, day.pages)
+        real = time.time()
+        with mock.patch("shajara.presence.time.time", return_value=real + 120):
+            self.client.get(reverse("my_trees"))
+        day.refresh_from_db()
+        self.assertEqual(day.visits, 1)
+        self.assertGreaterEqual(day.seconds, 30 + 115)
+        self.assertEqual(day.sections.get("profile"), 2)
+        self.assertEqual(day.pages, 4)
+        with mock.patch("shajara.presence.time.time", return_value=real + 3600):
+            self.client.get(reverse("my_trees"))
+        day.refresh_from_db()
+        self.assertEqual(day.visits, 2)  # an hour of silence → a new visit
+
+    def test_admin_panel_pages_are_not_counted_as_site_use(self):
+        from .models import UserDay
+        self.client.force_login(self.admin)
+        self.client.get(reverse("boshqaruv:dashboard"))
+        self.assertFalse(UserDay.objects.filter(user=self.admin).exists())
+
+    def make_days(self, user, *days_ago, seconds=600):
+        from datetime import timedelta
+        from django.utils import timezone
+        from .models import UserDay
+        now = timezone.now()
+        for n in days_ago:
+            at = now - timedelta(days=n)
+            UserDay.objects.create(user=user, date=timezone.localdate(at), first_seen=at, last_seen=at, seconds=seconds)
+
+    def test_stats_page_retention_funnel_and_churn(self):
+        from datetime import timedelta
+        from django.utils import timezone
+        User.objects.filter(pk=self.user.pk).update(date_joined=timezone.now() - timedelta(days=40))
+        self.make_days(self.user, 40, 39, 32, 20)   # came back on day 1, and later; away 20 days
+        for i in range(5):
+            Person.objects.create(first_name=f"P{i}", gender="M", added_by=self.user)
+        self.client.force_login(self.admin)
+        r = self.client.get(reverse("boshqaruv:stats"))
+        self.assertEqual(r.status_code, 200)
+        self.assertIn(self.user, r.context["churn"])
+        one_day = r.context["retention"][0]
+        self.assertGreaterEqual(one_day["back"], 1)
+        funnel = {s["label"]: s["n"] for s in r.context["funnel"]}
+        self.assertEqual(funnel["5+ shaxs kiritdi"], 1)
+
+    def test_churn_reminder_button_sends_to_selected(self):
+        from unittest import mock
+        from django.core.cache import cache
+        from django.test import override_settings
+        from . import telegram_bot
+        from .models import Broadcast, SiteSetting, TelegramAccount
+        TelegramAccount.objects.create(user=self.user, telegram_id=77)
+        SiteSetting.objects.get_or_create(pk=1)
+        SiteSetting.objects.filter(pk=1).update(telegram_ok_bot="eshajara_test_bot")
+        cache.clear()
+        self.client.force_login(self.admin)
+        with override_settings(TELEGRAM_BOT_TOKEN="1:a", TELEGRAM_BOT_USERNAME="eshajara_test_bot"), \
+                mock.patch.object(telegram_bot, "call_full", return_value=({"message_id": 1}, 200, "", 0)) as call:
+            self.client.post(reverse("boshqaruv:stats"), {"action": "remind", "user": [self.user.pk]})
+        self.assertEqual(call.call_args.kwargs["chat_id"], 77)
+        self.assertEqual(Broadcast.objects.get().sent, 1)
+
+    def test_user_page_shows_timeline(self):
+        self.make_days(self.user, 3, 1)
+        self.client.force_login(self.admin)
+        r = self.client.get(reverse("boshqaruv:user_detail", args=[self.user.pk]))
+        self.assertContains(r, "Saytdagi kunlari")
+        self.assertEqual(r.context["timeline"]["summary"]["active_days"], 2)
+
+    def test_users_list_counts_without_multiplying_joins(self):
+        from .models import ActivityLog
+        for i in range(3):
+            Person.objects.create(first_name=f"P{i}", gender="M", added_by=self.user)
+        for _ in range(4):
+            ActivityLog.objects.create(user=self.user, action="login")
+        self.client.force_login(self.admin)
+        r = self.client.get(reverse("boshqaruv:users") + "?sort=persons")
+        row = next(u for u in r.context["page"] if u.pk == self.user.pk)
+        self.assertEqual((row.person_count, row.activity_count, row.tree_count), (3, 4, 0))
+        self.assertEqual(r.context["page"][0].pk, self.user.pk)

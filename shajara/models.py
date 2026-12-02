@@ -1348,3 +1348,29 @@ class AnnouncementSeen(models.Model):
 
     class Meta:
         constraints = [models.UniqueConstraint(fields=["announcement", "user"], name="uniq_announcement_seen")]
+
+
+class UserDay(models.Model):
+    """One person's day on the site: when they first and last showed up, about
+    how long they stayed, how many pages they opened and which ones. Written
+    by the presence middleware at most once a minute (shajara/tracking.py)."""
+
+    user = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.CASCADE, related_name="days")
+    date = models.DateField(db_index=True)
+    first_seen = models.DateTimeField()
+    last_seen = models.DateTimeField()
+    seconds = models.PositiveIntegerField("Saytda (soniya, taxminan)", default=0)
+    pages = models.PositiveIntegerField("Ochilgan sahifalar", default=0)
+    visits = models.PositiveSmallIntegerField("Tashriflar", default=1)
+    sections = models.JSONField("Bo'limlar", default=dict, blank=True)
+
+    class Meta:
+        ordering = ["-date"]
+        constraints = [models.UniqueConstraint(fields=["user", "date"], name="uniq_user_day")]
+
+    @property
+    def minutes(self):
+        return round(self.seconds / 60)
+
+    def __str__(self):
+        return f"{self.user_id} {self.date}"

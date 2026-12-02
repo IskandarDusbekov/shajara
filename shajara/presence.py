@@ -34,11 +34,15 @@ class PresenceMiddleware:
         user = getattr(request, "user", None)
         # Static files and the live-count polling itself do not count as being on the site.
         if user is not None and user.is_authenticated and not request.path.endswith(".json"):
+            from . import tracking
             session = request.session
+            tracking.count_page(request, response)
             last = session.get(_SESSION_KEY, 0)
-            if time.time() - last >= TOUCH_EVERY:
+            now = time.time()
+            if now - last >= TOUCH_EVERY:
                 touch(user)
-                session[_SESSION_KEY] = time.time()
+                tracking.flush(request, last, now)
+                session[_SESSION_KEY] = now
         return response
 
 

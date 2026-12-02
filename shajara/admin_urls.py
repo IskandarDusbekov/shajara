@@ -1,12 +1,14 @@
 from django.urls import path
 
 from . import admin_messaging as m
+from . import admin_stats as st
 from . import admin_views as v
 
 app_name = "boshqaruv"
 
 urlpatterns = [
     path("", v.dashboard, name="dashboard"),
+    path("statistika/", st.stats, name="stats"),
     path("foydalanuvchilar/", v.user_list, name="users"),
     path("foydalanuvchilar/<int:pk>/", v.user_detail, name="user_detail"),
     path("foydalanuvchilar/<int:pk>/xabar/", m.user_message, name="user_message"),

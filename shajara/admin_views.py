@@ -14,7 +14,8 @@ from django.contrib import messages
 from django.contrib.auth import get_user_model
 from django.contrib.auth.decorators import login_required
 from django.core.paginator import Paginator
-from django.db.models import Count, Max, Q
+from django.db.models import Count, IntegerField, Max, OuterRef, Q, Subquery
+from django.db.models.functions import Coalesce
 from django.db.models.functions import TruncDate
 from django.http import Http404, HttpResponse, JsonResponse
 from django.shortcuts import get_object_or_404, redirect, render
@@ -33,6 +34,8 @@ from .models import (
 
 User = get_user_model()
 ACTION_LABELS = dict(ACTIVITY_CHOICES)
+# Written by the system, not done by the person: not "being active".
+SYSTEM_ACTIONS = ("email_failed", "login_failed")
 
 
 def staff_required(view):
@@ -73,6 +76,58 @@ def _daily_series(qs, field, days):
     return series
 
 
+def _count_of(model, field, outer="pk"):
+    """How many `model` rows point at each outer row, as a correlated
+    subquery. Several Count() joins in one query multiply into each other
+    (trees × people × activity rows per user) and made the users page crawl;
+    a subquery each stays small and uses the foreign-key index."""
+    sq = (model.objects.filter(**{field: OuterRef(outer)}).order_by().values(field)
+          .annotate(c=Count("pk")).values("c"))
+    return Coalesce(Subquery(sq, output_field=IntegerField()), 0)
+
+
+def _last_action(outer="pk"):
+    sq = ActivityLog.objects.filter(user=OuterRef(outer)).order_by("-created_at").values("created_at")[:1]
+    return Subquery(sq)
+
+
+def _components():
+    """{person id: family-group id} and {group id: people in it}, from ids
+    only (FamilyGraph loads every person in full, which the user and tree
+    lists don't need). Cached for a minute."""
+    from django.core.cache import cache
+    cached = cache.get("adm-components")
+    if cached is not None:
+        return cached
+    rows = list(Person.objects.values_list("id", "child_family_id"))
+    parent = {pid: pid for pid, _ in rows}
+
+    def find(x):
+        while parent[x] != x:
+            parent[x] = parent[parent[x]]
+            x = parent[x]
+        return x
+
+    def union(a, b):
+        if a in parent and b in parent:
+            ra, rb = find(a), find(b)
+            if ra != rb:
+                parent[ra] = rb
+
+    kids = defaultdict(list)
+    for pid, fam in rows:
+        if fam:
+            kids[fam].append(pid)
+    for fam_id, father, mother in Family.objects.values_list("id", "father_id", "mother_id"):
+        group = [m for m in (father, mother) if m] + kids.get(fam_id, [])
+        for other in group[1:]:
+            union(group[0], other)
+    component = {pid: find(pid) for pid in parent}
+    result = (component, Counter(component.values()))
+    cache.set("adm-components", result, 60)
+    return result
+
+
 def _component_sizes(graph):
     return Counter(graph.component.values())
 
@@ -89,7 +144,7 @@ def dashboard(request):
     stats = {
         "users": User.objects.count(),
         "users_new_30": User.objects.filter(date_joined__gte=now - timedelta(days=30)).count(),
-        "users_active_7": ActivityLog.objects.filter(created_at__gte=now - timedelta(days=7))
+        "users_active_7": ActivityLog.objects.filter(created_at__gte=now - timedelta(days=7)).exclude(action__in=SYSTEM_ACTIONS)
                           .exclude(user=None).values("user").distinct().count(),
         "trees": Tree.objects.count(),
         "trees_public": Tree.objects.filter(visibility="public").count(),
@@ -113,16 +168,16 @@ def dashboard(request):
     top_actions = [{"label": ACTION_LABELS.get(a["action"], a["action"]), "n": a["n"],
                     "pct": round(a["n"] / peak * 100)} for a in top_actions]
 
-    top_users = (User.objects.annotate(tree_count=Count("trees", distinct=True),
-                                       person_count=Count("added_people", distinct=True))
+    top_users = (User.objects.annotate(tree_count=_count_of(Tree, "owner"),
+                                       person_count=_count_of(Person, "added_by"))
                  .filter(Q(tree_count__gt=0) | Q(person_count__gt=0))
                  .order_by("-person_count", "-tree_count")[:6])
 
     # ---- growth & retention
     day_ago, month_ago, two_months = now - timedelta(days=1), now - timedelta(days=30), now - timedelta(days=60)
-    stats["users_active_1"] = (ActivityLog.objects.filter(created_at__gte=day_ago)
+    stats["users_active_1"] = (ActivityLog.objects.filter(created_at__gte=day_ago).exclude(action__in=SYSTEM_ACTIONS)
                                .exclude(user=None).values("user").distinct().count())
-    stats["users_active_30"] = (ActivityLog.objects.filter(created_at__gte=month_ago)
+    stats["users_active_30"] = (ActivityLog.objects.filter(created_at__gte=month_ago).exclude(action__in=SYSTEM_ACTIONS)
                                 .exclude(user=None).values("user").distinct().count())
     users_with_tree = User.objects.filter(trees__isnull=False).distinct().count()
     stats["users_with_tree"] = users_with_tree
@@ -260,10 +315,9 @@ def user_list(request):
     source = request.GET.get("source", "")
 
     qs = User.objects.select_related("profile", "telegram").annotate(
-        tree_count=Count("trees", distinct=True),
-        person_count=Count("added_people", distinct=True),
-        activity_count=Count("activity", distinct=True),
-        last_seen=Max("activity__created_at"),
+        tree_count=_count_of(Tree, "owner"),
+        person_count=_count_of(Person, "added_by"),
+        activity_count=_count_of(ActivityLog, "user"),
     )
     if q:
         qs = qs.filter(Q(username__icontains=q) | Q(first_name__icontains=q)
@@ -333,12 +387,11 @@ def user_detail(request, pk):
             messages.success(request, f"{member.username} {state}.")
         return redirect("boshqaruv:user_detail", pk=member.pk)
 
-    graph = FamilyGraph()
-    sizes = _component_sizes(graph)
+    component, sizes = _components()
     trees = list(member.trees.all().order_by("-created_at"))
     memberships = member.tree_memberships.select_related("tree", "tree__owner")
     for t in trees:
-        t.people_count = sizes.get(graph.component.get(t.root_person_id), 0)
+        t.people_count = sizes.get(component.get(t.root_person_id), 0)
 
     activity = ActivityLog.objects.filter(user=member).select_related("tree")
     profile = UserProfile.objects.filter(user=member).first()
@@ -347,6 +400,7 @@ def user_detail(request, pk):
         "section": "users", "member": member, "profile": profile, "trees": trees, "memberships": memberships,
         "tg": TelegramAccount.objects.filter(user=member).first(),
         "login_link": _pop_login_link(request, member),
+        "timeline": _timeline(member),
         "tg_messages": (member.tg_messages.select_related("broadcast").order_by("-pk")[:10]),
         "counts": {
             "persons": Person.objects.filter(added_by=member).count(),
@@ -383,13 +437,13 @@ def tree_list(request):
     if visibility in ("public", "private"):
         qs = qs.filter(visibility=visibility)
 
-    graph = FamilyGraph()
-    sizes = _component_sizes(graph)
+    component, sizes = _components()
+    trees_per_group = Counter(component.get(r) for r in Tree.objects.values_list("root_person_id", flat=True))
     trees = list(qs)
     for t in trees:
-        comp = graph.component.get(t.root_person_id)
+        comp = component.get(t.root_person_id)
         t.people_count = sizes.get(comp, 0)
-        t.linked_count = len(graph.trees_by_component.get(comp, [])) - 1
+        t.linked_count = trees_per_group.get(comp, 0) - 1
     key = {
         "created": lambda t: t.created_at, "people": lambda t: t.people_count,
         "name": lambda t: t.name.lower(), "owner": lambda t: t.owner.username,
@@ -1198,10 +1252,10 @@ def telegram_users(request):
     sort = request.GET.get("sort", "new")
     status = request.GET.get("status", "all")
     qs = TelegramAccount.objects.select_related("user", "user__profile").annotate(
-        tree_count=Count("user__trees", distinct=True),
-        person_count=Count("user__added_people", distinct=True),
-        activity_count=Count("user__activity", distinct=True),
-        last_action=_Max("user__activity__created_at"),
+        tree_count=_count_of(Tree, "owner", "user_id"),
+        person_count=_count_of(Person, "added_by", "user_id"),
+        activity_count=_count_of(ActivityLog, "user", "user_id"),
+        last_action=_last_action("user_id"),
     )
     if q:
         digits = "".join(ch for ch in q if ch.isdigit())
@@ -1225,7 +1279,7 @@ def telegram_users(request):
     base = TelegramAccount.objects.all()
     start_today = timezone.localtime(now).replace(hour=0, minute=0, second=0, microsecond=0)
     total = base.count()
-    built = base.annotate(n=Count("user__added_people")).filter(n__gt=1).count()
+    built = base.annotate(n=_count_of(Person, "added_by", "user_id")).filter(n__gt=1).count()
     all_users = User.objects.filter(is_active=True).count()
     stats = {
         "total": total,
@@ -1269,6 +1323,11 @@ def telegram_photos_refresh(request):
     messages.success(request, f"{len(batch)} ta hisob tekshirildi, {got} ta rasm olindi. "
                               "Rasmi yo'qlar Telegram'da rasm qo'ymagan yoki uni yashirgan.")
     return redirect("boshqaruv:telegram_users")
+
+
+def _timeline(member):
+    from .admin_stats import user_timeline
+    return user_timeline(member)
 
 
 def _pop_login_link(request, member):

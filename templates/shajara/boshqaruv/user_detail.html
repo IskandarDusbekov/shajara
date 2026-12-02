@@ -134,6 +134,42 @@
   </section>
 </div>
 
+<section class="panel" id="kunlar">
+  <header class="panel-head"><h2 class="panel-title">Saytdagi kunlari</h2><span class="panel-meta">oxirgi 30 faol kun</span></header>
+  {% with s=timeline.summary %}
+  {% if s %}
+  <div class="kpi-grid kpi-grid-6" style="margin-bottom:14px;">
+    <div class="kpi kpi-sm"><span class="kpi-label">Faol kunlar</span><span class="kpi-value">{{ s.active_days }}</span></div>
+    <div class="kpi kpi-sm"><span class="kpi-label">Jami vaqt</span><span class="kpi-value">{{ s.minutes }} <small>daq</small></span></div>
+    <div class="kpi kpi-sm"><span class="kpi-label">Kuniga o'rtacha</span><span class="kpi-value">{{ s.avg_minutes }} <small>daq</small></span></div>
+    <div class="kpi kpi-sm"><span class="kpi-label">Qaytib keldimi</span><span class="kpi-value">{% if s.returned %}Ha <small>{{ s.returned }} kun</small>{% else %}Yo'q{% endif %}</span></div>
+    <div class="kpi kpi-sm"><span class="kpi-label">Oxirgi marta</span><span class="kpi-value">{% if s.away == 0 %}bugun{% else %}{{ s.away }} <small>kun oldin</small>{% endif %}</span></div>
+    <div class="kpi kpi-sm"><span class="kpi-label">Progress</span><span class="kpi-value">{{ s.people }} <small>shaxs · 30 kunda +{{ s.people_30 }}</small></span></div>
+  </div>
+  <div class="table-wrap">
+    <table class="table">
+      <thead><tr><th>Kun</th><th>Kirdi → chiqdi</th><th class="num">Vaqt</th><th class="num">Sahifa</th><th class="num">Tashrif</th><th>Qayerda</th><th>Nima qildi</th></tr></thead>
+      <tbody>
+        {% for d in timeline.days %}
+        <tr>
+          <td class="nowrap"><b>{{ d.date|date:"d.m.Y" }}</b></td>
+          <td class="nowrap muted">{{ d.first_seen|time:"H:i" }} → {{ d.last_seen|time:"H:i" }}</td>
+          <td class="num">{% if d.seconds %}{{ d.minutes }} daq{% else %}<span class="muted">—</span>{% endif %}</td>
+          <td class="num">{{ d.pages|default:"—" }}</td>
+          <td class="num">{{ d.visits }}</td>
+          <td class="muted">{{ d.top_sections|join:", "|default:"—" }}</td>
+          <td>{% for label, n in d.actions %}<span class="tag">{{ label }}{% if n > 1 %} ×{{ n }}{% endif %}</span> {% empty %}<span class="muted">faqat ko'rdi</span>{% endfor %}</td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+  {% else %}
+  <p class="empty-line">Hali saytga kirgan kuni yozilmagan.</p>
+  {% endif %}
+  {% endwith %}
+</section>
+
 <section class="panel">
   <header class="panel-head"><h2 class="panel-title">Nimalar qilgan</h2><span class="panel-meta">{{ page.paginator.count }} ta yozuv</span></header>
   {% include "shajara/boshqaruv/_activity_rows.html" with rows=page %}

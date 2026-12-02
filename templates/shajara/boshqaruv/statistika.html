@@ -1,0 +1,118 @@
+{% extends "shajara/boshqaruv/base.html" %}
+{% block adm_title %}Statistika{% endblock %}
+{% block adm_crumb %}Statistika{% endblock %}
+{% block adm_content %}
+<header class="adm-head">
+  <div>
+    <h1 class="adm-title">Statistika</h1>
+    <p class="adm-sub">Kim qachon kirdi, saytda qancha vaqt o'tkazdi, qaytib keldimi, qayerda to'xtab qoldi. Vaqt taxminiy: sahifalar orasidagi 10 daqiqagacha bo'lgan oraliqlar qo'shiladi.</p>
+  </div>
+</header>
+
+<section class="kpi-grid kpi-grid-6" aria-label="Asosiy ko'rsatkichlar">
+  <div class="kpi kpi-live"><span class="kpi-label">Bugun faol</span><span class="kpi-value">{{ kpi.dau }}</span><span class="kpi-foot">DAU</span></div>
+  <div class="kpi"><span class="kpi-label">7 kunda faol</span><span class="kpi-value">{{ kpi.wau }}</span><span class="kpi-foot">WAU · {{ kpi.new_7 }} yangi</span></div>
+  <div class="kpi"><span class="kpi-label">30 kunda faol</span><span class="kpi-value">{{ kpi.mau }}</span><span class="kpi-foot">MAU · yopishqoqlik {{ kpi.stickiness }}%</span></div>
+  <div class="kpi"><span class="kpi-label">Qaytib kelganlar</span><span class="kpi-value">{{ kpi.returning_pct }}%</span><span class="kpi-foot">7 kunlik faollarning {{ kpi.returning }} tasi eski</span></div>
+  <div class="kpi"><span class="kpi-label">O'rtacha vaqt</span><span class="kpi-value">{{ kpi.minutes }} <small>daq</small></span><span class="kpi-foot">bir kunda, 7 kun bo'yicha</span></div>
+  <div class="kpi"><span class="kpi-label">Sahifalar</span><span class="kpi-value">{{ kpi.pages }}</span><span class="kpi-foot">bir kunda o'rtacha</span></div>
+</section>
+
+<section class="panel">
+  <header class="panel-head"><h2 class="panel-title">Kunlar bo'yicha</h2>
+    <span class="panel-meta"><span class="st-key st-key-a"></span>faol odamlar <span class="st-key st-key-n"></span>yangi ro'yxatdan o'tganlar</span></header>
+  <div class="bars st-bars" role="img" aria-label="Kunlik faol va yangi foydalanuvchilar">
+    {% for d in daily %}
+    <span class="bar st-bar" title="{{ d.date|date:'d.m' }}: {{ d.active }} faol, {{ d.new }} yangi, o'rtacha {{ d.minutes }} daq"><i style="--h: {{ d.active_pct }}%"></i><i class="st-new" style="--h: {{ d.new_pct }}%"></i></span>
+    {% endfor %}
+  </div>
+  <div class="bars-axis"><span>{{ daily.0.date|date:"d.m" }}</span><span>bugun</span></div>
+</section>
+
+<div class="adm-grid-2">
+  <section class="panel">
+    <header class="panel-head"><h2 class="panel-title">Qaytib kelish</h2><span class="panel-meta">so'nggi 120 kunda kelganlar</span></header>
+    <div class="st-ret">
+      {% for r in retention %}
+      <div class="st-ret-item"><b>{{ r.pct }}%</b><span>{{ r.label }}</span><small>{{ r.back }} / {{ r.eligible }}</small></div>
+      {% endfor %}
+    </div>
+    <p class="sf-help">1-kun — ertasiga kirgan; 7-kun — 7–13 kunlar orasida; 30-kun — 30–59 kunlar orasida kirgan.</p>
+    <div class="table-wrap" style="margin-top:12px;">
+      <table class="table st-cohort">
+        <thead><tr><th>Kelgan hafta</th><th class="num">Kishi</th>{% for i in "01234567" %}<th class="num">{{ i }}-h</th>{% endfor %}</tr></thead>
+        <tbody>
+          {% for c in cohorts %}
+          <tr><td class="nowrap">{{ c.start|date:"d.m" }}</td><td class="num">{{ c.size }}</td>
+            {% for cell in c.cells %}<td class="num st-heat" style="--p: {{ cell.pct }}" title="{{ cell.n }} kishi">{% if c.size %}{{ cell.pct }}%{% endif %}</td>{% endfor %}</tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+    <p class="sf-help">Har bir qator — o'sha haftada ro'yxatdan o'tganlar; ustunlar — keyingi haftalarda ularning necha foizi saytga kirgani.</p>
+  </section>
+
+  <section class="panel">
+    <header class="panel-head"><h2 class="panel-title">Voronka</h2>
+      <form method="get"><select class="f-select" name="davr" onchange="this.form.submit()" aria-label="Davr">
+        <option value="30"{% if period == '30' %} selected{% endif %}>30 kunda kelganlar</option>
+        <option value="90"{% if period == '90' %} selected{% endif %}>90 kunda kelganlar</option>
+        <option value="365"{% if period == '365' %} selected{% endif %}>1 yilda kelganlar</option>
+        <option value="all"{% if period == 'all' %} selected{% endif %}>Hammasi</option>
+      </select></form></header>
+    <ol class="st-funnel">
+      {% for s in funnel %}
+      <li><span class="st-funnel-label">{{ s.label }}</span>
+        <span class="st-funnel-bar"><i style="width: {{ s.pct }}%"></i></span>
+        <b>{{ s.n }}</b><small>{% if not forloop.first %}{{ s.step_pct }}%{% endif %}</small></li>
+      {% endfor %}
+    </ol>
+    <p class="sf-help">O'ngdagi foiz — oldingi qadamdan nechtasi o'tgani. Eng katta tushish bo'lgan joy — yaxshilash kerak bo'lgan joy.</p>
+  </section>
+</div>
+
+<div class="adm-grid-2">
+  <section class="panel">
+    <header class="panel-head"><h2 class="panel-title">Qaysi bo'limlar ko'proq ochiladi</h2><span class="panel-meta">30 kun</span></header>
+    {% if sections %}
+    <ul class="hbars">{% for s in sections %}<li><span class="hbar-label">{{ s.label }}</span><span class="hbar"><i style="width: {{ s.pct }}%"></i></span><b>{{ s.n }}</b></li>{% endfor %}</ul>
+    {% else %}<p class="empty-line">Ma'lumot endi yig'ila boshladi.</p>{% endif %}
+  </section>
+  <section class="panel">
+    <header class="panel-head"><h2 class="panel-title">Qaysi soatda kirishadi</h2><span class="panel-meta">30 kun, Toshkent vaqti</span></header>
+    <div class="bars st-hours" role="img" aria-label="Soatlar bo'yicha kirishlar">
+      {% for h in hours %}<span class="bar" title="{{ h.h }}:00 — {{ h.n }} ta"><i style="--h: {{ h.pct }}%"></i></span>{% endfor %}
+    </div>
+    <div class="bars-axis"><span>00</span><span>06</span><span>12</span><span>18</span><span>23</span></div>
+  </section>
+</div>
+
+<section class="panel panel-flush" id="ketish">
+  <header class="panel-head panel-head-pad"><h2 class="panel-title">Ketish xavfi</h2>
+    <span class="panel-meta">avval faol bo'lgan (3+ kun yoki 5+ shaxs), {{ churn_min }}–{{ churn_max }} kundan beri kirmagan · {{ churn|length }} kishi</span></header>
+  <form method="post" onsubmit="return confirm('Tanlanganlarga Telegram orqali eslatma yuborilsinmi? Matn — «Avtomatik eslatmalar»dagi «uzoq kirmaganlar» matni.');">
+    {% csrf_token %}<input type="hidden" name="action" value="remind">
+    <div class="table-wrap">
+      <table class="table">
+        <thead><tr><th><input type="checkbox" aria-label="Hammasini tanlash" onclick="document.querySelectorAll('[name=user]:not(:disabled)').forEach(c => c.checked = this.checked)"></th>
+          <th>Foydalanuvchi</th><th class="num">Shaxs</th><th class="num">Faol kunlar</th><th>Oxirgi marta</th><th>Telegram</th></tr></thead>
+        <tbody>
+          {% for u in churn %}
+          <tr>
+            <td><input type="checkbox" name="user" value="{{ u.pk }}"{% if not u.telegram or u.telegram.blocked_at %} disabled title="Telegram ulanmagan yoki botni bloklagan"{% endif %}></td>
+            <td><a href="{% url 'boshqaruv:user_detail' u.pk %}">{{ u.get_full_name|default:u.username }}</a> <small class="muted">@{{ u.username }}</small></td>
+            <td class="num">{{ u.people }}</td>
+            <td class="num">{{ u.active_days }}</td>
+            <td class="nowrap">{{ u.last_day|date:"d.m.Y" }} <small class="muted">· {{ u.away }} kun oldin</small></td>
+            <td>{% if u.telegram.blocked_at %}<span class="tag tag-bad">bloklagan</span>{% elif u.telegram %}<span class="tag tag-tg">bor</span>{% else %}<span class="muted">yo'q</span>{% endif %}</td>
+          </tr>
+          {% empty %}
+          <tr><td colspan="6" class="empty-line">Hozircha ketish xavfidagi odam yo'q.</td></tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+    {% if churn %}<div class="panel-pad"><button class="btn btn-primary" type="submit"{% if not bot_on %} disabled title="Bot ulanmagan"{% endif %}>Tanlanganlarga Telegram eslatma</button></div>{% endif %}
+  </form>
+</section>
+{% endblock %}
