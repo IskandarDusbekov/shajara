@@ -219,7 +219,19 @@
   next.addEventListener("click", function () { if (stepValid(steps[i])) show(i + 1); });
   back.addEventListener("click", function () { show(i - 1); });
   form.addEventListener("submit", function (e) {
-    if (!stepValid(steps[i])) e.preventDefault();
+    if (!stepValid(steps[i])) { e.preventDefault(); return; }
+    // Sending can take a few seconds (the email goes out first) — a second tap
+    // would submit the same account again.
+    if (form.dataset.sending) { e.preventDefault(); return; }
+    form.dataset.sending = "1";
+    submit.disabled = true;
+    submit.textContent = "Yuborilmoqda…";
+  });
+  // Coming back with the browser's Back button restores the page as it was.
+  window.addEventListener("pageshow", function () {
+    delete form.dataset.sending;
+    submit.disabled = false;
+    submit.textContent = "Ro'yxatdan o'tish";
   });
   form.addEventListener("keydown", function (e) {
     if (e.key === "Enter" && e.target.tagName === "INPUT" && e.target.type !== "submit") {

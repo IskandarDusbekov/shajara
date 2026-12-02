@@ -6,7 +6,7 @@ from django.contrib.auth import get_user_model, login, logout
 from django.contrib.auth.decorators import login_required
 from django.contrib.auth.views import LoginView
 from django.core.paginator import Paginator
-from django.db import transaction
+from django.db import IntegrityError, transaction
 from django.db.models import Count, Q
 from django.http import HttpResponse, HttpResponseForbidden, JsonResponse
 from django.shortcuts import get_object_or_404, redirect, render
@@ -20,7 +20,7 @@ from django.views.decorators.http import require_POST
 from . import acquisition, photos, share_cards
 from .activity import log_activity
 from .public_views import site_url, tree_stats
-from .emails import send_otp_email
+from .emails import resend_wait, send_otp_email
 from .forms import (
     AcceptRequestForm, CommentForm, ConnectionRequestForm, EmailForm, LoginForm,
     OTPForm, PasswordResetRequestForm, PersonForm, RegionForm, RegisterForm, SetNewPasswordForm,
@@ -141,11 +141,26 @@ def register_view(request):
             last_name=cd["last_name"], email=cd.get("email", ""),
         )
         user.set_password(cd["password1"])
-        user.save()
         source, source_ref = acquisition.for_signup(request.session)
-        UserProfile.objects.create(user=user, region=cd.get("region", ""), district=cd.get("district", ""),
-                                   phone=cd.get("phone", ""), role=cd.get("role", ""),
-                                   source=source, source_ref=source_ref)
+        try:
+            with transaction.atomic():
+                user.save()
+                UserProfile.objects.create(user=user, region=cd.get("region", ""), district=cd.get("district", ""),
+                                           phone=cd.get("phone", ""), role=cd.get("role", ""),
+                                           source=source, source_ref=source_ref)
+        except IntegrityError:
+            # The same form sent twice (a second tap while the first request was
+            # still sending the email): the first one already made this account.
+            # Same name + same password → it is this person's; just sign them in.
+            existing = User.objects.filter(username__iexact=cd["username"]).first()
+            if existing and existing.check_password(cd["password1"]):
+                login(request, existing, backend="django.contrib.auth.backends.ModelBackend")
+                if existing.email:
+                    request.session["after_verify"] = next_url or ""
+                    return redirect("email_verify")
+                return redirect(next_url or "my_trees")
+            form.add_error("username", "Bu foydalanuvchi nomi hozirgina band qilindi. Boshqasini tanlang.")
+            return render(request, "shajara/register.html", {"form": form, "next": next_url})
         log_activity(request, "register", user=user,
                      detail=f"{user.get_full_name()} ({user.email or 'emailsiz'}){' · ' + cd['role'] if cd.get('role') else ''}")
         login(request, user, backend="django.contrib.auth.backends.ModelBackend")
@@ -208,6 +223,13 @@ def email_setup_view(request):
     form = EmailForm(request.POST or None, user=request.user, initial={"email": request.user.email})
     if request.method == "POST" and form.is_valid():
         email = form.cleaned_data["email"]
+        wait = resend_wait(request.user, "verify")
+        if wait:
+            messages.error(request, f"Yangi kodni {wait} soniyadan keyin so'rashingiz mumkin. "
+                                    "Avvalgi xat kelmagan bo'lsa, spam papkasini tekshiring.")
+            if EmailOTP.objects.filter(user=request.user, purpose="verify", consumed=False).exists():
+                return redirect("email_verify")
+            return render(request, "shajara/email_setup.html", {"form": form})
         request.user.email = email
         request.user.save(update_fields=["email"])
         otp = EmailOTP.issue(request.user, email, "verify")
@@ -336,13 +358,18 @@ def password_reset_request_view(request):
         profile = getattr(user, "profile", None) if user else None
         # Always behave the same to avoid leaking which accounts exist.
         if user and user.email and profile and profile.email_verified:
-            otp = EmailOTP.issue(user, user.email, "reset")
-            send_otp_email(otp)
+            # Within the cooldown the code already sent still stands.
+            if not resend_wait(user, "reset"):
+                otp = EmailOTP.issue(user, user.email, "reset")
+                send_otp_email(otp)
             request.session["reset_user_id"] = user.id
         request.session["reset_email_hint"] = _mask_email(user.email) if user and user.email else ""
+        # Same words whatever happened, so the page never tells which accounts
+        # exist — but it says what to do if no letter comes.
         messages.info(
             request,
-            "Agar bunday tasdiqlangan email mavjud bo'lsa, unga tiklash kodi yuborildi.",
+            "Agar bunday tasdiqlangan email mavjud bo'lsa, unga tiklash kodi yuborildi. "
+            "Xat 2–3 daqiqada kelmasa, spam papkasini tekshiring va bir daqiqadan keyin qayta so'rang.",
         )
         return redirect("password_reset_verify")
     return render(request, "shajara/password_reset_request.html", {"form": form})

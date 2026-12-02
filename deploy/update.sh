@@ -1,7 +1,11 @@
 #!/usr/bin/env bash
 # e-Shajara'ni GitHub'dagi oxirgi versiyaga yangilash.
-# Ishlatish (serverda):  sudo /srv/e-shajara/deploy/update.sh
+# Ishlatish (serverda):  sudo yangila
+#   (birinchi marta:      sudo /srv/e-shajara/deploy/update.sh)
 set -euo pipefail
+
+# Qisqa buyruq: keyingi safar shunchaki `sudo yangila`.
+ln -sf /srv/e-shajara/deploy/update.sh /usr/local/bin/yangila
 
 APP_DIR=/srv/e-shajara
 APP_USER=eshajara
@@ -35,4 +39,13 @@ echo "==> Qayta ishga tushirish"
 systemctl restart "$SERVICE"
 sleep 2
 systemctl --no-pager --lines=0 status "$SERVICE"
+
+echo "==> Email (SMTP login) tekshiruvi"
+as_app "DJANGO_DEBUG=0 venv/bin/python manage.py shell -c \"
+import smtplib; from django.conf import settings as s
+try:
+    c=smtplib.SMTP(s.EMAIL_HOST,s.EMAIL_PORT,timeout=15); c.ehlo(); c.starttls(); c.ehlo()
+    c.login(s.EMAIL_HOST_USER,s.EMAIL_HOST_PASSWORD); c.quit(); print('Email: OK — kodlar yuboriladi')
+except Exception as e: print('Email: XATO —', type(e).__name__, e)
+\"" || true
 echo "Tayyor."

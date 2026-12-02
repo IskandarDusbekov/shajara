@@ -1766,3 +1766,71 @@ class NextStepGuideTests(TestCase):
         titles = " | ".join(s["title"] for s in steps)
         self.assertIn("Karimning otasini qo'shing", titles)
         self.assertIn("Zulfiyaning onasini qo'shing", titles)
+
+class SignupDoubleSubmitAndResendTests(TestCase):
+    """A second tap on «Ro'yxatdan o'tish» and rapid «qayta yuborish» clicks."""
+
+    def setUp(self):
+        from django.core.cache import cache
+        cache.clear()
+
+    def _post_register(self, password="kuchli-parol9"):
+        from unittest import mock
+        # The race: the form's "is this name free?" check ran before the first
+        # request saved the account, so it passes here even though the name exists.
+        with mock.patch("shajara.forms.RegisterForm.clean_username",
+                        lambda form: form.cleaned_data["username"].strip().lower()):
+            return self.client.post(reverse("register"), {
+                "first_name": "Ikki", "username": "ikki_bosish",
+                "password1": password, "password2": password,
+            })
+
+    def test_same_form_sent_twice_signs_in_instead_of_500(self):
+        self._post_register()
+        self.client.logout()
+        r = self._post_register()
+        self.assertEqual(r.status_code, 302)
+        self.assertEqual(User.objects.filter(username="ikki_bosish").count(), 1)
+        self.assertEqual(int(self.client.session["_auth_user_id"]), User.objects.get(username="ikki_bosish").pk)
+
+    def test_name_taken_by_someone_else_shows_form_error(self):
+        User.objects.create_user("ikki_bosish", password="boshqa-parol1")
+        r = self._post_register()
+        self.assertEqual(r.status_code, 200)
+        self.assertContains(r, "band qilindi")
+        self.assertNotIn("_auth_user_id", self.client.session)
+
+    def test_verify_code_resend_has_cooldown(self):
+        from django.core import mail
+        from .models import EmailOTP, UserProfile
+        user = User.objects.create_user("qayta", email="q@example.com", password="pw-12345678")
+        UserProfile.objects.create(user=user)
+        self.client.force_login(user)
+        url = reverse("email_setup")
+        self.client.post(url, {"email": "q@example.com"})
+        self.client.post(url, {"email": "q@example.com"})
+        self.client.post(url, {"email": "q@example.com"})
+        self.assertEqual(len(mail.outbox), 1)
+        self.assertEqual(EmailOTP.objects.filter(user=user, purpose="verify").count(), 1)
+
+    def test_reset_code_resend_has_cooldown(self):
+        from django.core import mail
+        from .models import UserProfile
+        user = User.objects.create_user("tiklash", email="t@example.com", password="pw-12345678")
+        UserProfile.objects.create(user=user, email_verified=True)
+        for _ in range(3):
+            self.client.post(reverse("password_reset"), {"login": "tiklash"})
+        self.assertEqual(len(mail.outbox), 1)
+
+    def test_dropped_connection_is_retried_once(self):
+        import smtplib
+        from unittest import mock
+        from .emails import send_otp_email
+        from .models import EmailOTP
+        user = User.objects.create_user("qayta2", email="r@example.com", password="pw-12345678")
+        otp = EmailOTP.issue(user, "r@example.com", "verify")
+        with mock.patch("django.core.mail.message.EmailMessage.send",
+                        side_effect=[smtplib.SMTPServerDisconnected("closed"), 1]) as send:
+            self.assertTrue(send_otp_email(otp, retry_delay=0))
+        self.assertEqual(send.call_count, 2)
+        self.assertFalse(ActivityLog.objects.filter(action="email_failed").exists())
