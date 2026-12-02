@@ -30,7 +30,7 @@ SECTION_LABELS = {
     "map_detail": "Xarita", "map_create": "Xarita yaratish", "tree_quiz": "Viktorina",
     "public_trees": "Ochiq shajaralar", "top_trees": "Eng katta shajaralar", "landing": "Bosh sahifa",
     "open_tree": "Ochiq shajara", "open_person": "Ochiq shaxs sahifasi", "open_index": "Ochiq shajaralar ro'yxati",
-    "telegram_link_prompt": "Telegram ulash", "email_setup": "Email sozlash",
+    "telegram_link_prompt": "Telegram ulash",
 }
 
 

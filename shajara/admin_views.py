@@ -232,13 +232,6 @@ def dashboard(request):
         r["pct"] = round(r["users"] / peak_users * 100)
 
     alerts = []
-    if not settings.EMAIL_BACKEND.endswith("smtp.EmailBackend"):
-        alerts.append(("warn", "Email xatlar yuborilmayapti: server konsol rejimida (.env da EMAIL_HOST_USER yo'q).",
-                       reverse("boshqaruv:system")))
-    failed_mail = ActivityLog.objects.filter(action="email_failed", created_at__gte=now - timedelta(days=7)).count()
-    if failed_mail:
-        alerts.append(("bad", f"So'nggi 7 kunda {failed_mail} ta tasdiqlash/parol kodi yuborilmadi.",
-                       f"{reverse('boshqaruv:activity')}?action=email_failed"))
     if not settings.DEBUG:
         from .models import SeoFile, SiteSetting
         cfg = SiteSetting.objects.filter(pk=1).first()
@@ -335,10 +328,6 @@ def user_list(request):
         qs = qs.filter(is_active=False)
     elif status == "staff":
         qs = qs.filter(is_staff=True)
-    elif status == "verified":
-        qs = qs.filter(profile__email_verified=True)
-    elif status == "unverified":
-        qs = qs.exclude(profile__email_verified=True)
     elif status == "tg":
         qs = qs.filter(telegram__isnull=False)
     elif status == "no_tg":
@@ -1030,11 +1019,6 @@ def seo_files(request):
 
 # ------------------------------------------------------------ system health --
 
-def _redact(text):
-    secret = settings.EMAIL_HOST_PASSWORD
-    return text.replace(secret, "********") if secret else text
-
-
 def _dir_size(path):
     total = 0
     try:
@@ -1062,23 +1046,20 @@ def system_health(request):
     week = now - timedelta(days=7)
     db_name = settings.DATABASES["default"]["NAME"]
     db_size = os.path.getsize(db_name) if os.path.exists(db_name) else 0
-    failures = ActivityLog.objects.filter(action="email_failed").select_related("user")
-    total_users = User.objects.count()
-    unverified = User.objects.exclude(profile__email_verified=True).count()
+    from .models import TelegramAccount
+    total_users = User.objects.filter(is_active=True).count()
+    tg_users = TelegramAccount.objects.filter(user__is_active=True).count()
+    errors_7 = ActivityLog.objects.filter(action="login_failed", created_at__gte=week).count()
     checks = [
         {"ok": not settings.DEBUG, "label": "DEBUG rejimi", "text": "o'chirilgan" if not settings.DEBUG else "yoqilgan — serverda DJANGO_DEBUG=0 bo'lishi kerak"},
         {"ok": bool(getattr(settings, "SITE_URL", "")), "label": "SITE_URL", "text": settings.SITE_URL or "bo'sh — .env ga SITE_URL=https://e-shajara.uz yozing"},
-        {"ok": settings.EMAIL_BACKEND.endswith("smtp.EmailBackend"), "label": "Email yuborish",
-         "text": "SMTP ulangan" if settings.EMAIL_BACKEND.endswith("smtp.EmailBackend") else "konsol rejimi — xatlar haqiqatda yuborilmaydi (.env da EMAIL_HOST_USER yo'q)"},
-        {"ok": "@" in settings.DEFAULT_FROM_EMAIL.split("<")[-1], "label": "Jo'natuvchi manzil", "text": settings.DEFAULT_FROM_EMAIL},
     ]
     return render(request, "shajara/boshqaruv/system.html", {
         "section": "system", "env": seo_tools.env_report(), "checks": checks,
         "db_size": _human(db_size), "media_size": _human(_dir_size(settings.MEDIA_ROOT)),
-        "failures_7": failures.filter(created_at__gte=week).count(),
-        "failures": failures[:8],
-        "unverified": unverified, "total_users": total_users,
-        "test_to": request.user.email,
+        "total_users": total_users, "tg_users": tg_users, "no_tg": total_users - tg_users,
+        "tg_pct": round(tg_users * 100 / total_users) if total_users else 0,
+        "login_failed_7": errors_7,
         "tg": _telegram_status(),
     })
 
@@ -1122,34 +1103,6 @@ def system_telegram(request):
             messages.warning(request, "Yoqildi, lekin bot hali ulanmagan — tugma saytda bot ulangach chiqadi.")
         else:
             messages.success(request, f"Telegram orqali ro'yxatdan o'tish {word}.")
-    return redirect("boshqaruv:system")
-
-
-@staff_required
-@require_POST
-def system_test_email(request):
-    to = (request.POST.get("to") or request.user.email or "").strip()
-    if "@" not in to:
-        messages.error(request, "Test xat uchun to'g'ri email manzil kiriting.")
-        return redirect("boshqaruv:system")
-    try:
-        msg = EmailMultiAlternatives(
-            "e-Shajara — test xat", "Bu boshqaruv panelidan yuborilgan test xat. Agar buni o'qiyotgan bo'lsangiz, email to'g'ri ishlayapti.",
-            settings.DEFAULT_FROM_EMAIL, [to])
-        msg.attach_alternative(
-            "<div style=\"font-family:Georgia,serif;max-width:420px;margin:auto;padding:24px;border:1px solid #dbeddf;border-radius:14px\">"
-            "<h2 style=\"color:#12633a;margin:0 0 8px\">e-Shajara</h2>"
-            "<p>Bu boshqaruv panelidan yuborilgan <b>test xat</b>. Agar buni o'qiyotgan bo'lsangiz, email to'g'ri ishlayapti.</p></div>",
-            "text/html")
-        msg.send(fail_silently=False)
-    except Exception as exc:
-        detail = _redact(f"{type(exc).__name__}: {exc}")[:280]
-        log_activity(request, "admin_email_test", detail=f"{to}: XATO — {detail}")
-        messages.error(request, f"Xat yuborilmadi. {detail}")
-    else:
-        log_activity(request, "admin_email_test", detail=f"{to}: yuborildi")
-        note = "" if settings.EMAIL_BACKEND.endswith("smtp.EmailBackend") else " (konsol rejimi: xat faqat server logida ko'rinadi)"
-        messages.success(request, f"Test xat {to} manziliga yuborildi{note}. Spam papkasini ham tekshiring.")
     return redirect("boshqaruv:system")
 
 

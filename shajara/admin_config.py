@@ -68,5 +68,5 @@ def _show(spec, value):
     if spec.kind == "choice":
         return dict(spec.choices).get(value, value)
     if spec.kind == "text":
-        return (value[:60] + "…") if len(value) > 60 else value
+        return ((value[:60] + "…") if len(value) > 60 else value) or "bo'sh"
     return f"{value} {spec.unit}".strip()

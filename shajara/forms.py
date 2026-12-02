@@ -6,7 +6,6 @@ from django import forms
 from django.contrib.auth import get_user_model
 from django.contrib.auth.forms import AuthenticationForm
 
-from .email_check import check_email_address
 from .models import (
     INVITE_TTL_CHOICES, MEMBER_ROLE_CHOICES, REGION_CHOICES, RELATION_CHOICES, TREE_KIND_CHOICES,
     USER_ROLE_CHOICES, VISIBILITY_CHOICES, ConnectionRequest, Person, Tree,
@@ -52,23 +51,10 @@ def check_password_strength(pw):
     return pw
 
 
-def _validate_unique_email(email, exclude_user=None):
-    # Typos and made-up addresses first: a code sent to them bounces, and many
-    # bounces get the site's mail account blocked.
-    email = check_email_address(email)
-    qs = User.objects.filter(email__iexact=email)
-    if exclude_user:
-        qs = qs.exclude(pk=exclude_user.pk)
-    if qs.exists():
-        raise forms.ValidationError("Bu email boshqa hisobga bog'langan.")
-    return email
-
-
 class RegisterForm(forms.Form):
     first_name = forms.CharField(label="Ismingiz", max_length=100)
     last_name = forms.CharField(label="Familyangiz", max_length=100, required=False)
     username = forms.CharField(label="Foydalanuvchi nomi", max_length=150)
-    email = forms.EmailField(label="Email (ixtiyoriy)", required=False)
     phone = forms.CharField(label="Telefon (ixtiyoriy)", max_length=30, required=False)
     region = forms.ChoiceField(label="Qaysi viloyatdansiz?", choices=REGION_CHOICES, required=False)
     district = forms.CharField(label="Tuman", max_length=100, required=False)
@@ -89,12 +75,6 @@ class RegisterForm(forms.Form):
         if User.objects.filter(username__iexact=username).exists():
             raise forms.ValidationError("Bu foydalanuvchi nomi band.")
         return username
-
-    def clean_email(self):
-        email = self.cleaned_data.get("email", "")
-        if not email:
-            return ""
-        return _validate_unique_email(email)
 
     def clean_phone(self):
         """Keep only a tidy, dialable form: digits with an optional leading +."""
@@ -124,33 +104,9 @@ class RegionForm(forms.Form):
     clean_phone = RegisterForm.clean_phone
 
 
-class EmailForm(forms.Form):
-    """Set or change the account email (before sending a verification code)."""
-    email = forms.EmailField(label="Email", widget=forms.EmailInput(attrs={
-        "class": "stack-input", "placeholder": "email@example.com", "autocomplete": "email",
-    }))
-
-    def __init__(self, *args, user=None, **kwargs):
-        super().__init__(*args, **kwargs)
-        self.user = user
-
-    def clean_email(self):
-        return _validate_unique_email(self.cleaned_data["email"], exclude_user=self.user)
-
-
-class OTPForm(forms.Form):
-    code = forms.CharField(label="Tasdiqlash kodi", max_length=6, widget=forms.TextInput(attrs={
-        "class": "stack-input", "placeholder": "6 xonali kod", "inputmode": "numeric",
-        "autocomplete": "one-time-code", "maxlength": "6",
-    }))
-
-    def clean_code(self):
-        return self.cleaned_data["code"].strip()
-
-
 class PasswordResetRequestForm(forms.Form):
-    login = forms.CharField(label="Foydalanuvchi nomi yoki email", widget=forms.TextInput(attrs={
-        "class": "stack-input", "placeholder": "Foydalanuvchi nomi yoki email", "autocomplete": "username",
+    login = forms.CharField(label="Foydalanuvchi nomi yoki telefon", widget=forms.TextInput(attrs={
+        "class": "stack-input", "placeholder": "Foydalanuvchi nomi yoki telefon", "autocomplete": "username",
     }))
 
 

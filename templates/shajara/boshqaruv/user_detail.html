@@ -16,8 +16,7 @@
   {% if tg.photo %}<img class="avatar avatar-lg avatar-img" src="{% url 'boshqaruv:telegram_photo' tg.pk %}" alt="">{% else %}<span class="avatar avatar-lg">{{ member.username|first|upper }}</span>{% endif %}
   <div class="profile-main">
     <h1 class="adm-title">{{ member.get_full_name|default:member.username }}</h1>
-    <p class="adm-sub">@{{ member.username }} · {{ member.email|default:"email kiritilmagan" }}
-      {% if profile.email_verified %}<span class="tag tag-good">tasdiqlangan</span>{% elif member.email %}<span class="tag">tasdiqlanmagan</span>{% endif %}
+    <p class="adm-sub">@{{ member.username }} · {{ member.email|default:"email yo'q" }}
     </p>
     <div class="chips">
       {% if not member.is_active %}<span class="tag tag-bad">Bloklangan</span>{% endif %}

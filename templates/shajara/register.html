@@ -16,7 +16,7 @@
       <li>✓ Keyin ham saytga shu bot orqali bir bosishda kirasiz</li>
     </ul>
     {% if password_open %}<div class="or-line">yoki</div>
-    <a class="note" href="?usul=parol{% if request.GET.rol %}&amp;rol={{ request.GET.rol|urlencode }}{% endif %}{% if next %}&amp;next={{ next|urlencode }}{% endif %}" id="tg-other">Email va parol bilan ro'yxatdan o'tish</a>{% endif %}
+    <a class="note" href="?usul=parol{% if request.GET.rol %}&amp;rol={{ request.GET.rol|urlencode }}{% endif %}{% if next %}&amp;next={{ next|urlencode }}{% endif %}" id="tg-other">Login va parol bilan ro'yxatdan o'tish</a>{% endif %}
   </div>
   {% endif %}
   {% if signup_closed %}
@@ -98,8 +98,6 @@
     {# ---- Step 4: contact (optional) + password ---- #}
     <fieldset class="reg-step" data-step="aloqa">
       <legend class="reg-q">Aloqa va parol</legend>
-      <input class="stack-input" type="email" name="email" placeholder="Email (ixtiyoriy)" value="{{ form.email.value|default:'' }}" autocomplete="email">
-      {% if form.email.errors %}<div class="form-error">{{ form.email.errors|join:" " }}</div>{% endif %}
       <input class="stack-input" type="tel" name="phone" placeholder="Telefon (ixtiyoriy), masalan: +998901234567"
              value="{{ form.phone.value|default:'' }}" autocomplete="tel">
       {% if form.phone.errors %}<div class="form-error">{{ form.phone.errors|join:" " }}</div>{% endif %}
@@ -232,35 +230,12 @@
     });
   }
 
-  // ---- email: offer the fix for a common domain typo (the server checks it too) ----
-  var emailInput = form.querySelector('input[name="email"]');
-  var TYPOS = {"gmail.co": 1, "gmail.con": 1, "gmail.cm": 1, "gmail.om": 1, "gmail.comm": 1, "gmail.ru": 1,
-               "gmail.uz": 1, "gmail": 1, "gmial.com": 1, "gmal.com": 1, "gmai.com": 1, "gmil.com": 1,
-               "gamil.com": 1, "gnail.com": 1, "gmaill.com": 1, "gmali.com": 1, "gmeil.com": 1, "jmail.com": 1};
-  if (emailInput) {
-    emailInput.addEventListener("blur", function () {
-      var old = emailInput.parentNode.querySelector(".email-fix");
-      if (old) old.remove();
-      var v = emailInput.value.trim().toLowerCase(), at = v.lastIndexOf("@");
-      if (at < 1 || !TYPOS[v.slice(at + 1)]) return;
-      var fixed = v.slice(0, at) + "@gmail.com";
-      var hint = document.createElement("div");
-      hint.className = "reg-hint email-fix";
-      hint.innerHTML = "Xato yozilmadimi? <a href=\"#\"></a> demoqchimisiz?";
-      hint.querySelector("a").textContent = fixed;
-      hint.querySelector("a").addEventListener("click", function (e) {
-        e.preventDefault(); emailInput.value = fixed; hint.remove();
-      });
-      emailInput.parentNode.insertBefore(hint, emailInput.nextSibling);
-    });
-  }
-
   next.addEventListener("click", function () { if (stepValid(steps[i])) show(i + 1); });
   back.addEventListener("click", function () { show(i - 1); });
   form.addEventListener("submit", function (e) {
     if (!stepValid(steps[i])) { e.preventDefault(); return; }
-    // Sending can take a few seconds (the email goes out first) — a second tap
-    // would submit the same account again.
+    // A second tap before the answer comes back would submit the same
+    // account again.
     if (form.dataset.sending) { e.preventDefault(); return; }
     form.dataset.sending = "1";
     submit.disabled = true;

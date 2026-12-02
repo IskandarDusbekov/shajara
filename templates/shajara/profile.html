@@ -87,12 +87,6 @@
         <div class="pf-actions" style="margin-top:10px;"><button class="pf-btn pf-btn-primary" type="submit">Parolni saqlash</button></div>
       </form>
     </details>
-    <dl class="verify-list" style="margin-top:14px;">
-      <div><dt>Email <small>(ixtiyoriy)</small></dt><dd>{{ request.user.email|default:"kiritilmagan" }}{% if email_verified %} <span class="pf-score">Tasdiqlangan</span>{% endif %}</dd></div>
-    </dl>
-    {% if not email_verified %}
-    <div class="pf-actions" style="margin-top:10px;"><a class="pf-btn" href="{% url 'email_setup' %}">{% if request.user.email %}Emailni tasdiqlash{% else %}Email qo'shish{% endif %}</a></div>
-    {% endif %}
     {% else %}
     {% if tg_link_offer %}
     <div class="pf-tg-offer">
@@ -103,15 +97,8 @@
       </div>
     </div>
     {% endif %}
-    <dl class="verify-list" style="margin-top:10px;">
-      <div><dt>Email</dt><dd>{{ request.user.email|default:"kiritilmagan" }}</dd></div>
-      <div><dt>Email holati</dt><dd>{% if email_verified %}<span class="pf-score">Tasdiqlangan</span>{% else %}<span class="pf-score is-low">Tasdiqlanmagan</span>{% endif %}</dd></div>
-    </dl>
-    {% if not email_verified %}
-    <p class="pf-help">Parolni unutsangiz, uni faqat tasdiqlangan email orqali tiklash mumkin.</p>
-    <div class="pf-actions" style="margin-top:12px;">
-      <a class="pf-btn pf-btn-primary" href="{% url 'email_setup' %}">Emailni tasdiqlash</a>
-    </div>
+    {% if not tg_link_offer %}
+    <p class="pf-help">Parolingizni unutmang: hisob Telegram'ga ulanmaguncha uni faqat admin orqali tiklash mumkin.</p>
     {% endif %}
     {% endif %}
   </section>

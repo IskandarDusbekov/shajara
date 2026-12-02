@@ -29,6 +29,7 @@ class Spec:
     max: float = None
     choices: list = field(default_factory=list)
     unit: str = ""
+    required: bool = True  # text: may it be left empty?
 
 
 SECTIONS = [
@@ -44,6 +45,9 @@ SPECS = [
     Spec("signup_password_open", "signup", "Login va parol bilan ro'yxatdan o'tish ochiq", "bool", True,
          "O'chirilsa, yangi odamlar faqat Telegram orqali ro'yxatdan o'tadi (Telegram ulangan bo'lsa). "
          "Eski foydalanuvchilar parol bilan kiraveradi."),
+    Spec("support_contact", "signup", "Yordam uchun aloqa", "text", "",
+         "Parolini unutgan, Telegram'i ulanmagan odamlarga ko'rsatiladi: masalan «@admin_username» yoki telefon. "
+         "Bo'sh qolsa — «admin bilan bog'laning» deb yoziladi.", required=False),
     # --- limits
     Spec("max_active_invites", "limits", "Bir shajarada faol taklif havolalari", "int", 20, min=1, max=200, unit="ta"),
     Spec("photo_max_mb", "limits", "Bitta surat hajmi", "int", 15, min=1, max=24, unit="MB",
@@ -52,7 +56,6 @@ SPECS = [
     Spec("photos_per_person", "limits", "Bir shaxsga suratlar", "int", 20, min=1, max=200, unit="ta"),
     Spec("photos_per_day", "limits", "Bir hisob bir kunda yuklaydigan suratlar", "int", 60, min=1, max=1000, unit="ta"),
     Spec("map_image_max_mb", "limits", "Tarixiy xarita rasmi hajmi", "int", 20, min=1, max=24, unit="MB"),
-    Spec("resend_cooldown", "limits", "Email kodni qayta yuborish oralig'i", "int", 60, min=10, max=900, unit="soniya"),
     Spec("online_minutes", "limits", "«Onlayn» hisoblanadigan vaqt", "int", 5, min=1, max=60, unit="daqiqa",
          help="Oxirgi shuncha daqiqada saytda bo'lganlar onlayn deb ko'rsatiladi."),
     # --- matching
@@ -103,7 +106,7 @@ def coerce(spec, raw):
         return str(raw).lower() in ("1", "true", "on", "yes")
     if spec.kind == "text":
         value = str(raw).strip()
-        if not value:
+        if not value and spec.required:
             raise ValueError("Bo'sh bo'lmasin.")
         return value[:2000]
     if spec.kind == "choice":

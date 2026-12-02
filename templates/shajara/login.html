@@ -5,7 +5,7 @@
 <div class="center-screen">
   <div class="big-leaf">{% include "shajara/_logo.html" %}</div>
   <h1>e-Shajara</h1>
-  <p class="sub">{% if next and "/taklif/" in next %}Taklifni qabul qilish uchun hisobingizga kiring.{% else %}Foydalanuvchi nomi yoki email va parolingizni kiriting.{% endif %}</p>
+  <p class="sub">{% if next and "/taklif/" in next %}Taklifni qabul qilish uchun hisobingizga kiring.{% else %}Foydalanuvchi nomi va parolingizni kiriting.{% endif %}</p>
 
   {% for message in messages %}
   <div class="form-error{% if message.tags == 'success' %} form-success{% endif %}" style="width:100%; max-width:300px;">{{ message }}</div>
@@ -13,7 +13,7 @@
   <form method="post" novalidate style="width:100%; max-width:300px;">
     {% csrf_token %}
     {% if form.non_field_errors %}<div class="form-error">{{ form.non_field_errors|join:" " }}</div>{% endif %}
-    <input class="stack-input" type="text" name="username" placeholder="Foydalanuvchi nomi yoki email" autofocus autocomplete="username" required>
+    <input class="stack-input" type="text" name="username" placeholder="Foydalanuvchi nomi" autofocus autocomplete="username" required>
     <input class="stack-input" type="password" name="password" placeholder="Parol" required>
     {% if next %}<input type="hidden" name="next" value="{{ next }}">{% endif %}
     <button class="btn-primary full" type="submit">Kirish</button>

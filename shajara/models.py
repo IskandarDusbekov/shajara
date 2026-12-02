@@ -6,9 +6,6 @@ from django.db import models
 from django.db.models import Q
 from django.utils import timezone
 
-OTP_TTL = timedelta(minutes=3)
-OTP_MAX_ATTEMPTS = 3
-
 # Length of the random, URL-safe key that identifies a tree in its URLs.
 # 16 random bytes -> 22 base64url characters -> far too large to enumerate.
 TREE_KEY_BYTES = 16
@@ -731,52 +728,6 @@ class MapRoute(models.Model):
     def __str__(self):
         return self.name
 
-
-OTP_PURPOSE_CHOICES = [
-    ("verify", "Emailni tasdiqlash"),
-    ("reset", "Parolni tiklash"),
-]
-
-
-class EmailOTP(models.Model):
-    """A short-lived 6-digit one-time code sent to a user's email."""
-
-    user = models.ForeignKey(
-        settings.AUTH_USER_MODEL, on_delete=models.CASCADE, related_name="otps"
-    )
-    email = models.EmailField("Email")
-    code = models.CharField(max_length=6)
-    purpose = models.CharField(max_length=10, choices=OTP_PURPOSE_CHOICES)
-    attempts = models.PositiveSmallIntegerField(default=0)
-    consumed = models.BooleanField(default=False)
-    created_at = models.DateTimeField(auto_now_add=True)
-
-    class Meta:
-        ordering = ["-created_at"]
-
-    def __str__(self):
-        return f"{self.user.username} — {self.purpose} ({self.code})"
-
-    @property
-    def is_expired(self):
-        return timezone.now() > self.created_at + OTP_TTL
-
-    @property
-    def attempts_left(self):
-        return max(0, OTP_MAX_ATTEMPTS - self.attempts)
-
-    def is_valid(self):
-        return not self.consumed and not self.is_expired and self.attempts < OTP_MAX_ATTEMPTS
-
-    @classmethod
-    def issue(cls, user, email, purpose):
-        """Invalidate any prior codes for this purpose and create a fresh one."""
-        cls.objects.filter(user=user, purpose=purpose, consumed=False).update(consumed=True)
-        code = f"{secrets.randbelow(1_000_000):06d}"
-        return cls.objects.create(user=user, email=email, code=code, purpose=purpose)
-
-
-# ================================================================ admin data --
 
 ACTIVITY_CHOICES = [
     ("register", "Ro'yxatdan o'tdi"),

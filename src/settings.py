@@ -209,41 +209,14 @@ LOGIN_REDIRECT_URL = 'my_trees'
 LOGOUT_REDIRECT_URL = 'login'
 
 # ---------------------------------------------------------------- Email --
-# SMTP creds come from environment (.env). If they aren't set, fall back to
-# the console backend so development still works without a real mail server.
-EMAIL_HOST = os.environ.get('EMAIL_HOST', '')
-EMAIL_PORT = int(os.environ.get('EMAIL_PORT', '587'))
-EMAIL_HOST_USER = os.environ.get('EMAIL_HOST_USER', '')
-EMAIL_HOST_PASSWORD = os.environ.get('EMAIL_HOST_PASSWORD', '')
-EMAIL_USE_TLS = _env_bool('EMAIL_USE_TLS', True)
-# Port 465 servers (e.g. Yandex, Mail.ru) speak SSL from the start instead;
-# Django refuses both at once, so SSL switches TLS off.
-EMAIL_USE_SSL = _env_bool('EMAIL_USE_SSL', False)
-if EMAIL_USE_SSL:
-    EMAIL_USE_TLS = False
-EMAIL_TIMEOUT = int(os.environ.get('EMAIL_TIMEOUT', '10'))
-# Look up an unfamiliar email domain in DNS before sending it a code (see
-# shajara/email_check.py). Off while running tests, which must not need a network.
-EMAIL_CHECK_DOMAIN = _env_bool('EMAIL_CHECK_DOMAIN', True) and sys.argv[1:2] != ['test']
-# Codes go out from a background thread, so a slow or dead mail server never
-# holds a web worker (tests send inline to inspect the outbox). After an SMTP
-# failure, sending pauses this many seconds instead of every request waiting
-# out its own timeout.
+# The site sends no email any more (sign-in and password recovery go through
+# the Telegram bot). Anything that still tries to send only prints it.
+EMAIL_BACKEND = 'django.core.mail.backends.console.EmailBackend'
+DEFAULT_FROM_EMAIL = 'e-Shajara <noreply@e-shajara.uz>'
 _TESTING = sys.argv[1:2] == ['test']
-EMAIL_ASYNC = _env_bool('EMAIL_ASYNC', True) and not _TESTING
-# Other slow side jobs (fetching a Telegram profile picture) also run in a
+# Slow side jobs (fetching a Telegram profile picture, broadcasts) run in a
 # background thread, except in tests.
 BACKGROUND_TASKS = not _TESTING
-EMAIL_CIRCUIT_SECONDS = 0 if _TESTING else int(os.environ.get('EMAIL_CIRCUIT_SECONDS', '120'))
-DEFAULT_FROM_EMAIL = (
-    os.environ.get('DEFAULT_FROM_EMAIL')
-    or (f'e-Shajara <{EMAIL_HOST_USER}>' if EMAIL_HOST_USER else 'e-Shajara <noreply@e-shajara.uz>')
-)
-
-if EMAIL_HOST and EMAIL_HOST_USER:
-    EMAIL_BACKEND = 'django.core.mail.backends.smtp.EmailBackend'
-else:
-    EMAIL_BACKEND = 'django.core.mail.backends.console.EmailBackend'
 
 # ------------------------------------------------------------- telegram --
 # Sign-up / sign-in through a Telegram bot (shajara/telegram_bot.py). Off until

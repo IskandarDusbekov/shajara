@@ -1,4 +1,5 @@
 import json
+import re
 import math
 
 from django.contrib import messages
@@ -20,14 +21,13 @@ from django.views.decorators.http import require_POST
 from . import acquisition, photos, share_cards
 from .activity import log_activity
 from .public_views import site_url, tree_stats
-from .emails import resend_wait, send_otp_email
 from .forms import (
-    AcceptRequestForm, CommentForm, ConnectionRequestForm, EmailForm, LoginForm,
-    OTPForm, PasswordResetRequestForm, PersonForm, RegionForm, RegisterForm, SetNewPasswordForm,
+    AcceptRequestForm, CommentForm, ConnectionRequestForm, LoginForm,
+    PasswordResetRequestForm, PersonForm, RegionForm, RegisterForm, SetNewPasswordForm,
     StoryForm, TreeCreateForm, TreeImportForm, TreeSettingsForm,
 )
 from .models import (
-    ConnectionRequest, EmailOTP, Family, Person, PersonStory, QuizAttempt, Tree, TreeGratitude, TreeMember, UserProfile,
+    ConnectionRequest, Family, Person, PersonStory, QuizAttempt, Tree, TreeGratitude, TreeMember, UserProfile,
 )
 from .tree import (
     attach_existing, can_change_person, can_delete_in_tree, can_edit_in_tree, can_edit_tree, can_view_tree,
@@ -142,7 +142,7 @@ def register_view(request):
         cd = form.cleaned_data
         user = User(
             username=cd["username"], first_name=cd["first_name"],
-            last_name=cd["last_name"], email=cd.get("email", ""),
+            last_name=cd["last_name"],
         )
         user.set_password(cd["password1"])
         source, source_ref = acquisition.for_signup(request.session)
@@ -153,31 +153,18 @@ def register_view(request):
                                            phone=cd.get("phone", ""), role=cd.get("role", ""),
                                            source=source, source_ref=source_ref)
         except IntegrityError:
-            # The same form sent twice (a second tap while the first request was
-            # still sending the email): the first one already made this account.
+            # The same form sent twice (a second tap before the first answer
+            # came back): the first one already made this account.
             # Same name + same password → it is this person's; just sign them in.
             existing = User.objects.filter(username__iexact=cd["username"]).first()
             if existing and existing.check_password(cd["password1"]):
                 login(request, existing, backend="django.contrib.auth.backends.ModelBackend")
-                if existing.email:
-                    request.session["after_verify"] = next_url or ""
-                    return redirect("email_verify")
                 return redirect(next_url or "my_trees")
             form.add_error("username", "Bu foydalanuvchi nomi hozirgina band qilindi. Boshqasini tanlang.")
             return render(request, "shajara/register.html", {"form": form, "next": next_url})
         log_activity(request, "register", user=user,
-                     detail=f"{user.get_full_name()} ({user.email or 'emailsiz'}){' · ' + cd['role'] if cd.get('role') else ''}")
+                     detail=f"{user.get_full_name()}{' · ' + cd['role'] if cd.get('role') else ''}")
         login(request, user, backend="django.contrib.auth.backends.ModelBackend")
-        if user.email:
-            # Confirm the address straight away, while the person is still here;
-            # the page that follows lets them skip it and come back later.
-            otp = EmailOTP.issue(user, user.email, "verify")
-            if send_otp_email(otp):
-                messages.success(request, f"Tasdiqlash kodi {user.email} manziliga yuborildi.")
-            else:
-                messages.error(request, "Kodni yuborib bo'lmadi. Keyinroq profilingizdan qayta urinib ko'ring.")
-            request.session["after_verify"] = next_url or ""
-            return redirect("email_verify")
         return redirect(next_url or "my_trees")
     return render(request, "shajara/register.html", {"form": form, "next": next_url, **_telegram_choice(request)})
 
@@ -214,8 +201,6 @@ def username_suggest_view(request):
     return JsonResponse({"suggestion": unique_username(first, last), "available": True, "valid": True})
 
 
-# ------------------------------------------------- email verification (OTP) --
-
 def _get_profile(user):
     profile, _ = UserProfile.objects.get_or_create(user=user)
     return profile
@@ -227,95 +212,6 @@ def tour_done_view(request):
     """The first-run guide was finished or dismissed — don't start it again."""
     UserProfile.objects.update_or_create(user=request.user, defaults={"tour_done": True})
     return JsonResponse({"ok": True})
-
-
-@login_required
-def email_setup_view(request):
-    """Set/change email and send a 6-digit verification code."""
-    profile = _get_profile(request.user)
-    if profile.email_verified:
-        messages.info(request, "Emailingiz allaqachon tasdiqlangan.")
-        return redirect("profile")
-
-    form = EmailForm(request.POST or None, user=request.user, initial={"email": request.user.email})
-    if request.method == "POST" and form.is_valid():
-        email = form.cleaned_data["email"]
-        wait = resend_wait(request.user, "verify")
-        if wait:
-            messages.error(request, f"Yangi kodni {wait} soniyadan keyin so'rashingiz mumkin. "
-                                    "Avvalgi xat kelmagan bo'lsa, spam papkasini tekshiring.")
-            if EmailOTP.objects.filter(user=request.user, purpose="verify", consumed=False).exists():
-                return redirect("email_verify")
-            return render(request, "shajara/email_setup.html", {"form": form})
-        request.user.email = email
-        request.user.save(update_fields=["email"])
-        otp = EmailOTP.issue(request.user, email, "verify")
-        sent = send_otp_email(otp)
-        if sent:
-            messages.success(request, f"Tasdiqlash kodi {email} manziliga yuborildi.")
-        else:
-            messages.error(request, "Kodni yuborishda xatolik. Keyinroq urinib ko'ring.")
-        return redirect("email_verify")
-    return render(request, "shajara/email_setup.html", {"form": form})
-
-
-@login_required
-def email_verify_view(request):
-    profile = _get_profile(request.user)
-    if profile.email_verified:
-        return redirect("profile")
-
-    otp = EmailOTP.objects.filter(user=request.user, purpose="verify", consumed=False).first()
-    if not otp:
-        return redirect("email_setup")
-
-    form = OTPForm(request.POST or None)
-    if request.method == "POST" and form.is_valid():
-        result = _check_otp(otp, form.cleaned_data["code"])
-        if result == "ok":
-            profile.email_verified = True
-            profile.save(update_fields=["email_verified"])
-            log_activity(request, "email_verified", detail=otp.email)
-            messages.success(request, "Email muvaffaqiyatli tasdiqlandi! Endi parolni tiklash mumkin.")
-            after = request.session.pop("after_verify", None)
-            if after is not None:
-                return redirect(after or "my_trees")
-            return redirect("profile")
-        messages.error(request, result)
-        if "muddati" in result or "urinish" in result:
-            return redirect("email_setup")
-    return render(request, "shajara/otp_verify.html", {
-        "form": form, "otp": otp, "title": "Emailni tasdiqlash",
-        "subtitle": f"{otp.email} manziliga yuborilgan 6 xonali kodni kiriting.",
-        "resend_url": "email_setup",
-        "skip_url": request.session.get("after_verify") or reverse("my_trees"),
-    })
-
-
-def _check_otp(otp, code):
-    """Validate a submitted code against an OTP row. Returns 'ok' or an error message."""
-    if otp.consumed:
-        return "Bu kod allaqachon ishlatilgan."
-    if otp.is_expired:
-        otp.consumed = True
-        otp.save(update_fields=["consumed"])
-        return "Kod muddati tugagan. Yangi kod so'rang."
-    if otp.attempts >= 3:
-        otp.consumed = True
-        otp.save(update_fields=["consumed"])
-        return "Urinishlar soni tugadi. Yangi kod so'rang."
-    if otp.code != code:
-        otp.attempts += 1
-        otp.save(update_fields=["attempts"])
-        left = otp.attempts_left
-        if left <= 0:
-            otp.consumed = True
-            otp.save(update_fields=["consumed"])
-            return "Kod noto'g'ri. Urinishlar tugadi, yangi kod so'rang."
-        return f"Kod noto'g'ri. {left} ta urinish qoldi."
-    otp.consumed = True
-    otp.save(update_fields=["consumed"])
-    return "ok"
 
 
 class ShajaraLoginView(LoginView):
@@ -378,96 +274,57 @@ def logout_view(request):
     return redirect("login")
 
 
-# ------------------------------------------------ password reset (OTP) --
+# ------------------------------------------------------- password reset --
 
 def password_reset_request_view(request):
-    """Step 1: user types username or email; we send an OTP to their verified email."""
+    """Forgot the password: the bot sends a one-time sign-in link to the
+    account's Telegram (then a new password can be set in the profile).
+    Accounts not linked to Telegram ask the admin, who can make the same
+    link in the panel. The page answers the same way for every name typed,
+    so it never tells which accounts exist."""
+    from django.core.cache import cache
+    from . import telegram_bot
+    from .config import get as config_get
+    from .models import LoginLink, TelegramAccount
+
     if request.user.is_authenticated:
         return redirect("my_trees")
+    bot_on = telegram_bot.enabled()
     form = PasswordResetRequestForm(request.POST or None)
     if request.method == "POST" and form.is_valid():
-        login_val = form.cleaned_data["login"].strip()
-        user = User.objects.filter(Q(username__iexact=login_val) | Q(email__iexact=login_val)).first()
-        profile = getattr(user, "profile", None) if user else None
-        # Always behave the same to avoid leaking which accounts exist.
-        if user and user.email and profile and profile.email_verified:
-            # Within the cooldown the code already sent still stands.
-            if not resend_wait(user, "reset"):
-                otp = EmailOTP.issue(user, user.email, "reset")
-                send_otp_email(otp)
-            request.session["reset_user_id"] = user.id
-        request.session["reset_email_hint"] = _mask_email(user.email) if user and user.email else ""
-        # Same words whatever happened, so the page never tells which accounts
-        # exist — but it says what to do if no letter comes.
-        messages.info(
-            request,
-            "Agar bunday tasdiqlangan email mavjud bo'lsa, unga tiklash kodi yuborildi. "
-            "Xat 2–3 daqiqada kelmasa, spam papkasini tekshiring va bir daqiqadan keyin qayta so'rang.",
-        )
-        return redirect("password_reset_verify")
-    return render(request, "shajara/password_reset_request.html", {"form": form})
-
-
-def password_reset_verify_view(request):
-    if request.user.is_authenticated:
-        return redirect("my_trees")
-    user_id = request.session.get("reset_user_id")
-    otp = None
-    if user_id:
-        otp = EmailOTP.objects.filter(user_id=user_id, purpose="reset", consumed=False).first()
-
-    form = OTPForm(request.POST or None)
-    if request.method == "POST" and form.is_valid():
-        if not otp:
-            messages.error(request, "Kod topilmadi yoki muddati tugagan. Qaytadan boshlang.")
-            return redirect("password_reset")
-        result = _check_otp(otp, form.cleaned_data["code"])
-        if result == "ok":
-            request.session["reset_verified_user_id"] = otp.user_id
-            request.session.pop("reset_user_id", None)
-            return redirect("password_reset_new")
-        messages.error(request, result)
-        if "muddati" in result or "urinish" in result:
-            return redirect("password_reset")
-    return render(request, "shajara/otp_verify.html", {
-        "form": form, "otp": otp,
-        "title": "Parolni tiklash",
-        "subtitle": "Emailingizga yuborilgan 6 xonali kodni kiriting.",
-        "email_hint": request.session.get("reset_email_hint", ""),
-        "resend_url": "password_reset",
+        user = _find_account(form.cleaned_data["login"])
+        acc = TelegramAccount.objects.filter(user=user, blocked_at__isnull=True).first() if user else None
+        if acc and bot_on and user.is_active and cache.add(f"reset-link:{user.pk}", 1, 120):
+            link = LoginLink.issue(user, None)
+            url = telegram_bot._site() + reverse("login_link", args=[link.token])
+            telegram_bot.send(acc.telegram_id,
+                              "🔑 <b>e-Shajara: parolni tiklash</b>\n\nSaytga kirish uchun quyidagi tugmani bosing "
+                              "(havola bir marta ishlaydi, 24 soat amal qiladi). Keyin profilingizda yangi parol "
+                              "o'rnatishingiz mumkin.\n\nSiz so'ramagan bo'lsangiz — e'tibor bermang.",
+                              reply_markup={"inline_keyboard": [[{"text": "Saytga kirish", "url": url}]]})
+            log_activity(request, "password_reset", user=user, detail="Telegram'ga kirish havolasi yuborildi")
+        request.session["reset_asked"] = True
+        return redirect("password_reset")
+    return render(request, "shajara/password_reset_request.html", {
+        "form": form, "bot_on": bot_on, "asked": request.session.pop("reset_asked", False),
+        "support": config_get("support_contact"),
     })
 
 
-def password_reset_new_view(request):
-    if request.user.is_authenticated:
-        return redirect("my_trees")
-    user_id = request.session.get("reset_verified_user_id")
-    user = User.objects.filter(pk=user_id).first() if user_id else None
-    if not user:
-        messages.error(request, "Avval kodni tasdiqlang.")
-        return redirect("password_reset")
-
-    form = SetNewPasswordForm(request.POST or None)
-    if request.method == "POST" and form.is_valid():
-        user.set_password(form.cleaned_data["password1"])
-        user.save(update_fields=["password"])
-        log_activity(request, "password_reset", user=user)
-        request.session.pop("reset_verified_user_id", None)
-        request.session.pop("reset_email_hint", None)
-        messages.success(request, "Parol yangilandi! Endi yangi parol bilan kiring.")
-        return redirect("login")
-    return render(request, "shajara/password_reset_new.html", {"form": form})
-
-
-def _mask_email(email):
-    if not email or "@" not in email:
-        return email
-    name, domain = email.split("@", 1)
-    if len(name) <= 2:
-        masked = name[0] + "*"
-    else:
-        masked = name[0] + "*" * (len(name) - 2) + name[-1]
-    return f"{masked}@{domain}"
+def _find_account(value):
+    """A user by username, (old) email or phone number."""
+    value = (value or "").strip()
+    if not value:
+        return None
+    user = User.objects.filter(Q(username__iexact=value) | Q(email__iexact=value)).first()
+    if user:
+        return user
+    digits = re.sub(r"\D", "", value)
+    if len(digits) >= 9:
+        profile = UserProfile.objects.filter(phone__endswith=digits[-9:]).select_related("user").first()
+        if profile:
+            return profile.user
+    return None
 
 
 # --------------------------------------------------------------- my trees --
@@ -744,7 +601,12 @@ def login_link_view(request, token):
     if request.user.is_authenticated:
         logout(request)
     login(request, link.user, backend="django.contrib.auth.backends.ModelBackend")
-    log_activity(request, "login_link", detail=f"admin: {link.created_by.username if link.created_by else '—'}")
+    log_activity(request, "login_link", detail=f"admin: {link.created_by.username}" if link.created_by
+                 else "parolni tiklash (Telegram)")
+    from .models import TelegramAccount
+    if TelegramAccount.objects.filter(user=link.user).exists():
+        messages.success(request, "Xush kelibsiz! Xohlasangiz, quyida yangi parol o'rnating.")
+        return redirect(f"{reverse('profile')}#xavfsizlik")
     messages.success(request, "Xush kelibsiz! Endi hisobingizni Telegram'ga ulang — keyin parolsiz kirasiz.")
     return redirect("telegram_link_prompt")
 

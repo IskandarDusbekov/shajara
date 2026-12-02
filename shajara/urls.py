@@ -39,11 +39,7 @@ urlpatterns = [
     path("tanishuv/tugadi/", views.tour_done_view, name="tour_done"),
     path("elon/<int:pk>/<str:event>/", views.announcement_event_view, name="announcement_event"),
 
-    path("email/tasdiqlash/", views.email_setup_view, name="email_setup"),
-    path("email/kod/", views.email_verify_view, name="email_verify"),
     path("parol/tiklash/", views.password_reset_request_view, name="password_reset"),
-    path("parol/tiklash/kod/", views.password_reset_verify_view, name="password_reset_verify"),
-    path("parol/tiklash/yangi/", views.password_reset_new_view, name="password_reset_new"),
 
     path("shajara/yangi/", views.tree_create_view, name="tree_create"),
     path("shajara/tiklash/", views.tree_import_create_view, name="tree_import_create"),

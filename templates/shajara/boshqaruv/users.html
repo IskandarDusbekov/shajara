@@ -20,8 +20,6 @@
     <option value="active" {% if status == 'active' %}selected{% endif %}>Faol</option>
     <option value="blocked" {% if status == 'blocked' %}selected{% endif %}>Bloklangan</option>
     <option value="staff" {% if status == 'staff' %}selected{% endif %}>Adminlar</option>
-    <option value="verified" {% if status == 'verified' %}selected{% endif %}>Email tasdiqlangan</option>
-    <option value="unverified" {% if status == 'unverified' %}selected{% endif %}>Email tasdiqlanmagan</option>
     <option value="tg" {% if status == 'tg' %}selected{% endif %}>Telegram ulangan</option>
     <option value="no_tg" {% if status == 'no_tg' %}selected{% endif %}>Telegram ulanmagan</option>
   </select>
@@ -59,7 +57,7 @@
             </a>
           </td>
           <td class="nowrap cell-clip" title="{{ u.email }}">
-            {% if u.email %}{{ u.email }}{% if u.profile.email_verified %} <span class="dot dot-ok" title="Tasdiqlangan"></span>{% endif %}{% else %}<span class="muted">—</span>{% endif %}
+            {% if u.email %}{{ u.email }}{% else %}<span class="muted">—</span>{% endif %}
           </td>
           <td class="nowrap">{% if u.profile.source %}<span class="src-tag src-{{ u.profile.source }}" title="{{ u.profile.source_ref }}">{{ u.profile.source_label }}</span>{% else %}<span class="muted">—</span>{% endif %}</td>
           <td class="num">{{ u.tree_count }}</td>

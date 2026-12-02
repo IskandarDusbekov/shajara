@@ -1,6 +1,6 @@
 import json
 from django.contrib.auth import get_user_model
-from django.test import TestCase
+from django.test import TestCase, override_settings
 from django.urls import reverse
 
 from .matching import FamilyGraph, block_key, fold, jaro_winkler, patronymic_root, run_matching, score_pair, surname_root
@@ -947,23 +947,16 @@ class PersonYearAndPlaceTests(TestCase):
         self.assertContains(r, "kelajakda")
 
 
-class RegisterEmailOtpTests(TestCase):
-    def test_email_on_signup_goes_to_code_page_then_back(self):
-        from django.core import mail
-        from .models import EmailOTP, TreeInvite
+class RegisterWithoutEmailTests(TestCase):
+    def test_signup_asks_no_email_and_goes_straight_on(self):
         r = self.client.post(reverse("register"), {
             "first_name": "Aziz", "username": "aziz_karimov", "email": "aziz@example.com",
             "password1": "pw-12345678", "password2": "pw-12345678", "next": "/shajaralarim/?tur=talimiy",
         })
-        self.assertRedirects(r, reverse("email_verify"))
-        self.assertEqual(len(mail.outbox), 1)
-        otp = EmailOTP.objects.get(user__username="aziz_karimov", purpose="verify")
-        self.assertIn(otp.code, mail.outbox[0].body)
-        page = self.client.get(reverse("email_verify"))
-        self.assertContains(page, "Keyinroq tasdiqlayman")
-        r = self.client.post(reverse("email_verify"), {"code": otp.code})
-        self.assertRedirects(r, "/shajaralarim/?tur=talimiy")
-        self.assertTrue(User.objects.get(username="aziz_karimov").profile.email_verified)
+        self.assertRedirects(r, "/shajaralarim/?tur=talimiy", fetch_redirect_response=False)
+        self.assertEqual(User.objects.get(username="aziz_karimov").email, "")
+        self.client.logout()
+        self.assertNotContains(self.client.get(reverse("register") + "?usul=parol"), 'name="email"')
 
     def test_signup_page_shows_username_example(self):
         self.assertContains(self.client.get(reverse("register")), "aziz_karimov")
@@ -1628,45 +1621,10 @@ class SeoFileTests(TestCase):
         self.assertEqual(self.client.get("/.well-known/security.txt").status_code, 404)
 
 
-class EmailFailureAndHealthTests(TestCase):
+class WelcomePageTests(TestCase):
     def setUp(self):
         from django.core.cache import cache
         cache.clear()
-
-    def test_failed_otp_email_is_logged_with_reason_and_no_password(self):
-        from unittest import mock
-        from django.test import override_settings
-        from .emails import send_otp_email
-        from .models import EmailOTP
-        user = User.objects.create_user("mailfail", email="a@example.com", password="pw-12345678")
-        otp = EmailOTP.issue(user, "a@example.com", "verify")
-        with override_settings(EMAIL_HOST_PASSWORD="s3cret-pass"), \
-                mock.patch("django.core.mail.message.EmailMessage.send", side_effect=RuntimeError("login failed s3cret-pass")):
-            self.assertFalse(send_otp_email(otp))
-        row = ActivityLog.objects.get(action="email_failed")
-        self.assertIn("RuntimeError", row.detail)
-        self.assertNotIn("s3cret-pass", row.detail)
-
-    def test_otp_email_has_html_and_text_parts(self):
-        from django.core import mail
-        from .emails import send_otp_email
-        from .models import EmailOTP
-        user = User.objects.create_user("mailok", email="b@example.com", password="pw-12345678")
-        otp = EmailOTP.issue(user, "b@example.com", "verify")
-        self.assertTrue(send_otp_email(otp))
-        msg = mail.outbox[0]
-        self.assertIn(otp.code, msg.body)
-        self.assertEqual(msg.alternatives[0][1], "text/html")
-        self.assertIn(otp.code, msg.alternatives[0][0])
-
-    def test_admin_test_email_reports_result(self):
-        from django.core import mail
-        User.objects.create_user("health_staff", password="pw-12345678", is_staff=True)
-        self.client.login(username="health_staff", password="pw-12345678")
-        r = self.client.post(reverse("boshqaruv:system_test_email"), {"to": "who@example.com"}, follow=True)
-        self.assertContains(r, "Test xat who@example.com manziliga yuborildi")
-        self.assertEqual(mail.outbox[-1].to, ["who@example.com"])
-        self.assertTrue(ActivityLog.objects.filter(action="admin_email_test").exists())
 
     def test_new_user_without_trees_sees_welcome_page(self):
         User.objects.create_user("newbie", password="pw-12345678")
@@ -1692,11 +1650,11 @@ class AdminExtrasTests(TestCase):
         self.assertIn("'+SUM(A1)", body)
         self.assertIn("Login", body)
 
-    def test_dashboard_warns_when_emails_are_failing(self):
+    def test_dashboard_no_longer_talks_about_email(self):
         ActivityLog.objects.create(action="email_failed", detail="verify → a@b.uz: SMTPAuthenticationError")
         r = self.client.get(reverse("boshqaruv:dashboard"))
-        self.assertContains(r, "yuborilmadi")
-        self.assertContains(r, "action=email_failed")
+        self.assertNotContains(r, "action=email_failed")
+        self.assertNotContains(self.client.get(reverse("boshqaruv:system")), "Test xat")
 
 class NextStepGuideTests(TestCase):
     def setUp(self):
@@ -1767,8 +1725,8 @@ class NextStepGuideTests(TestCase):
         self.assertIn("Karimning otasini qo'shing", titles)
         self.assertIn("Zulfiyaning onasini qo'shing", titles)
 
-class SignupDoubleSubmitAndResendTests(TestCase):
-    """A second tap on «Ro'yxatdan o'tish» and rapid «qayta yuborish» clicks."""
+class SignupDoubleSubmitTests(TestCase):
+    """A second tap on «Ro'yxatdan o'tish»."""
 
     def setUp(self):
         from django.core.cache import cache
@@ -1799,97 +1757,6 @@ class SignupDoubleSubmitAndResendTests(TestCase):
         self.assertEqual(r.status_code, 200)
         self.assertContains(r, "band qilindi")
         self.assertNotIn("_auth_user_id", self.client.session)
-
-    def test_verify_code_resend_has_cooldown(self):
-        from django.core import mail
-        from .models import EmailOTP, UserProfile
-        user = User.objects.create_user("qayta", email="q@example.com", password="pw-12345678")
-        UserProfile.objects.create(user=user)
-        self.client.force_login(user)
-        url = reverse("email_setup")
-        self.client.post(url, {"email": "q@example.com"})
-        self.client.post(url, {"email": "q@example.com"})
-        self.client.post(url, {"email": "q@example.com"})
-        self.assertEqual(len(mail.outbox), 1)
-        self.assertEqual(EmailOTP.objects.filter(user=user, purpose="verify").count(), 1)
-
-    def test_reset_code_resend_has_cooldown(self):
-        from django.core import mail
-        from .models import UserProfile
-        user = User.objects.create_user("tiklash", email="t@example.com", password="pw-12345678")
-        UserProfile.objects.create(user=user, email_verified=True)
-        for _ in range(3):
-            self.client.post(reverse("password_reset"), {"login": "tiklash"})
-        self.assertEqual(len(mail.outbox), 1)
-
-    def test_dropped_connection_is_retried_once(self):
-        import smtplib
-        from unittest import mock
-        from .emails import send_otp_email
-        from .models import EmailOTP
-        user = User.objects.create_user("qayta2", email="r@example.com", password="pw-12345678")
-        otp = EmailOTP.issue(user, "r@example.com", "verify")
-        with mock.patch("django.core.mail.message.EmailMessage.send",
-                        side_effect=[smtplib.SMTPServerDisconnected("closed"), 1]) as send:
-            self.assertTrue(send_otp_email(otp, retry_delay=0))
-        self.assertEqual(send.call_count, 2)
-        self.assertFalse(ActivityLog.objects.filter(action="email_failed").exists())
-
-
-class EmailAddressCheckTests(TestCase):
-    """Typos and made-up addresses are refused before any code is sent to them."""
-
-    def register(self, email):
-        return self.client.post(reverse("register"), {
-            "first_name": "Guli", "username": "guli_test", "email": email,
-            "password1": "pw-12345678", "password2": "pw-12345678",
-        })
-
-    def test_typo_domain_is_refused_with_the_fix(self):
-        from django.core import mail
-        r = self.register("aziz.karimov@gmial.com")
-        self.assertEqual(r.status_code, 200)
-        self.assertContains(r, "aziz.karimov@gmail.com")
-        self.assertFalse(User.objects.filter(username="guli_test").exists())
-        self.assertEqual(len(mail.outbox), 0)
-
-    def test_impossible_gmail_name_is_refused(self):
-        for email in ("guli@gmail.com", "test@gmail.com", "a-b-c-d-e@gmail.com"):
-            r = self.register(email)
-            self.assertEqual(r.status_code, 200, email)
-            self.assertContains(r, "class=\"form-error\"", msg_prefix=email)
-        self.assertFalse(User.objects.filter(username="guli_test").exists())
-
-    def test_placeholder_names_on_free_mail_are_refused(self):
-        r = self.register("qwerty@mail.ru")
-        self.assertContains(r, "Bunday email mavjud emas")
-
-    def test_real_looking_addresses_pass(self):
-        from .email_check import check_email_address
-        for email in ("Guli.Rahimova@gmail.com", "gulirahimova+shajara@gmail.com", "guli@mail.ru",
-                      "a@company.uz", "admin@maktab.uz"):
-            self.assertEqual(check_email_address(email), email.lower())
-        r = self.register("guli.rahimova@gmail.com")
-        self.assertRedirects(r, reverse("email_verify"))
-
-    def test_domain_without_mail_server_is_refused(self):
-        from unittest import mock
-        from django import forms
-        from . import email_check
-        with mock.patch.object(email_check, "_domain_receives_mail", return_value=False):
-            with self.assertRaises(forms.ValidationError):
-                email_check.check_email_address("ali@yoq-domen.uz")
-        with mock.patch.object(email_check, "_domain_receives_mail", return_value=None):
-            self.assertEqual(email_check.check_email_address("ali@yoq-domen.uz"), "ali@yoq-domen.uz")
-
-    def test_email_setup_form_checks_too(self):
-        user = User.objects.create_user("emailsiz", password="pw-12345678")
-        self.client.force_login(user)
-        r = self.client.post(reverse("email_setup"), {"email": "emailsiz@gmail.con"})
-        self.assertContains(r, "emailsiz@gmail.com")
-
-
-from django.test import override_settings
 
 
 @override_settings(TELEGRAM_BOT_TOKEN="123:abc", TELEGRAM_BOT_USERNAME="eshajara_test_bot",
@@ -2199,7 +2066,9 @@ class TelegramProfileTests(TestCase):
         self.client.post(reverse("telegram_password"), {"password1": "yangi-parol-12", "password2": "yangi-parol-12"})
         other.refresh_from_db()
         self.assertTrue(other.check_password("eski-parol-123"))
-        self.assertContains(self.client.get(reverse("profile")), "faqat tasdiqlangan email orqali tiklash")
+        page = self.client.get(reverse("profile"))
+        self.assertContains(page, "faqat admin orqali tiklash")
+        self.assertNotContains(page, "email orqali tiklash")
 
 
 @override_settings(TELEGRAM_BOT_TOKEN="123:abc", TELEGRAM_BOT_USERNAME="eshajara_test_bot",
@@ -2681,7 +2550,7 @@ class ConfigSettingsTests(TestCase):
         self.assertContains(r, "Texnik ishlar rejimi")
         data = {"section": "limits", "max_active_invites": "30", "photo_max_mb": "15", "photos_per_upload": "10",
                 "photos_per_person": "20", "photos_per_day": "60", "map_image_max_mb": "20",
-                "resend_cooldown": "60", "online_minutes": "5"}
+                "online_minutes": "5"}
         r = self.client.post(url, {**data, "photo_max_mb": "99"})
         self.assertContains(r, "1 dan 24 gacha")
         self.assertEqual(config.get("max_active_invites"), 20)   # nothing saved while one field is wrong
@@ -2759,3 +2628,80 @@ class ConfigSettingsTests(TestCase):
                 except RuntimeError:
                     maintenance.on_request_exception(None, request=request)
             self.assertEqual(thread.call_count, 1)
+
+
+class PasswordResetTelegramTests(TestCase):
+    """Forgot the password: the bot sends a one-time sign-in link; no email anywhere."""
+
+    def setUp(self):
+        from unittest import mock
+        from django.core.cache import cache
+        from django.test import override_settings
+        from . import telegram_bot
+        from .models import SiteSetting, TelegramAccount, UserProfile
+        cache.clear()
+        over = override_settings(TELEGRAM_BOT_TOKEN="123:abc", TELEGRAM_BOT_USERNAME="eshajara_test_bot",
+                                 TELEGRAM_WEBHOOK_SECRET="s3cret", SITE_URL="https://e-shajara.uz")
+        over.enable()
+        self.addCleanup(over.disable)
+        SiteSetting.objects.get_or_create(pk=1)
+        SiteSetting.objects.filter(pk=1).update(telegram_ok_bot="eshajara_test_bot", telegram_signup=True)
+        cache.delete("site-setting")
+        self.sent = []
+        patcher = mock.patch.object(telegram_bot, "call", side_effect=lambda m, **p: self.sent.append(p) or {})
+        patcher.start()
+        self.addCleanup(patcher.stop)
+        self.user = User.objects.create_user("unutgan", email="old@example.com", password="eski-parol-1")
+        UserProfile.objects.create(user=self.user, phone="+998901112233")
+        TelegramAccount.objects.create(user=self.user, telegram_id=4242)
+        self.plain = User.objects.create_user("ulanmagan", password="eski-parol-2")
+
+    def link_from_bot(self):
+        import re as _re
+        buttons = [p["reply_markup"]["inline_keyboard"][0][0]["url"] for p in self.sent if "reply_markup" in p]
+        self.assertTrue(buttons, self.sent)
+        return _re.sub(r"^https://e-shajara\.uz", "", buttons[-1])
+
+    def test_bot_sends_one_time_link_then_new_password(self):
+        page = self.client.get(reverse("password_reset"))
+        self.assertContains(page, "Telegram orqali kirish")
+        self.assertNotContains(page, "email")
+        r = self.client.post(reverse("password_reset"), {"login": "unutgan"})
+        self.assertRedirects(r, reverse("password_reset"), fetch_redirect_response=False)
+        page = self.client.get(reverse("password_reset"))
+        self.assertContains(page, "kirish havolasini yubordi")
+        link = self.link_from_bot()
+        r = self.client.get(link)
+        self.assertRedirects(r, reverse("profile") + "#xavfsizlik", fetch_redirect_response=False)
+        self.assertEqual(int(self.client.session["_auth_user_id"]), self.user.pk)
+        self.client.post(reverse("telegram_password"), {"password1": "Yangi-parol-77", "password2": "Yangi-parol-77"})
+        self.user.refresh_from_db()
+        self.assertTrue(self.user.check_password("Yangi-parol-77"))
+        self.client.logout()
+        self.assertEqual(self.client.get(link).status_code, 302)       # used once
+        self.assertNotIn("_auth_user_id", self.client.session)
+
+    def test_phone_finds_account_and_requests_are_throttled(self):
+        for _ in range(3):
+            self.client.post(reverse("password_reset"), {"login": "90 111 22 33"})
+        self.assertEqual(sum(1 for p in self.sent if "reply_markup" in p), 1)
+
+    def test_unlinked_or_unknown_account_gets_same_answer_and_support_contact(self):
+        from . import config
+        config.save({"support_contact": "@yordam_admin"})
+        self.addCleanup(config.forget)
+        for name in ("ulanmagan", "hech_kim_yoq"):
+            self.client.post(reverse("password_reset"), {"login": name})
+            page = self.client.get(reverse("password_reset"))
+            self.assertContains(page, "kirish havolasini yubordi")
+            self.assertContains(page, "@yordam_admin")
+        self.assertFalse(any("reply_markup" in p for p in self.sent))
+
+    def test_email_pages_are_gone_and_old_email_still_signs_in(self):
+        from django.urls import NoReverseMatch
+        for name in ("email_setup", "email_verify", "password_reset_verify"):
+            with self.assertRaises(NoReverseMatch):
+                reverse(name)
+        self.assertEqual(self.client.get("/email/tasdiqlash/").status_code, 404)
+        r = self.client.post(reverse("login"), {"username": "old@example.com", "password": "eski-parol-1"})
+        self.assertEqual(r.status_code, 302)

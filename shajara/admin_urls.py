@@ -42,7 +42,6 @@ urlpatterns = [
     path("seo/fayllar/", v.seo_files, name="seo_files"),
     path("sozlamalar/", cf.settings_page, name="config"),
     path("tizim/", v.system_health, name="system"),
-    path("tizim/test-xat/", v.system_test_email, name="system_test_email"),
     path("tizim/telegram/", v.system_telegram, name="system_telegram"),
     path("umumiy-shajara/", v.unified_overview, name="unified"),
     path("umumiy-shajara/<int:key>/", v.unified_board, name="unified_board"),

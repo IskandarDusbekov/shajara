@@ -141,12 +141,4 @@ def env_report():
     return {
         "debug": settings.DEBUG,
         "site_url": getattr(settings, "SITE_URL", ""),
-        "email_backend": settings.EMAIL_BACKEND.rsplit(".", 2)[-2],
-        "email_real": settings.EMAIL_BACKEND.endswith("smtp.EmailBackend"),
-        "email_host": settings.EMAIL_HOST,
-        "email_port": settings.EMAIL_PORT,
-        "email_user": settings.EMAIL_HOST_USER,
-        "email_tls": settings.EMAIL_USE_TLS,
-        "email_ssl": settings.EMAIL_USE_SSL,
-        "from_email": settings.DEFAULT_FROM_EMAIL,
     }
