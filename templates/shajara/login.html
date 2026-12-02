@@ -16,6 +16,13 @@
     <button class="btn-primary full" type="submit">Kirish</button>
   </form>
 
+  {% if telegram_on %}
+  <div class="or-line" style="max-width:300px;">yoki</div>
+  <div class="tg-box" style="max-width:300px;">
+    <a class="btn-tg" href="{% url 'telegram_start' %}?maqsad=kirish{% if next %}&amp;next={{ next|urlencode }}{% endif %}">{% include "shajara/_tg_icon.html" %} Telegram orqali kirish</a>
+  </div>
+  {% endif %}
+
   <p class="note"><a href="{% url 'password_reset' %}" style="color:#e9c869;">Parolni unutdingizmi?</a></p>
   <p class="note">Hisobingiz yo'qmi? <a href="{% url 'register' %}{% if next %}?next={{ next|urlencode }}{% endif %}" style="color:#e9c869;">Ro'yxatdan o'tish</a></p>
 </div>

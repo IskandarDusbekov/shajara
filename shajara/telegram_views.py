@@ -1,0 +1,124 @@
+"""Site side of "sign up / sign in with Telegram" (see telegram_bot.py)."""
+import hmac
+import json
+import logging
+
+from django.conf import settings
+from django.contrib import messages
+from django.contrib.auth import login
+from django.contrib.auth.decorators import login_required
+from django.http import Http404, HttpResponseForbidden, JsonResponse
+from django.shortcuts import redirect, render
+from django.urls import reverse
+from django.views.decorators.csrf import csrf_exempt
+from django.views.decorators.http import require_POST
+
+from . import acquisition, telegram_bot
+from .activity import log_activity
+from .forms import RegionForm
+from .models import USER_ROLE_CHOICES, TelegramAuthRequest, UserProfile
+from .views import safe_next
+
+logger = logging.getLogger(__name__)
+
+SESSION_TOKEN = "tg_auth"
+SESSION_NEXT = "tg_next"
+_ROLES = {value for value, _ in USER_ROLE_CHOICES}
+
+
+def start_view(request):
+    """Make a sign-in attempt for this browser and show the "open Telegram" page."""
+    if not telegram_bot.enabled():
+        return redirect("register")
+    if request.user.is_authenticated:
+        return redirect("my_trees")
+    purpose = "login" if request.GET.get("maqsad") == "kirish" else "register"
+    role = request.GET.get("rol", "")
+    source, source_ref = acquisition.for_signup(request.session)
+    req = TelegramAuthRequest.issue(purpose, role=role if role in _ROLES else "",
+                                    source=source, source_ref=source_ref)
+    request.session[SESSION_TOKEN] = req.token
+    request.session[SESSION_NEXT] = safe_next(request)
+    return render(request, "shajara/telegram_wait.html", {
+        "link": telegram_bot.deep_link(req.token),
+        "bot": settings.TELEGRAM_BOT_USERNAME,
+        "purpose": purpose,
+        "status_url": reverse("telegram_status"),
+        "next": request.session[SESSION_NEXT],
+    })
+
+
+def status_view(request):
+    """Polled by the waiting page. Signs this browser in once the person has
+    confirmed in Telegram — only the browser holding the token, only once."""
+    token = request.session.get(SESSION_TOKEN)
+    req = TelegramAuthRequest.objects.filter(token=token).select_related("user").first() if token else None
+    if req is None or req.status == TelegramAuthRequest.USED:
+        return JsonResponse({"status": "none"})
+    if req.status == TelegramAuthRequest.REJECTED:
+        return JsonResponse({"status": "rejected"})
+    if req.status != TelegramAuthRequest.CONFIRMED and req.is_expired:
+        return JsonResponse({"status": "expired"})
+    if req.status == TelegramAuthRequest.CONFIRMED and req.user and req.user.is_active:
+        # Mark it used first, so a second poll racing this one can't reuse it.
+        updated = (TelegramAuthRequest.objects
+                   .filter(pk=req.pk, status=TelegramAuthRequest.CONFIRMED)
+                   .update(status=TelegramAuthRequest.USED))
+        if not updated:
+            return JsonResponse({"status": "none"})
+        next_url = request.session.get(SESSION_NEXT, "")
+        login(request, req.user, backend="django.contrib.auth.backends.ModelBackend")
+        request.session.pop(SESSION_TOKEN, None)
+        # login() starts a fresh session; carry where to go next across it.
+        if req.is_new_user:
+            request.session["tg_finish_next"] = next_url
+            target = reverse("telegram_finish")
+        else:
+            log_activity(request, "telegram_login", detail=f"tg:{req.telegram_id}")
+            target = next_url or reverse("my_trees")
+        return JsonResponse({"status": "ok", "redirect": target})
+    if req.status == TelegramAuthRequest.CONTACT:
+        return JsonResponse({"status": "contact"})
+    return JsonResponse({"status": "confirm" if req.telegram_id else "pending"})
+
+
+@login_required
+def finish_view(request):
+    """A new Telegram account answers the two questions the bot didn't ask."""
+    next_url = request.session.get("tg_finish_next", "")
+    profile, _ = UserProfile.objects.get_or_create(user=request.user)
+    form = RegionForm(request.POST or None, initial={
+        "region": profile.region, "district": profile.district, "phone": profile.phone, "role": profile.role})
+    if request.method == "POST" and form.is_valid():
+        cd = form.cleaned_data
+        profile.region, profile.district = cd["region"], cd["district"]
+        if cd["role"]:
+            profile.role = cd["role"]
+        profile.save(update_fields=["region", "district", "role"])
+        request.session.pop("tg_finish_next", None)
+        return redirect(next_url or "my_trees")
+    return render(request, "shajara/telegram_finish.html", {
+        "form": form, "profile": profile, "skip_url": next_url or reverse("my_trees"),
+        "roles": USER_ROLE_CHOICES,
+    })
+
+
+@csrf_exempt
+@require_POST
+def webhook_view(request, secret):
+    """Telegram posts every bot update here (set up by `manage.py telegram_setup`)."""
+    expected = settings.TELEGRAM_WEBHOOK_SECRET
+    header = request.headers.get("X-Telegram-Bot-Api-Secret-Token", "")
+    if not (telegram_bot.enabled() and hmac.compare_digest(secret, expected)
+            and hmac.compare_digest(header, expected)):
+        raise Http404
+    try:
+        update = json.loads(request.body.decode() or "{}")
+    except ValueError:
+        return HttpResponseForbidden()
+    try:
+        telegram_bot.handle_update(update)
+    except Exception:
+        # Answer 200 anyway: otherwise Telegram keeps re-sending the same update.
+        logger.exception("Telegram update failed: %s", str(update)[:500])
+    return JsonResponse({"ok": True})

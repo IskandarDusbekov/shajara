@@ -7,7 +7,20 @@
   <h1>e-Shajara</h1>
   <p class="sub">{% if next and "/taklif/" in next %}Taklifni qabul qilish uchun qisqa ro'yxatdan o'ting — so'ng shajaraga bir bosishda qo'shilasiz.{% else %}Bir necha qadam — va oilangiz shajarasini boshlaysiz.{% endif %}</p>
 
-  <form method="post" novalidate class="register-form reg-wizard" style="width:100%; max-width:400px;"
+  {% if telegram_first %}
+  <div class="tg-box" id="tg-first">
+    <a class="btn-tg" href="{% url 'telegram_start' %}?rol={{ request.GET.rol|default:''|urlencode }}{% if next %}&amp;next={{ next|urlencode }}{% endif %}">
+      {% include "shajara/_tg_icon.html" %} Telegram orqali ro'yxatdan o'tish</a>
+    <ul class="tg-perks">
+      <li>✓ 10 soniya — parol va kod kerak emas</li>
+      <li>✓ Keyin ham saytga shu bot orqali bir bosishda kirasiz</li>
+    </ul>
+    <div class="or-line">yoki</div>
+    <a class="note" href="?usul=parol{% if request.GET.rol %}&amp;rol={{ request.GET.rol|urlencode }}{% endif %}{% if next %}&amp;next={{ next|urlencode }}{% endif %}" id="tg-other">Email va parol bilan ro'yxatdan o'tish</a>
+  </div>
+  {% endif %}
+
+  <form method="post" novalidate class="register-form reg-wizard" style="width:100%; max-width:400px;{% if telegram_first %} display:none;{% endif %}"
         data-suggest-url="{% url 'username_suggest' %}">
     {% csrf_token %}
     {% if next %}<input type="hidden" name="next" value="{{ next }}">{% endif %}
@@ -110,7 +123,7 @@
 <script>
 (function () {
   var form = document.querySelector(".reg-wizard");
-  if (!form) return;
+  if (!form || form.style.display === "none") return;
   var suggestUrl = form.dataset.suggestUrl;
   var allSteps = Array.prototype.slice.call(form.querySelectorAll(".reg-step"));
 

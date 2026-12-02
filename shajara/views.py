@@ -175,7 +175,17 @@ def register_view(request):
             request.session["after_verify"] = next_url or ""
             return redirect("email_verify")
         return redirect(next_url or "my_trees")
-    return render(request, "shajara/register.html", {"form": form, "next": next_url})
+    return render(request, "shajara/register.html", {"form": form, "next": next_url, **_telegram_choice(request)})
+
+
+def _telegram_choice(request):
+    """New people sign up through the Telegram bot first; the email + password
+    form stays one tap away (?usul=parol) and opens by itself on a form error."""
+    from . import telegram_bot
+
+    on = telegram_bot.enabled()
+    show = on and request.method == "GET" and request.GET.get("usul") != "parol"
+    return {"telegram_on": on, "telegram_first": show}
 
 
 def username_suggest_view(request):
@@ -311,6 +321,10 @@ class ShajaraLoginView(LoginView):
     # or the window passing clears them on its own.
     MAX_TRIES = 5
     BLOCK_SECONDS = 15 * 60
+
+    def get_context_data(self, **kwargs):
+        from . import telegram_bot
+        return {**super().get_context_data(**kwargs), "telegram_on": telegram_bot.enabled()}
 
     def _key(self):
         ip = self.request.META.get("REMOTE_ADDR", "")

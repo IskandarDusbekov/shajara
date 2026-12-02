@@ -233,6 +233,15 @@ if EMAIL_HOST and EMAIL_HOST_USER:
 else:
     EMAIL_BACKEND = 'django.core.mail.backends.console.EmailBackend'
 
+# ------------------------------------------------------------- telegram --
+# Sign-up / sign-in through a Telegram bot (shajara/telegram_bot.py). Off until
+# the bot token and username are in .env. The webhook secret defaults to a
+# value derived from SECRET_KEY, so only the token is strictly needed.
+TELEGRAM_BOT_TOKEN = os.environ.get('TELEGRAM_BOT_TOKEN', '')
+TELEGRAM_BOT_USERNAME = os.environ.get('TELEGRAM_BOT_USERNAME', '').lstrip('@')
+TELEGRAM_WEBHOOK_SECRET = os.environ.get('TELEGRAM_WEBHOOK_SECRET', '') or __import__('hashlib').sha256(
+    f'telegram-webhook:{SECRET_KEY}'.encode()).hexdigest()[:40]
+
 DEFAULT_AUTO_FIELD = 'django.db.models.BigAutoField'
 
 # ------------------------------------------------------------- security --

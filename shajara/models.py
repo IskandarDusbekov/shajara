@@ -828,6 +828,8 @@ ACTIVITY_CHOICES = [
     ("admin_seo_file", "Admin: SEO faylini o'zgartirdi"),
     ("admin_email_test", "Admin: test xat yubordi"),
     ("email_failed", "Email yuborilmadi"),
+    ("telegram_register", "Telegram orqali ro'yxatdan o'tdi"),
+    ("telegram_login", "Telegram orqali kirdi"),
 ]
 
 
@@ -1081,3 +1083,65 @@ class SeoFile(models.Model):
         super().delete(*args, **kwargs)
         from django.core.cache import cache
         cache.delete(f"seo-file:{path}")
+
+
+# ============================================================== telegram --
+
+TELEGRAM_AUTH_TTL = timedelta(minutes=10)
+
+
+class TelegramAccount(models.Model):
+    """The Telegram user an account signs in with (one each way)."""
+
+    user = models.OneToOneField(settings.AUTH_USER_MODEL, on_delete=models.CASCADE, related_name="telegram")
+    telegram_id = models.BigIntegerField("Telegram ID", unique=True)
+    tg_username = models.CharField("Telegram username", max_length=64, blank=True)
+    phone = models.CharField("Telegramdagi raqam", max_length=30, blank=True)
+    linked_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        verbose_name = "Telegram hisobi"
+        verbose_name_plural = "Telegram hisoblari"
+
+    def __str__(self):
+        return f"{self.user.username} ↔ tg:{self.telegram_id}"
+
+
+class TelegramAuthRequest(models.Model):
+    """One "sign in / sign up with Telegram" attempt.
+
+    The site makes it and keeps its token in the browser session; the bot gets
+    the same token from the t.me deep link (/start <token>). Once the person
+    confirms in Telegram, the row says which user it is, and only the browser
+    holding the token is signed in — once."""
+
+    PENDING, CONTACT, CONFIRMED, USED, REJECTED = "pending", "contact", "confirmed", "used", "rejected"
+    STATUS_CHOICES = [
+        (PENDING, "Kutilmoqda"), (CONTACT, "Raqam kutilmoqda"), (CONFIRMED, "Tasdiqlandi"),
+        (USED, "Ishlatildi"), (REJECTED, "Rad etildi"),
+    ]
+
+    token = models.CharField(max_length=64, unique=True)
+    purpose = models.CharField(max_length=10, default="register")  # register | login
+    status = models.CharField(max_length=10, choices=STATUS_CHOICES, default=PENDING)
+    telegram_id = models.BigIntegerField(null=True, blank=True, db_index=True)
+    user = models.ForeignKey(settings.AUTH_USER_MODEL, null=True, blank=True, on_delete=models.CASCADE)
+    is_new_user = models.BooleanField(default=False)
+    # What the sign-up page knew, applied to the account the bot creates.
+    role = models.CharField(max_length=12, blank=True)
+    source = models.CharField(max_length=20, blank=True)
+    source_ref = models.CharField(max_length=120, blank=True)
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    @property
+    def is_expired(self):
+        return timezone.now() - self.created_at > TELEGRAM_AUTH_TTL
+
+    @classmethod
+    def issue(cls, purpose="register", **extra):
+        # Sweep old attempts now and then so the table stays small.
+        cls.objects.filter(created_at__lt=timezone.now() - timedelta(days=1)).delete()
+        return cls.objects.create(token=secrets.token_urlsafe(24), purpose=purpose, **extra)
+
+    def __str__(self):
+        return f"{self.purpose} {self.status} {self.created_at:%Y-%m-%d %H:%M}"

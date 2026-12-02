@@ -1887,3 +1887,134 @@ class EmailAddressCheckTests(TestCase):
         self.client.force_login(user)
         r = self.client.post(reverse("email_setup"), {"email": "emailsiz@gmail.con"})
         self.assertContains(r, "emailsiz@gmail.com")
+
+
+from django.test import override_settings
+
+
+@override_settings(TELEGRAM_BOT_TOKEN="123:abc", TELEGRAM_BOT_USERNAME="eshajara_test_bot",
+                   TELEGRAM_WEBHOOK_SECRET="s3cret", SITE_URL="https://e-shajara.uz")
+class TelegramSignupTests(TestCase):
+    """Sign up and sign in through the bot: deep link → /start → contact or confirm → browser signed in."""
+
+    def setUp(self):
+        from unittest import mock
+        from . import telegram_bot
+        self.sent = []
+        patcher = mock.patch.object(telegram_bot, "call", side_effect=lambda method, **p: self.sent.append((method, p)) or {})
+        patcher.start()
+        self.addCleanup(patcher.stop)
+
+    def hook(self, update, secret="s3cret", header="s3cret"):
+        return self.client.post(reverse("telegram_webhook", args=[secret]), data=json.dumps(update),
+                                content_type="application/json", HTTP_X_TELEGRAM_BOT_API_SECRET_TOKEN=header)
+
+    def start(self, query=""):
+        from .models import TelegramAuthRequest
+        r = self.client.get(reverse("telegram_start") + query)
+        self.assertContains(r, "https://t.me/eshajara_test_bot?start=")
+        return TelegramAuthRequest.objects.latest("id")
+
+    def tg_message(self, tg_id=777, **msg):
+        return {"update_id": 1, "message": {"message_id": 5, "chat": {"id": tg_id, "type": "private"},
+                                            "from": {"id": tg_id, "first_name": "Guli", "username": "guli_tg"}, **msg}}
+
+    def poll(self):
+        return self.client.get(reverse("telegram_status")).json()
+
+    def test_register_page_offers_telegram_first(self):
+        r = self.client.get(reverse("register") + "?rol=oila")
+        self.assertContains(r, "Telegram orqali ro'yxatdan o'tish")
+        self.assertContains(r, "rol=oila")
+        r = self.client.get(reverse("register") + "?usul=parol")
+        self.assertNotContains(r, 'id="tg-first"')
+        self.assertContains(self.client.get(reverse("login")), "Telegram orqali kirish")
+
+    def test_new_user_signs_up_with_contact(self):
+        from .models import ActivityLog, TelegramAccount
+        req = self.start("?rol=oila&next=/shajaralarim/")
+        self.assertEqual(self.poll()["status"], "pending")
+        self.hook(self.tg_message(text=f"/start {req.token}"))
+        self.assertTrue(any(p.get("reply_markup", {}).get("keyboard") for m, p in self.sent if m == "sendMessage"))
+        self.assertEqual(self.poll()["status"], "contact")
+        self.hook(self.tg_message(contact={"user_id": 777, "phone_number": "998901234567",
+                                           "first_name": "Guli", "last_name": "Rahimova"}))
+        d = self.poll()
+        self.assertEqual(d["status"], "ok")
+        self.assertEqual(d["redirect"], reverse("telegram_finish"))
+        acc = TelegramAccount.objects.get(telegram_id=777)
+        self.assertEqual(acc.user.username, "guli_tg")
+        self.assertEqual(acc.user.profile.phone, "+998901234567")
+        self.assertEqual(acc.user.profile.role, "oila")
+        self.assertFalse(acc.user.has_usable_password())
+        self.assertTrue(ActivityLog.objects.filter(action="telegram_register", user=acc.user).exists())
+        # signed in now; the finish step saves the region and goes on to `next`
+        r = self.client.post(reverse("telegram_finish"), {"region": "Buxoro viloyati", "district": "G'ijduvon"})
+        self.assertRedirects(r, "/shajaralarim/", fetch_redirect_response=False)
+        acc.user.profile.refresh_from_db()
+        self.assertEqual(acc.user.profile.region, "Buxoro viloyati")
+        # the token can't sign anyone in twice
+        self.assertEqual(self.poll()["status"], "none")
+
+    def test_someone_elses_contact_is_refused(self):
+        from .models import TelegramAccount
+        req = self.start()
+        self.hook(self.tg_message(text=f"/start {req.token}"))
+        self.hook(self.tg_message(contact={"user_id": 999, "phone_number": "998900000000", "first_name": "X"}))
+        self.assertFalse(TelegramAccount.objects.exists())
+        self.assertEqual(self.poll()["status"], "contact")
+
+    def test_linked_user_confirms_with_button(self):
+        from .models import TelegramAccount, TelegramAuthRequest
+        user = User.objects.create_user("eski", first_name="Eski")
+        TelegramAccount.objects.create(user=user, telegram_id=555)
+        req = self.start("?maqsad=kirish")
+        self.hook(self.tg_message(tg_id=555, text=f"/start {req.token}"))
+        self.assertEqual(self.poll()["status"], "confirm")
+        # a different Telegram user can't press the button for them
+        self.hook({"update_id": 2, "callback_query": {"id": "q", "data": f"ok:{req.token}", "from": {"id": 1},
+                                                      "message": {"message_id": 9, "chat": {"id": 1}}}})
+        self.assertEqual(self.poll()["status"], "confirm")
+        self.hook({"update_id": 3, "callback_query": {"id": "q", "data": f"ok:{req.token}", "from": {"id": 555},
+                                                      "message": {"message_id": 9, "chat": {"id": 555}}}})
+        d = self.poll()
+        self.assertEqual(d["status"], "ok")
+        self.assertEqual(d["redirect"], reverse("my_trees"))
+        self.assertEqual(int(self.client.session["_auth_user_id"]), user.id)
+        self.assertEqual(TelegramAuthRequest.objects.get(pk=req.pk).status, "used")
+
+    def test_decline_and_other_browser_get_nothing(self):
+        from .models import TelegramAccount
+        user = User.objects.create_user("eski2")
+        TelegramAccount.objects.create(user=user, telegram_id=556)
+        req = self.start()
+        self.hook(self.tg_message(tg_id=556, text=f"/start {req.token}"))
+        # another browser (no token in its session) learns nothing
+        other = self.client_class()
+        self.assertEqual(other.get(reverse("telegram_status")).json()["status"], "none")
+        self.hook({"update_id": 4, "callback_query": {"id": "q", "data": f"no:{req.token}", "from": {"id": 556},
+                                                      "message": {"message_id": 9, "chat": {"id": 556}}}})
+        self.assertEqual(self.poll()["status"], "rejected")
+        self.assertNotIn("_auth_user_id", self.client.session)
+
+    def test_webhook_needs_the_secret(self):
+        self.assertEqual(self.hook({}, secret="wrong").status_code, 404)
+        self.assertEqual(self.hook({}, header="wrong").status_code, 404)
+        self.assertEqual(self.hook({}).status_code, 200)
+
+    def test_expired_link(self):
+        from datetime import timedelta
+        from django.utils import timezone
+        from .models import TelegramAuthRequest
+        req = self.start()
+        TelegramAuthRequest.objects.filter(pk=req.pk).update(created_at=timezone.now() - timedelta(minutes=11))
+        self.hook(self.tg_message(text=f"/start {req.token}"))
+        self.assertIn("muddati tugagan", self.sent[-1][1]["text"])
+        self.assertEqual(self.poll()["status"], "expired")
+
+
+class TelegramOffTests(TestCase):
+    def test_without_bot_the_old_form_shows(self):
+        r = self.client.get(reverse("register"))
+        self.assertNotContains(r, 'id="tg-first"')
+        self.assertRedirects(self.client.get(reverse("telegram_start")), reverse("register"))

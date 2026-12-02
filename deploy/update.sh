@@ -40,6 +40,9 @@ systemctl restart "$SERVICE"
 sleep 2
 systemctl --no-pager --lines=0 status "$SERVICE"
 
+echo "==> Telegram bot"
+as_app "DJANGO_DEBUG=0 venv/bin/python manage.py telegram_setup" || true
+
 echo "==> Email (SMTP login) tekshiruvi"
 as_app "DJANGO_DEBUG=0 venv/bin/python manage.py shell -c \"
 import smtplib; from django.conf import settings as s

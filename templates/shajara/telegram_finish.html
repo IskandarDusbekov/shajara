@@ -1,0 +1,31 @@
+{% extends "shajara/base.html" %}
+{% block title %}Xush kelibsiz — e-Shajara{% endblock %}
+{% block body %}
+<div class="center-screen">
+  <div class="big-leaf">{% include "shajara/_logo.html" %}</div>
+  <h1>Xush kelibsiz, {{ request.user.first_name }}!</h1>
+  <p class="sub">Hisobingiz tayyor. Ikki savol qoldi — qarindoshlaringiz sizni topishi oson bo'ladi.</p>
+
+  <form method="post" novalidate style="width:100%; max-width:400px;">
+    {% csrf_token %}
+    {% if not profile.role %}
+    <label class="reg-q" for="tg-role">Platformadan nima uchun foydalanasiz?</label>
+    <select class="stack-input" name="role" id="tg-role">
+      <option value="">— tanlang —</option>
+      {% for value, label in roles %}<option value="{{ value }}">{{ label }}</option>{% endfor %}
+    </select>
+    {% endif %}
+    <label class="reg-q" for="tg-region">Qayerdansiz?</label>
+    <select class="stack-input" name="region" id="tg-region" data-combo data-combo-placeholder="Viloyatni tanlang">
+      {% for value, label in form.fields.region.choices %}
+      <option value="{{ value }}" {% if value == form.region.value %}selected{% endif %}>{% if value %}{{ label }}{% else %}Viloyatni tanlang{% endif %}</option>
+      {% endfor %}
+    </select>
+    <input class="stack-input" type="text" name="district" placeholder="Tuman yoki shahar" value="{{ form.district.value|default:'' }}">
+    {% if form.errors %}<div class="form-error">{{ form.errors }}</div>{% endif %}
+    <button class="btn-primary full" type="submit">Davom etish</button>
+  </form>
+  <p class="note"><a href="{{ skip_url }}">Keyinroq to'ldiraman →</a></p>
+</div>
+{% load assets %}<script src="{% static_v 'js/combobox.js' %}"></script>
+{% endblock %}
