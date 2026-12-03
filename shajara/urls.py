@@ -101,6 +101,7 @@ urlpatterns = [
     path("xaritalar/<treekey:key>/yonalish/", maps_views.map_route_save_view, name="map_route_save"),
 
     path("qidirish/", views.search_users_view, name="search_users"),
+    path("qoshish/", views.quick_add_view, name="quick_add"),
     path("sorov/<str:username>/yuborish/", views.send_request_view, name="send_request"),
     path("sorovlar/", views.requests_view, name="requests"),
     path("sorovlar/<int:pk>/qabul/", views.accept_request_view, name="accept_request"),

@@ -279,6 +279,21 @@ class MapAndActivityTests(TestCase):
         old = self.client.get(f"/shajara/{self.tree.url_key}/korish/")
         self.assertRedirects(old, reverse("index", args=[self.tree.url_key]), status_code=301)
 
+    def test_plus_tab_returns_to_last_tree_and_news_shows_additions(self):
+        self.client.force_login(self.owner)
+        self.assertRedirects(self.client.get(reverse("quick_add")),
+                             reverse("index", args=[self.tree.url_key]) + "?qosh=1", fetch_redirect_response=False)
+        url = reverse("add_relative", args=[self.tree.url_key]) + f"?anchor={self.root.id}&relation=farzand"
+        for name in ("Aziz", "Malika"):
+            self.client.post(url, {"first_name": name, "gender": "erkak"})
+        page = self.client.get(reverse("my_trees"))
+        self.assertContains(page, "2 kishi qo&#x27;shdi")
+        self.assertContains(page, "Aziz, Malika")
+        self.assertContains(self.client.get(reverse("profile")), "pr-tile")
+        # someone without a tree is sent to start one
+        self.client.force_login(self.guest)
+        self.assertRedirects(self.client.get(reverse("quick_add")), reverse("tree_create"), fetch_redirect_response=False)
+
     def test_identity_fields_are_saved_and_actions_logged(self):
         self.client.force_login(self.owner)
         url = reverse("add_relative", args=[self.tree.url_key]) + f"?anchor={self.root.id}&relation=ota"
@@ -467,8 +482,9 @@ class SharedTreeTests(TestCase):
         # joining twice changes nothing
         self.client.post(url)
         self.assertEqual(TreeMember.objects.filter(tree=self.tree).count(), 1)
-        # the tree now shows up on the start page
-        self.assertContains(self.client.get(reverse("my_trees")), "Menga ulashilganlar")
+        # the tree now shows up on the start page (stories row) and on the profile
+        self.assertContains(self.client.get(reverse("my_trees")), reverse("index", args=[self.key]))
+        self.assertContains(self.client.get(reverse("profile")), "Menga ulashilganlar")
 
     def test_editor_builds_but_cannot_manage(self):
         from .models import Person, TreeMember

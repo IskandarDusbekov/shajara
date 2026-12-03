@@ -469,16 +469,63 @@ body.map-page .content.is-rearranging .lines-svg { opacity: 0; }
   box-shadow: 0 4px 14px rgba(201,162,39,0.28); }
 .pp-btn-primary:hover { filter: brightness(1.06); background: linear-gradient(180deg, #e9c869, #c9a227); }
 
-.pp-relations { margin: -4px 18px 14px; padding: 12px; border-radius: 14px;
-  background: rgba(255,255,255,0.04); border: 1px dashed rgba(201,162,39,0.35); }
+.pp-relations { margin: 0 18px 12px; }
 .pp-relations[hidden] { display: none; }
-.pp-relations-title { margin: 0 0 8px; font-size: 11.5px; font-weight: 600; color: #9fb8a6; }
-.pp-relations-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; }
-.pp-relations-grid a { text-align: center; font-size: 12.5px; font-weight: 600; text-decoration: none;
-  color: #dbe6dd; padding: 8px 6px; border-radius: 10px; background: rgba(255,255,255,0.06);
-  border: 1px solid rgba(255,255,255,0.08); }
-.pp-relations-grid a:last-child { grid-column: 1 / -1; }
-.pp-relations-grid a:hover { color: #14261c; background: #e9c869; border-color: transparent; }
+.pp-relations-title { margin: 0 0 7px; font-size: 10.5px; font-weight: 700; letter-spacing: 0.12em;
+  text-transform: uppercase; color: #7fa08d; }
+.pp-relations-grid { display: flex; flex-wrap: wrap; gap: 6px; }
+.pp-relations-grid a { flex: 1 1 auto; display: inline-flex; align-items: center; justify-content: center; gap: 5px;
+  font-size: 13px; font-weight: 600; text-decoration: none; white-space: nowrap; min-height: 38px;
+  color: #ffe9a8; padding: 7px 12px; border-radius: 11px; background: rgba(233,200,105,0.08);
+  border: 1.5px dashed rgba(201,162,39,0.5); transition: background 0.12s, color 0.12s; }
+.pp-relations-grid a[hidden] { display: none; }
+.pp-relations-grid a b { font-size: 16px; line-height: 1; font-weight: 700; color: #e9c869; }
+.pp-relations-grid a:hover { color: #14261c; background: #e9c869; border-color: transparent; border-style: solid; }
+.pp-relations-grid a:hover b { color: #14261c; }
+
+/* quick add: a short form over the map */
+.qa-backdrop { position: absolute; inset: 0; z-index: 30; display: flex; align-items: center; justify-content: center;
+  padding: 16px; background: rgba(6,16,10,0.55); }
+.qa-backdrop[hidden] { display: none; }
+.qa-card { position: relative; width: 100%; max-width: 420px; max-height: 100%; overflow-y: auto; margin: 0;
+  padding: 20px 20px 18px; border-radius: 20px; font-family: system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
+  color: #dbe6dd; background: linear-gradient(180deg, #1b3325 0%, #15271c 100%);
+  border: 1px solid rgba(201,162,39,0.3); box-shadow: 0 24px 60px rgba(0,0,0,0.5); animation: ppIn 0.18s ease-out; }
+.qa-x { position: absolute; top: 14px; right: 14px; }
+.qa-kicker { margin: 0 0 4px; font-size: 10.5px; font-weight: 700; letter-spacing: 0.12em; text-transform: uppercase; color: #7fa08d; }
+.qa-title { margin: 0 40px 16px 0; font-family: Georgia, serif; font-size: 20px; line-height: 1.25; color: #ffe9a8; overflow-wrap: anywhere; }
+.qa-label { display: block; margin: 0 0 5px; font-size: 12.5px; font-weight: 600; color: #b7cbbd; }
+.qa-label i { color: #e9c869; font-style: normal; }
+.qa-label small { font-weight: 500; color: #7fa08d; }
+.qa-input { display: block; width: 100%; box-sizing: border-box; margin: 0 0 12px; padding: 11px 13px; min-height: 44px;
+  font: inherit; font-size: 16px; color: #eef3ec; background: rgba(255,255,255,0.06);
+  border: 1.5px solid rgba(255,255,255,0.14); border-radius: 12px; }
+.qa-input:focus { outline: none; border-color: #e9c869; box-shadow: 0 0 0 3px rgba(233,200,105,0.18); }
+.qa-input.has-error { border-color: #e07a6a; }
+.qa-error { margin: -6px 0 10px; font-size: 12.5px; color: #f0a091; }
+.qa-gender { display: flex; gap: 6px; margin: 0 0 6px; }
+.qa-gender[hidden] { display: none; }
+.qa-gender label { flex: 1; }
+.qa-gender input { position: absolute; opacity: 0; pointer-events: none; }
+.qa-gender span { display: flex; align-items: center; justify-content: center; min-height: 40px; cursor: pointer;
+  font-size: 13.5px; font-weight: 600; border-radius: 11px; color: #cfe0d4;
+  background: rgba(255,255,255,0.05); border: 1.5px solid rgba(255,255,255,0.12); }
+.qa-gender input:checked + span { color: #14261c; background: #e9c869; border-color: transparent; }
+.qa-gender input:focus-visible + span { box-shadow: 0 0 0 3px rgba(233,200,105,0.35); }
+.qa-note { margin: 0 0 10px; font-size: 12px; color: #8fab9a; }
+.qa-gender:not([hidden]) + .qa-note[hidden] + .qa-row { margin-top: 12px; }
+.qa-row { display: grid; grid-template-columns: 1fr 120px; gap: 10px; }
+.qa-actions { display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap; margin-top: 4px; }
+.qa-full { font-size: 12.5px; font-weight: 600; color: #9fb8a6; text-decoration: none; }
+.qa-full:hover { color: #e9c869; text-decoration: underline; }
+.qa-save { flex: 0 0 auto; min-width: 130px; }
+.qa-save:disabled { opacity: 0.7; cursor: progress; }
+@media (max-width: 620px) {
+  .qa-backdrop { align-items: flex-end; padding: 0; }
+  .qa-card { max-width: none; border-radius: 22px 22px 0 0; padding: 18px 16px calc(16px + env(safe-area-inset-bottom)); }
+  .qa-actions { flex-direction: column-reverse; align-items: stretch; }
+  .qa-full { text-align: center; padding: 6px 0; }
+}
 
 .pp-body { padding: 0 18px 18px; }
 .pp-section { padding: 14px 0 2px; border-top: 1px solid rgba(201,162,39,0.16); }
@@ -531,14 +578,12 @@ body.map-page .content.is-rearranging .lines-svg { opacity: 0; }
   .pp-more { display: inline-flex; flex: 0 0 auto; }
   .pp-more svg { transition: transform 0.2s; }
   .person-panel.is-full .pp-more svg { transform: rotate(180deg); }
-  .pp-add { flex: 0 0 auto; }
-  .pp-add span { display: none; }
   .pp-head { padding: 2px 14px 12px 16px; }
   .pp-avatar { width: 50px; height: 50px; font-size: 21px; }
   .pp-name { font-size: 17.5px; }
   .pp-actions { padding: 0 16px 14px; }
   .pp-body { padding: 0 16px 20px; }
-  .pp-relations { margin: -4px 16px 12px; }
+  .pp-relations { margin: 0 16px 12px; }
   /* The controls ride above the compact sheet; when the sheet is full, or the
      screen is too short for them, they step aside — pinch still zooms. */
   body.map-page .map-shell.sheet-peek .map-hud,
@@ -971,15 +1016,15 @@ textarea.field { font-family: system-ui, sans-serif; resize: vertical; }
 
   /* the top bar shrinks to one row: the tab bar carries the destinations */
   .app-header, html.app-light .app-header { padding: 8px 12px; backdrop-filter: none !important; -webkit-backdrop-filter: none !important; }
-  .app-header .topbar, .app-header .icon-accent, .app-header .header-right > a.icon-ghost[aria-label="Bosh sahifa"], .app-header .menu-btn { display: none; }
+  .app-header .topbar, .app-header .icon-accent { display: none; }
   .app-header-row { flex-wrap: nowrap; }
   .brand-name { font-size: 16.5px; }
 
-  /* the menu opens from the bottom, where the thumb is */
-  .header-menu { position: fixed; top: auto; left: 8px; right: 8px; bottom: calc(66px + env(safe-area-inset-bottom, 0));
-    width: auto; max-height: 72vh; border-radius: 18px; }
+  /* the ☰ at the top right opens the full menu just under it */
+  .header-menu { position: fixed; top: 58px; left: 8px; right: 8px; bottom: auto;
+    width: auto; max-height: calc(100vh - 140px); overflow-y: auto; border-radius: 18px; }
   .header-menu.open { animation: sheetUp .18s ease-out; }
-  @keyframes sheetUp { from { transform: translateY(14px); opacity: 0; } to { transform: none; opacity: 1; } }
+  @keyframes sheetUp { from { transform: translateY(-10px); opacity: 0; } to { transform: none; opacity: 1; } }
   .header-menu-backdrop { z-index: 28; }
 }
 @media (prefers-reduced-motion: reduce) { .header-menu.open { animation: none; } }
@@ -1109,3 +1154,12 @@ body.map-page .leaf-node-root .leaf-icon { width: 15px; height: 15px; }
 .verify-banner-tg .verify-banner-cta { color: #229ed9; }
 .pf-tg-offer { margin-top: 10px; padding: 12px 14px; border-radius: 12px; border: 1.5px solid rgba(34,158,217,0.45);
   background: rgba(34,158,217,0.07); }
+
+/* a notice after a quick add stays clear of the phone's bottom sheet */
+@media (max-width: 899px) {
+  .map-shell.has-sheet .map-toasts { bottom: calc(var(--sheet-h, 0px) + 12px); }
+}
+
+/* menu items that the computer's top bar already shows */
+.menu-item.menu-item-phone { display: none; }
+@media (max-width: 620px) { .menu-item.menu-item-phone { display: flex; } }

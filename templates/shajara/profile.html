@@ -3,31 +3,70 @@
 {% block title %}Profil — e-Shajara{% endblock %}
 {% block body %}
 {% include "shajara/_header.html" %}
-<main class="pf-shell pf-formpage">
+<main class="pf-shell pf-profile">
   {% for message in messages %}
   <div class="pf-alert{% if message.tags == 'success' %} pf-alert-good{% elif message.tags == 'error' %} pf-alert-bad{% endif %}">{{ message }}</div>
   {% endfor %}
 
-  <header class="pf-head">
-    <div style="display:flex; gap:14px; align-items:center;">
-      <span class="pf-avatar pf-avatar-owner" style="width:56px; height:56px; font-size:22px;">{{ request.user.first_name|first|default:request.user.username|first }}</span>
-      <div>
-        <p class="pf-kicker">Profil</p>
-        <h1 class="pf-h1">{{ request.user.get_full_name|default:request.user.username }}</h1>
-        <p class="pf-help" style="margin:2px 0 0;">@{{ request.user.username }} · {{ request.user.date_joined|date:"d.m.Y" }} dan beri</p>
-        {% if sponsor %}<a href="{% url 'homiylar' %}" style="display:inline-block; margin-top:6px; padding:4px 11px; border-radius:999px; background:#f6ecd0; color:#6a4f12; font-size:13px; font-weight:700; text-decoration:none;">🏅 {{ sponsor.badge }}</a>{% endif %}
-      </div>
+  {% comment %}Laid out like a profile in the apps people know: picture and three
+  numbers, two buttons, then the trees as tiles. Account settings follow below.{% endcomment %}
+  <header class="pr-head">
+    <span class="pr-ring"><span class="pr-av">{{ request.user.first_name|first|default:request.user.username|first|upper }}</span></span>
+    <div class="pr-stats">
+      <div><b>{{ trees_count }}</b><span>shajara</span></div>
+      <div><b>{{ people_total }}</b><span>kishi</span></div>
+      <div><b>{{ generations_max }}</b><span>avlod</span></div>
     </div>
   </header>
+  <div class="pr-who">
+    <h1 class="pr-name">{{ request.user.get_full_name|default:request.user.username }}</h1>
+    <p class="pr-sub">@{{ request.user.username }}{% if profile_region %} · {{ profile_region }}{% endif %} · {{ request.user.date_joined|date:"d.m.Y" }} dan beri</p>
+    {% if sponsor %}<a class="pr-badge" href="{% url 'homiylar' %}">🏅 {{ sponsor.badge }}</a>{% endif %}
+  </div>
+  <div class="pr-actions">
+    <a class="pf-btn pf-btn-primary" href="#men-haqimda">{% include "shajara/_icon.html" with name="edit" %}Profilni tahrirlash</a>
+    <a class="pf-btn" href="{% url 'tree_create' %}">{% include "shajara/_icon.html" with name="plus" %}Yangi shajara</a>
+  </div>
 
+  <div class="pr-tabs" role="tablist">
+    <button type="button" class="pr-tab is-on" role="tab" aria-selected="true" data-pr-tab="mine">{% include "shajara/_icon.html" with name="leaf" %}Shajaralarim <small>{{ owned_trees|length }}</small></button>
+    <button type="button" class="pr-tab" role="tab" aria-selected="false" data-pr-tab="shared" title="Menga ulashilganlar">{% include "shajara/_icon.html" with name="users" %}Ulashilgan <small>{{ shared_trees|length }}</small></button>
+  </div>
+  <div class="pr-grid" data-pr-panel="mine">
+    {% for t in owned_trees %}
+    <a class="pr-tile is-{{ t.kind }}" href="{% url 'index' t.url_key %}">
+      <span class="pr-tile-ic">{% if t.is_learning %}{% include "shajara/_icon.html" with name="edu" %}{% else %}{% include "shajara/_icon.html" with name="fam" %}{% endif %}</span>
+      <b>{{ t.name }}</b>
+      <small>{{ t.people }} kishi · {{ t.generations }} avlod</small>
+      <span class="pr-tile-vis">{% if t.is_public %}{% include "shajara/_icon.html" with name="globe" %}Ommaviy{% else %}{% include "shajara/_icon.html" with name="lock" %}Shaxsiy{% endif %}</span>
+    </a>
+    {% endfor %}
+    <a class="pr-tile is-add" href="{% url 'tree_create' %}">
+      <span class="pr-tile-ic">{% include "shajara/_icon.html" with name="plus" %}</span>
+      <b>Yangi shajara</b>
+    </a>
+  </div>
+  <div class="pr-grid" data-pr-panel="shared" hidden>
+    {% for t in shared_trees %}
+    <a class="pr-tile is-{{ t.kind }}" href="{% url 'index' t.url_key %}">
+      <span class="pr-tile-ic">{% include "shajara/_icon.html" with name="users" %}</span>
+      <b>{{ t.name }}</b>
+      <small>{{ t.people }} kishi · {{ t.generations }} avlod</small>
+      <span class="pr-tile-vis">@{{ t.owner.username }}</span>
+    </a>
+    {% empty %}
+    <p class="pf-help pr-none">Hali hech kim sizga shajara ulashmagan. Qarindoshingiz taklif havolasini yuborsa, shajara shu yerda paydo bo'ladi.</p>
+    {% endfor %}
+  </div>
+
+  <h2 class="pf-h2 pr-settings-title">{% include "shajara/_icon.html" with name="settings" %}Sozlamalar</h2>
   <section class="pf-stats" style="margin-bottom:14px;">
-    <div class="pf-stat"><b>{{ trees_count }}</b><span>shajara</span></div>
     <div class="pf-stat"><b>{{ shared_count }}</b><span>menga ulashilgan</span></div>
     <div class="pf-stat"><b>{{ stories_count }}</b><span>hikoya</span></div>
     <div class="pf-stat"><b>{{ accepted_count }}</b><span>bog'lanish</span></div>
   </section>
 
-  <form method="post" class="pf-card pf-formcard" novalidate>
+  <form method="post" class="pf-card pf-formcard" id="men-haqimda" novalidate>
     {% csrf_token %}
     <h2 class="pf-section-head">{% include "shajara/_icon.html" with name="student" %}Men haqimda</h2>
     <p class="pf-section-note">Bosh sahifadagi maslahatlar va viloyatlar statistikasi shunga qarab tuziladi.</p>
@@ -105,4 +144,21 @@
   </section>
 </main>
 <script src="{% static_v 'js/combobox.js' %}"></script>
+<script>
+(function () {
+  var tabs = document.querySelectorAll("[data-pr-tab]");
+  Array.prototype.forEach.call(tabs, function (tab) {
+    tab.addEventListener("click", function () {
+      Array.prototype.forEach.call(tabs, function (t) {
+        var on = t === tab;
+        t.classList.toggle("is-on", on);
+        t.setAttribute("aria-selected", String(on));
+      });
+      Array.prototype.forEach.call(document.querySelectorAll("[data-pr-panel]"), function (p) {
+        p.hidden = p.getAttribute("data-pr-panel") !== tab.getAttribute("data-pr-tab");
+      });
+    });
+  });
+})();
+</script>
 {% endblock %}

@@ -343,6 +343,8 @@ def my_trees_view(request):
         .annotate(num_members=Count("members", distinct=True)).order_by("-created_at")
     )
     roles = dict(TreeMember.objects.filter(user=request.user).values_list("tree_id", "role"))
+    # The kind tabs only help someone who has both kinds of tree.
+    kinds = set(owned.values_list("kind", flat=True)) | set(shared.values_list("kind", flat=True))
     if kind in ("oilaviy", "talimiy"):
         owned, shared = owned.filter(kind=kind), shared.filter(kind=kind)
     owned, shared = list(owned), list(shared)
@@ -352,9 +354,16 @@ def my_trees_view(request):
         stats = tree_stats(t)
         t.generations, t.people = stats["generations"], stats["people"]
     profile = _get_profile(request.user)
+    from .feed import family_feed
+    all_ids = list(Tree.objects.filter(Q(owner=request.user) | Q(members__user=request.user))
+                   .values_list("id", flat=True).distinct())
+    story_trees = list(Tree.objects.filter(id__in=all_ids).order_by("-created_at")[:20])
     return render(request, "shajara/my_trees.html", {
+        "story_trees": story_trees,
+        "feed": family_feed(request.user, all_ids),
         "quick_start": profile.role not in ("oqituvchi", "talaba", "abituriyent", "ixlosmand"),
         "trees": owned, "shared_trees": shared, "kind": kind, "profile": profile,
+        "show_kind_tabs": len(kinds) > 1 or bool(kind),
         "has_any": Tree.objects.filter(owner=request.user).exists() or bool(roles),
     })
 
@@ -620,7 +629,15 @@ def profile_view(request):
         return redirect("profile")
     from django.conf import settings
     from .models import TelegramAccount
+    owned = list(trees.select_related("root_person").order_by("-created_at"))
+    shared = list(Tree.objects.filter(members__user=request.user).select_related("owner").order_by("-created_at"))
+    for t in owned + shared:
+        st = tree_stats(t)
+        t.people, t.generations = st["people"], st["generations"]
     return render(request, "shajara/profile.html", {
+        "owned_trees": owned, "shared_trees": shared,
+        "people_total": sum(t.people for t in owned),
+        "generations_max": max((t.generations for t in owned + shared), default=0),
         "tg": TelegramAccount.objects.filter(user=request.user).first(),
         "sponsor": getattr(request.user, "sponsor", None),
         "tg_bot": settings.TELEGRAM_BOT_USERNAME,
@@ -704,6 +721,8 @@ def index_view(request, tree_key):
     ]
 
     can_edit = can_edit_tree(request.user, tree)
+    if can_edit and request.user.is_authenticated and request.session.get("last_tree") != tree.url_key:
+        request.session["last_tree"] = tree.url_key     # written only when it changes
     role = tree_role(request.user, tree)
     me_id = my_person_id(request.user, tree, people)
     guide = {}
@@ -1247,6 +1266,27 @@ def add_relative_view(request, tree_key):
 
 
 # --------------------------------------------------------------- linking --
+
+@login_required
+def quick_add_view(request):
+    """The «＋» in the tab bar: back to the tree last built, with the person
+    panel open on the user's own card (or the root), ready to add a relative.
+    No tree yet: start one."""
+    tree = None
+    key = request.session.get("last_tree")
+    if key:
+        tree = Tree.objects.filter(public_id=key).first()
+        if tree and not can_edit_tree(request.user, tree):
+            tree = None
+    if tree is None:
+        tree = Tree.objects.filter(owner=request.user).order_by("-created_at").first()
+    if tree is None:
+        tree = (Tree.objects.filter(members__user=request.user, members__role="muharrir")
+                .order_by("-created_at").first())
+    if tree is None:
+        return redirect("tree_create")
+    return redirect(reverse("index", args=[tree.url_key]) + "?qosh=1")
+
 
 @login_required
 def search_users_view(request):

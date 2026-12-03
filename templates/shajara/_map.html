@@ -25,6 +25,7 @@ because a caption would stay behind when a card is dragged away from it.
                      class="leaf-node preview-node leaf-g-{{ p.gender }}{% if p.id == root.id %} leaf-node-root{% elif p.gender == 'ayol' %} leaf-node-ayol{% endif %}"
                      data-person="{{ p.id }}"{% if p.locked and not is_owner %} data-locked="1"{% endif %}
                      data-name="{{ p.full_name }}"
+                     data-last="{{ p.last_name }}"
                      data-year="{{ p.display_year }}"
                      data-level="{{ row.label }}"
                      data-role="{% if p.id == root.id %}Bosh shaxs{% elif p.gender == 'ayol' %}Ayol{% else %}Erkak{% endif %}"
@@ -277,6 +278,55 @@ because a caption would stay behind when a card is dragged away from it.
     </p>
   </div>
 
+  {% if can_edit %}
+  {% comment %}
+  Quick add: name is all it needs; the full page («To'liq forma») is one link
+  away for years, places, photo. Posts to the same view as that page.
+  {% endcomment %}
+  <div class="qa-backdrop" id="qa" hidden>
+    <form class="qa-card" id="qa-form" method="post" action="{% url 'add_relative' tree.url_key %}" role="dialog" aria-modal="true" aria-labelledby="qa-title" novalidate>
+      {% csrf_token %}
+      <input type="hidden" name="anchor">
+      <input type="hidden" name="relation">
+      <input type="hidden" name="family" disabled>
+      <button type="button" class="pp-close qa-x" id="qa-x" aria-label="Yopish" title="Yopish (Esc)">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M6 6l12 12M18 6L6 18"/></svg>
+      </button>
+      <p class="qa-kicker">Yangi qarindosh</p>
+      <h2 class="qa-title" id="qa-title"></h2>
+
+      <label class="qa-label" for="qa-first">Ismi <i aria-hidden="true">*</i></label>
+      <input class="qa-input" id="qa-first" name="first_name" maxlength="100" autocomplete="off" placeholder="Masalan: Aziz" required>
+      <p class="qa-error" id="qa-error" hidden>Ismini yozing.</p>
+
+      <div class="qa-gender" id="qa-gender" role="radiogroup" aria-label="Jinsi">
+        <label><input type="radio" name="gender" value="erkak" checked><span>Erkak</span></label>
+        <label><input type="radio" name="gender" value="ayol"><span>Ayol</span></label>
+      </div>
+      <p class="qa-note" id="qa-guess" hidden>Ismdan taxmin qilindi — kerak bo'lsa o'zgartiring.</p>
+
+      <div class="qa-row">
+        <div>
+          <label class="qa-label" for="qa-last">Familyasi <small>ixtiyoriy</small></label>
+          <input class="qa-input" id="qa-last" name="last_name" maxlength="100" autocomplete="off">
+        </div>
+        <div class="qa-year">
+          <label class="qa-label" for="qa-born">Tug'ilgan yili <small>ixtiyoriy</small></label>
+          <input class="qa-input" id="qa-born" name="birth_year" inputmode="numeric" maxlength="4" autocomplete="off" placeholder="1956">
+        </div>
+      </div>
+
+      <div class="qa-actions">
+        <a class="qa-full" id="qa-full" href="#">To'liq forma: surat, joyi, hayoti →</a>
+        <button type="submit" class="pp-btn pp-btn-primary qa-save">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="m5 12.5 4.5 4.5L19 7.5"/></svg>
+          <span>Saqlash</span>
+        </button>
+      </div>
+    </form>
+  </div>
+  {% endif %}
+
   {% comment %}
   The person panel. A side card on wide screens, a bottom sheet on phones.
   Its body is built by tree-board.js from the card's data and the family
@@ -295,8 +345,23 @@ because a caption would stay behind when a card is dragged away from it.
       </button>
     </header>
 
+    {% if can_edit %}
+    {% comment %}Adding a relative is the main job on an editable tree, so the five
+    choices sit right under the name: one tap opens a short form on the map.{% endcomment %}
+    <div class="pp-relations" id="pp-relations">
+      <p class="pp-relations-title">Qarindosh qo'shish</p>
+      <div class="pp-relations-grid">
+        <a data-relation="ota" href="#"><b aria-hidden="true">+</b>Otasi</a>
+        <a data-relation="ona" href="#"><b aria-hidden="true">+</b>Onasi</a>
+        <a data-relation="farzand" href="#"><b aria-hidden="true">+</b>Farzandi</a>
+        <a data-relation="turmush" href="#"><b aria-hidden="true">+</b>Turmush o'rtog'i</a>
+        <a data-relation="akauka" href="#"><b aria-hidden="true">+</b>Aka-uka, opa-singil</a>
+      </div>
+    </div>
+    {% endif %}
+
     <div class="pp-actions">
-      <a class="pp-btn pp-btn-primary" id="pp-open" href="#">
+      <a class="pp-btn{% if not can_edit %} pp-btn-primary{% endif %}" id="pp-open" href="#">
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="8.5" r="3.5"/><path d="M5 20a7 7 0 0 1 14 0"/></svg>
         <span>Batafsil ochish</span>
       </a>
@@ -304,26 +369,7 @@ because a caption would stay behind when a card is dragged away from it.
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m6 15 6-6 6 6"/></svg>
         <span>Ko'proq</span>
       </button>
-      {% if can_edit %}
-      <button type="button" class="pp-btn pp-add" id="pp-add" aria-expanded="false" aria-controls="pp-relations" aria-label="Qarindosh qo'shish">
-        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M12 5v14M5 12h14"/></svg>
-        <span>Qarindosh qo'shish</span>
-      </button>
-      {% endif %}
     </div>
-
-    {% if can_edit %}
-    <div class="pp-relations" id="pp-relations" hidden>
-      <p class="pp-relations-title">Kimni qo'shasiz?</p>
-      <div class="pp-relations-grid">
-        <a data-relation="ota" href="#">Otasi</a>
-        <a data-relation="ona" href="#">Onasi</a>
-        <a data-relation="turmush" href="#">Turmush o'rtog'i</a>
-        <a data-relation="farzand" href="#">Farzandi</a>
-        <a data-relation="akauka" href="#">Aka-uka / opa-singil</a>
-      </div>
-    </div>
-    {% endif %}
 
     <div class="pp-body" id="pp-body"></div>
   </aside>

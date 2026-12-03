@@ -735,6 +735,18 @@
              children: known(children), siblings: known(siblings) };
   }
 
+  /* Whether this person's father and mother are already on the board. */
+  function parentSlots(personId) {
+    var id = Number(personId);
+    var out = { father: false, mother: false };
+    families.forEach(function (f) {
+      if (f.child_ids.indexOf(id) === -1) return;
+      if (f.father_id) out.father = true;
+      if (f.mother_id) out.mother = true;
+    });
+    return out;
+  }
+
   // --- small DOM helpers; every piece of user text goes in as textContent ---
 
   function h(tag, className, text) {
@@ -816,14 +828,14 @@
     ppOpen.setAttribute("href", el.dataset.url);
 
     if (relations) {
-      // Show «Kimni qo'shasiz?» straight away so adding a relative is obvious,
-      // not hidden behind the small + button.
-      relations.hidden = false;
-      if (addBtn) addBtn.setAttribute("aria-expanded", "true");
+      var slots = parentSlots(el.dataset.person);
       relations.querySelectorAll("a[data-relation]").forEach(function (a) {
-        a.setAttribute("href", addUrl + "?anchor=" + el.dataset.person + "&relation=" + a.dataset.relation);
-        // a person the owner locked keeps their parents and spouse as written
-        a.hidden = !!el.dataset.locked && ["ota", "ona", "turmush"].indexOf(a.dataset.relation) !== -1;
+        var rel = a.dataset.relation;
+        a.setAttribute("href", addUrl + "?anchor=" + el.dataset.person + "&relation=" + rel);
+        // a person the owner locked keeps their parents and spouse as written;
+        // a father or mother already on the map is not offered again
+        var locked = !!el.dataset.locked && ["ota", "ona", "turmush"].indexOf(rel) !== -1;
+        a.hidden = locked || (rel === "ota" && slots.father) || (rel === "ona" && slots.mother);
       });
     }
 
@@ -940,9 +952,13 @@
   var moreBtn = document.getElementById("pp-more");
 
   function peekHeight() {
-    var actions = panel.querySelector(".pp-actions");
+    // name, the «add a relative» choices and the buttons — whichever ends lowest
     var top = panel.getBoundingClientRect().top;
-    return Math.round(actions.getBoundingClientRect().bottom - top + 10);
+    var bottom = 0;
+    panel.querySelectorAll(".pp-actions, .pp-relations").forEach(function (el) {
+      bottom = Math.max(bottom, el.getBoundingClientRect().bottom);
+    });
+    return Math.round(bottom - top + 10);
   }
 
   function placeSheet(y, animate) {
@@ -1048,15 +1064,170 @@
   });
   if (ppClose) ppClose.addEventListener("click", deselect);
 
-  if (addBtn && relations) {
-    addBtn.addEventListener("click", function () {
-      var open = relations.hidden;
-      relations.hidden = !open;
-      addBtn.setAttribute("aria-expanded", String(open));
-      if (open && !isWide()) setSheet("full", true);
-      syncPanelSpace();
+  // ------------------------------------------- quick add, right on the map --
+
+  /* A relative is added in a small form over the board: name (required),
+     gender when it cannot be inferred, and optionally surname and year. It
+     posts to the same view as the full page, which then brings the user back
+     here; the person they were adding to is selected again, so the next
+     relative is again two taps away. */
+  var quick = (function () {
+    var box = document.getElementById("qa");
+    if (!box || !addUrl) return null;
+    var form = document.getElementById("qa-form");
+    var title = document.getElementById("qa-title");
+    var first = document.getElementById("qa-first");
+    var last = document.getElementById("qa-last");
+    var born = document.getElementById("qa-born");
+    var genderBox = document.getElementById("qa-gender");
+    var guessNote = document.getElementById("qa-guess");
+    var errorNote = document.getElementById("qa-error");
+    var full = document.getElementById("qa-full");
+    var RESELECT = "eshajara_qa_reselect";
+    var WHAT = {
+      ota: "otasini", ona: "onasini", farzand: "farzandini",
+      turmush: "turmush o'rtog'ini", akauka: "aka-ukasi yoki opa-singlisini"
+    };
+    var genderTouched = false, surnameTouched = false, baseSurname = "";
+    var lastFocus = null;
+
+    function radios() { return genderBox.querySelectorAll("input[name=gender]"); }
+    function setGender(g) { radios().forEach(function (r) { r.checked = r.value === g; }); }
+    function gender() {
+      var on = genderBox.querySelector("input[name=gender]:checked");
+      return on ? on.value : "erkak";
+    }
+
+    /* Most Uzbek women's names end in -a, -oy, -gul, -xon, -niso, -bibi…; a
+       guess only, shown as one and easy to change. */
+    var MALE_A = ["musa", "iso", "ota", "hamza", "mustafa", "taha", "yahyo", "zakariyo", "mirzo", "murtazo", "muso", "aka"];
+    function guessGender(name) {
+      var w = (name || "").trim().toLowerCase().replace(/[‘’ʻʼ`']/g, "'").split(/\s+/)[0];
+      if (w.length < 2) return "";
+      if (MALE_A.indexOf(w) !== -1) return "erkak";
+      if (/(a|oy|gul|xon|niso|nisa|bibi|bonu|posho|noza|'yo)$/.test(w)) return "ayol";
+      return "erkak";
+    }
+
+    /* Karimov → Karimova for a woman, and back. */
+    function surnameFor(base, g) {
+      if (!base) return "";
+      var stem = base.replace(/(ova|eva|yeva)$/i, function (m) { return m.slice(0, -1); });
+      if (g === "ayol" && /(ov|ev|yev)$/i.test(stem)) return stem + "a";
+      return stem;
+    }
+
+    function syncSurname() {
+      if (!surnameTouched) last.value = surnameFor(baseSurname, gender());
+    }
+
+    function open(anchorId, relation, family) {
+      var el = nodeById[anchorId];
+      if (!el || !WHAT[relation]) return false;
+      if (document.documentElement.classList.contains("tour-on")) return false;   // the guided tour walks the full page
+      form.reset();
+      genderTouched = surnameTouched = false;
+      form.elements.anchor.value = anchorId;
+      form.elements.relation.value = relation;
+      form.elements.family.value = family || "";
+      form.elements.family.disabled = !family;
+      var who = (el.dataset.name || "").trim().split(/\s+/)[0];
+      title.textContent = who + "ning " + WHAT[relation] + " qo'shamiz";
+
+      // gender: fixed by the relation for a parent; for a spouse, the opposite one
+      var ask = ["farzand", "akauka", "turmush"].indexOf(relation) !== -1;
+      genderBox.hidden = !ask;
+      radios().forEach(function (r) { r.disabled = !ask; });
+      if (relation === "turmush") setGender(el.dataset.gender === "ayol" ? "erkak" : "ayol");
+      guessNote.hidden = true;
+      errorNote.hidden = true;
+      first.classList.remove("has-error");
+
+      // the family name usually carries down the male line: offered for a
+      // father, a sibling, and a man's child; never for a mother or spouse
+      var g = relation === "ona" ? "ayol" : relation === "ota" ? "erkak" : gender();
+      var fromLine = relation === "ota" || relation === "akauka" ||
+        (relation === "farzand" && el.dataset.gender !== "ayol");
+      baseSurname = fromLine ? (el.dataset.last || "").trim() : "";
+      last.value = surnameFor(baseSurname, g);
+
+      var url = addUrl + "?anchor=" + anchorId + "&relation=" + relation + (family ? "&family=" + family : "");
+      full.setAttribute("href", url);
+      lastFocus = document.activeElement;
+      box.hidden = false;
+      document.documentElement.classList.add("qa-open");
+      setTimeout(function () { first.focus(); }, 30);
+      return true;
+    }
+
+    function close() {
+      box.hidden = true;
+      document.documentElement.classList.remove("qa-open");
+      if (lastFocus && lastFocus.focus) lastFocus.focus();
+    }
+
+    first.addEventListener("input", function () {
+      if (!first.value.trim()) return;
+      errorNote.hidden = true;
+      first.classList.remove("has-error");
+      if (genderBox.hidden || genderTouched || form.elements.relation.value === "turmush") return;
+      var g = guessGender(first.value);
+      if (!g) return;
+      setGender(g);
+      guessNote.hidden = false;
+      syncSurname();
     });
-  }
+    radios().forEach(function (r) {
+      r.addEventListener("change", function () {
+        genderTouched = true;
+        guessNote.hidden = true;
+        syncSurname();
+      });
+    });
+    last.addEventListener("input", function () { surnameTouched = true; });
+    born.addEventListener("input", function () { born.value = born.value.replace(/\D/g, "").slice(0, 4); });
+
+    form.addEventListener("submit", function (e) {
+      if (!first.value.trim()) {
+        e.preventDefault();
+        errorNote.hidden = false;
+        first.classList.add("has-error");
+        first.focus();
+        return;
+      }
+      try { sessionStorage.setItem(RESELECT, form.elements.anchor.value); } catch (err) { /* ignore */ }
+      var btn = form.querySelector(".qa-save");
+      btn.disabled = true;
+    });
+    document.getElementById("qa-x").addEventListener("click", close);
+    box.addEventListener("click", function (e) { if (e.target === box) close(); });
+    box.addEventListener("keydown", function (e) {
+      if (e.key === "Escape") { e.stopPropagation(); close(); }
+    });
+    ["pointerdown", "wheel"].forEach(function (type) {
+      box.addEventListener(type, function (e) { e.stopPropagation(); }, { passive: true });
+    });
+
+    /* Back from a quick add: select the same person again. */
+    function reselect() {
+      var id = null;
+      try { id = sessionStorage.getItem(RESELECT); sessionStorage.removeItem(RESELECT); } catch (err) { /* ignore */ }
+      if (id && nodeById[id]) setTimeout(function () { select(nodeById[id], true); }, 350);
+    }
+
+    return { open: open, close: close, isOpen: function () { return !box.hidden; }, reselect: reselect };
+  })();
+
+  /* The «Keyingi qadam» suggestions open the same quick form. */
+  document.querySelectorAll(".next-card:not(.who-card) .nc-step").forEach(function (a) {
+    a.addEventListener("click", function (e) {
+      if (!quick) return;
+      var q;
+      try { q = new URL(a.href, window.location.href).searchParams; } catch (err) { return; }
+      if (q.get("men")) return;
+      if (quick.open(q.get("anchor"), q.get("relation"), q.get("family"))) e.preventDefault();
+    });
+  });
 
   /* The panel sits over the board: nothing it receives may reach the pan/zoom
      surface underneath. Relatives listed in it jump the map to that person. */
@@ -1073,6 +1244,11 @@
       }
       var link = e.target.closest && e.target.closest("a[href]");
       if (!link) return;
+      if (quick && link.dataset.relation && selectedId &&
+          quick.open(selectedId, link.dataset.relation, null)) {
+        e.preventDefault();
+        return;
+      }
       var href = link.getAttribute("href");
       if (!href || href === "#") return;
       e.preventDefault();
@@ -1187,6 +1363,15 @@
   }
 
   layout();
+  if (quick) quick.reselect();
+  /* Came by the «＋ Qo'shish» tab (?qosh=1): open the user's own card, or the
+     root, so the «add a relative» choices are right there. */
+  if (/[?&]qosh=1/.test(window.location.search)) {
+    try { history.replaceState(null, "", window.location.pathname + window.location.hash); } catch (err) { /* ignore */ }
+    var meLeaf = canvas.querySelector(".leaf-me");
+    var start = meLeaf ? meLeaf.closest(".preview-node") : rootNode;
+    if (start && addUrl) setTimeout(function () { select(start, true); }, 350);
+  }
   window.addEventListener("load", layout);
   if (document.fonts && document.fonts.ready) {
     document.fonts.ready.then(layout);
@@ -1212,6 +1397,8 @@
   /* Enter opens whoever is selected — the quickest route on a desktop, and a
      keyboard-only way through the board. */
   document.addEventListener("keydown", function (e) {
+    if (quick && quick.isOpen()) return;
+    if (e.target.closest && e.target.closest("input, textarea, select")) return;
     if (e.key === "Escape" && selectedId) { deselect(); return; }
     if (e.key !== "Enter" || !selectedId) return;
     var el = document.getElementById("node-" + selectedId);

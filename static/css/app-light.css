@@ -282,10 +282,26 @@ html.app-light .pp-btn:hover { background: var(--l-soft); border-color: var(--l-
 html.app-light .pp-btn-primary { background: var(--l-green); color: #fff; border-color: transparent;
   box-shadow: 0 4px 14px rgba(26,122,70,0.24); }
 html.app-light .pp-btn-primary:hover { background: var(--l-green2); }
-html.app-light .pp-relations { background: #f3fbf6; border-color: #c6e3d1; }
 html.app-light .pp-relations-title { color: var(--l-muted); }
-html.app-light .pp-relations-grid a { color: #23503a; background: #fff; border-color: #d9ecdf; }
-html.app-light .pp-relations-grid a:hover { color: #fff; background: var(--l-green); }
+html.app-light .pp-relations-grid a { color: var(--l-green); background: #f3fbf6; border-color: #9fd0b2; }
+html.app-light .pp-relations-grid a b { color: var(--l-green); }
+html.app-light .pp-relations-grid a:hover { color: #fff; background: var(--l-green); border-color: transparent; }
+html.app-light .pp-relations-grid a:hover b { color: #fff; }
+html.app-light .qa-backdrop { background: rgba(18,61,39,0.35); }
+html.app-light .qa-card { background: #fff; color: #2f4a3a; border-color: #d3e8da; box-shadow: 0 24px 60px rgba(15,61,39,0.22); }
+html.app-light .qa-kicker { color: var(--l-muted); }
+html.app-light .qa-title { color: var(--l-ink); }
+html.app-light .qa-label { color: #2f4a3a; }
+html.app-light .qa-label i { color: var(--l-gold); }
+html.app-light .qa-label small, html.app-light .qa-note { color: var(--l-muted); }
+html.app-light .qa-input { color: var(--l-ink); background: #fff; border-color: #cde3d5; }
+html.app-light .qa-input:focus { border-color: var(--l-green); box-shadow: 0 0 0 3px rgba(26,122,70,0.15); }
+html.app-light .qa-input.has-error { border-color: #c0392b; }
+html.app-light .qa-error { color: #b03a2e; }
+html.app-light .qa-gender span { color: #2f4a3a; background: #f3fbf6; border-color: #d9ecdf; }
+html.app-light .qa-gender input:checked + span { color: #fff; background: var(--l-green); }
+html.app-light .qa-full { color: var(--l-muted); }
+html.app-light .qa-full:hover { color: var(--l-green); }
 html.app-light .pp-section { border-top-color: var(--l-line); }
 html.app-light .pp-section-title { color: #86ad95; }
 html.app-light .pp-fact { background: #f2faf5; border-color: #deeee3; }
