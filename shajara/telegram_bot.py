@@ -95,6 +95,7 @@ def connect():
                     "Saytga ro'yxatdan o'tish va kirish shu bot orqali."))
                 call("setMyShortDescription", short_description="e-Shajara saytiga kirish va ro'yxatdan o'tish")
                 call("setMyCommands", commands=[
+                    {"command": "start", "description": "Bosh menyu"},
                     {"command": "eslatma", "description": "Yaqinlarni eslash: sozlamalar"},
                     {"command": "homiylik", "description": "Server xarajati va homiylar"},
                 ])
@@ -219,9 +220,34 @@ def handle_update(update):
         from . import yaqinlar
         yaqinlar.on_command(chat_id, sender)
         return
-    send(chat_id, "Saytga kirish yoki ro'yxatdan o'tish uchun "
-                  f"<a href=\"{_site()}/royxatdan-otish/\">e-shajara.uz</a> sahifasidagi "
-                  "«Telegram orqali» tugmasini bosing.")
+    _send_home(chat_id, sender, unknown=True)
+
+
+def _send_home(chat_id, sender, unknown=False):
+    """/start without a link, or anything the bot does not understand: a
+    short greeting and buttons for what it can do."""
+    account = TelegramAccount.objects.filter(telegram_id=sender.get("id")).select_related("user").first()
+    site = _site()
+    if account:
+        name = _esc(account.user.first_name or account.user.username)
+        head = ("Buni tushunmadim 🙂 Mana nima qila olaman:" if unknown
+                else f"👋 <b>Assalomu alaykum, {name}!</b>\n\nHisobingiz ulangan. Mana nima qila olaman:")
+        text = (f"{head}\n\n"
+                "🌳 <b>Shajara</b> — saytda oching, qarindosh qo'shing\n"
+                "🌿 <b>Eslatmalar</b> — yaqinlarni eslatib, tayyor iliq matn beraman")
+        from . import homiylik
+        if homiylik.is_open():
+            text += "\n💚 <b>/homiylik</b> — sayt serveri qanday ishlayotgani"
+        rows = [[{"text": "🌳 Shajaralarimni ochish", "url": f"{site}/shajaralarim/"}],
+                [{"text": "🌿 Eslatmalar", "callback_data": "rs:menu"},
+                 {"text": "❓ Qanday ishlaydi", "callback_data": "rs:help"}]]
+    else:
+        text = ((admin_text("bot_welcome") if not unknown else
+                 "Saytga kirish yoki ro'yxatdan o'tish uchun saytdagi «Telegram orqali» tugmasini bosing.")
+                + f"\n\n👉 <a href=\"{site}/royxatdan-otish/\">{_site_host()}</a>")
+        rows = [[{"text": "📝 Ro'yxatdan o'tish", "url": f"{site}/royxatdan-otish/"},
+                 {"text": "🔑 Kirish", "url": f"{site}/kirish/"}]]
+    send(chat_id, text, reply_markup={"inline_keyboard": rows})
 
 
 def _open_request(token):
@@ -238,8 +264,7 @@ def _on_start(chat_id, sender, token):
         homiylik.bot_receipt_start(chat_id, sender, token[len("chek_"):])
         return
     if not token:
-        send(chat_id, admin_text("bot_welcome") + f"\n\n<a href=\"{_site()}/royxatdan-otish/\">{_site_host()}</a>"
-                      "\n\n🌿 Qarindoshlaringizni eslatib turishimni xohlasangiz: /eslatma")
+        _send_home(chat_id, sender)
         return
     req = _open_request(token)
     if req is None:

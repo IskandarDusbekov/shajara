@@ -3009,6 +3009,57 @@ class YaqinlarEslatmaTests(TestCase):
         self.assertIsNotNone(TelegramAccount.objects.get(user=self.user).blocked_at)
         self.assertEqual(ReminderLog.objects.count(), 0)
 
+    def test_three_step_setup_then_send_now(self):
+        import datetime
+        from .models import ReminderLog, ReminderSettings
+        self.hook({"update_id": 1, "message": {"message_id": 9, "chat": {"id": 555, "type": "private"},
+                                               "from": {"id": 555}, "text": "/eslatma"}})
+        first = self.sent()[-1]
+        self.assertIn("Qanday ishlaydi", first["text"])
+        self.assertIn("rs:s:1", json.dumps(first["reply_markup"]))
+        self.press("rs:s:1")
+        self.assertIn("1/3", self.sent("editMessageText")[-1]["text"])
+        self.press("rs:s:w:2")
+        self.assertIn("Qaysi vaqtda", self.sent("editMessageText")[-1]["text"])
+        self.press("rs:s:h:9")
+        self.assertIn("Tug'ilgan kunlarni", self.sent("editMessageText")[-1]["text"])
+        self.press("rs:s:bd:0")
+        s = ReminderSettings.objects.get(user=self.user)
+        self.assertEqual((s.enabled, s.per_week, s.send_hour, s.birthdays_enabled), (True, 2, 9, False))
+        self.assertTrue(any("Tayyor! Eslatmalar yoqildi" in p["text"] for p in self.sent()))
+        self.assertEqual(ReminderLog.objects.count(), 1)                 # the first one comes at once
+        self.assertIn("Hozir yuborish", json.dumps(self.sent("editMessageText")[-1]["reply_markup"],
+                                                   ensure_ascii=False))
+        # «Hozir yuborish»: not twice within a minute, then again
+        self.press("rs:now")
+        self.assertEqual(ReminderLog.objects.count(), 1)
+        ReminderLog.objects.update(sent_at=ReminderLog.objects.get().sent_at - datetime.timedelta(minutes=5))
+        self.press("rs:now")
+        self.assertEqual(ReminderLog.objects.count(), 2)
+        self.assertEqual(ReminderSettings.objects.get(user=self.user).ignored_streak, 0)   # asked for, not ignored
+
+    def test_help_birthday_list_and_home(self):
+        import datetime as dt
+        from unittest import mock
+        from .models import RelativeContact, ReminderSettings
+        ReminderSettings.objects.create(user=self.user, enabled=True, enabled_at=dt.datetime(2026, 1, 1, tzinfo=dt.timezone.utc))
+        from . import yaqinlar
+        yaqinlar.sync_contacts(self.user)
+        RelativeContact.objects.filter(person=self.singil).update(status="alive")
+        self.press("rs:help")
+        self.assertIn("qanday ishlaydi", self.sent("editMessageText")[-1]["text"])
+        with mock.patch("django.utils.timezone.localdate", return_value=dt.date(2026, 12, 3)):
+            self.press("rs:list")
+        text = self.sent("editMessageText")[-1]["text"]
+        self.assertIn("4-dekabr", text)
+        self.assertIn("Dilnoza singlingiz — 26 yosh", text)
+        self.assertIn("ertaga", text)
+        self.hook({"update_id": 5, "message": {"message_id": 9, "chat": {"id": 555, "type": "private"},
+                                               "from": {"id": 555}, "text": "/start"}})
+        home = self.sent()[-1]
+        self.assertIn("Assalomu alaykum, Sardor", home["text"])
+        self.assertIn("rs:menu", json.dumps(home["reply_markup"]))
+
     def test_no_card_in_tree_explains(self):
         other = User.objects.create_user("bosh", password="x")
         from .models import TelegramAccount

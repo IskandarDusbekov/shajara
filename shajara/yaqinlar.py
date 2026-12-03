@@ -345,15 +345,17 @@ def _note_ignored(settings_):
     settings_.save(update_fields=["ignored_streak", "per_week"])
 
 
-def send_checkin(user, now=None, force=False):
-    """One weekly reminder for this user. Returns the log, or None."""
+def send_checkin(user, now=None, force=False, manual=False):
+    """One weekly reminder for this user. Returns the log, or None. manual:
+    the user asked for it («Hozir yuborish»), so it says nothing about
+    whether the last one was ignored."""
     now = now or timezone.now()
     contacts = sync_contacts(user)
     contact = next_contact(contacts, now, any_time=force)
     if contact is None:
         return None
     settings_ = ReminderSettings.objects.filter(user=user).first()
-    if settings_:
+    if settings_ and not manual:
         _note_ignored(settings_)
     kind = "checkin" if contact.status == "alive" else "ask"
     log = ReminderLog.objects.create(user=user, contact=contact, kind=kind, sent_at=now,
@@ -430,16 +432,18 @@ def run(now=None):
 
 def invite_text(user, count):
     name = _esc(user.first_name or user.username)
-    return (f"🌿 Assalomu alaykum, {name}!\n\n"
+    return (f"🌿 <b>Assalomu alaykum, {name}!</b>\n\n"
             f"Shajarangizda <b>{count}</b> ta yaqin qarindoshingiz bor. Ba'zan ularni eslab, "
-            "bir iliq so'z yuborish katta savob: silai rahm.\n\n"
+            "bir iliq so'z yuborish — silai rahm, katta savob.\n\n"
             "Haftasiga bir marta qarindoshlaringizdan birini eslatib, unga yuborish uchun "
-            "tayyor matn berib turaymi? Matnni o'zingiz yuborasiz, bot hech kimga o'zi yozmaydi.")
+            "<b>tayyor matn</b> berib turaymi?\n\n"
+            "🔒 Matnni o'zingiz yuborasiz, bot hech kimga o'zi yozmaydi.")
 
 
 INVITE_MARKUP = {"inline_keyboard": [
-    [{"text": "✅ Ha, eslatib turing", "callback_data": "rs:on"}],
-    [{"text": "⚙️ Sozlash", "callback_data": "rs:menu"}, {"text": "Yo'q, rahmat", "callback_data": "rs:no"}],
+    [{"text": "▶️ Ha, sozlab yoqaman", "callback_data": "rs:s:1"}],
+    [{"text": "⚡ Ha, juma kuni 19:00 da", "callback_data": "rs:on"}],
+    [{"text": "❓ Qanday ishlaydi", "callback_data": "rs:help"}, {"text": "Yo'q, rahmat", "callback_data": "rs:no"}],
 ]}
 
 
@@ -470,41 +474,200 @@ def send_invites(limit=INVITE_BATCH):
 
 # ----------------------------------------------------------------- settings --
 
-def _settings_text(s, count):
-    days = ", ".join(DAY_NAMES[d] for d in WEEKDAYS.get(s.per_week, WEEKDAYS[1]))
-    state = "✅ yoqilgan" if s.enabled else "⏸ o'chiq"
+HOUR_ICONS = {9: "🌅", 13: "☀️", 19: "🌆", 21: "🌙"}
+HOUR_WORDS = {9: "ertalab", 13: "tushlikda", 19: "kechqurun", 21: "kechasi"}
+SHORT_DAYS = ["dush", "sesh", "chor", "pay", "juma", "shan", "yak"]
+NOW_GAP = timedelta(seconds=60)         # «Hozir yuborish» at most once a minute
+
+
+def _days(per_week, short=False):
+    names = SHORT_DAYS if short else DAY_NAMES
+    return ", ".join(names[d] for d in WEEKDAYS.get(per_week, WEEKDAYS[1]))
+
+
+def _date_text(day):
+    from .homiylik import MONTHS
+    return f"{DAY_NAMES[day.weekday()]}, {day.day}-{MONTHS[day.month - 1]}"
+
+
+def next_send(s, now=None):
+    """When the next weekly reminder is due (local time), or None when off."""
+    if not s.enabled:
+        return None
+    local = timezone.localtime(now or timezone.now())
+    days = WEEKDAYS.get(s.per_week, WEEKDAYS[1])
+    for ahead in range(8):
+        day = local.date() + timedelta(days=ahead)
+        if day.weekday() not in days:
+            continue
+        if ahead == 0 and (local.hour >= s.send_hour or ReminderLog.objects.filter(
+                user=s.user, kind__in=("ask", "checkin"), sent_at__date=day).exists()):
+            continue
+        return day
+    return None
+
+
+HOW_IT_WORKS = (
+    "1️⃣ Haftada 1–3 marta qarindoshlaringizdan birini eslataman\n"
+    "2️⃣ Unga yuborish uchun <b>tayyor iliq matn</b> beraman\n"
+    "3️⃣ Siz «📋 Nusxalash»ni bosib, o'zingiz yuborasiz\n"
+    "🎂 Tug'ilgan kunlarni ham oldindan aytib turaman\n\n"
+    "🔒 Bot hech kimga o'zi yozmaydi."
+)
+
+
+def _intro_text(count):
     return ("🌿 <b>Yaqinlarni eslash</b>\n\n"
-            "Bot vaqti-vaqti bilan qarindoshlaringizdan birini eslatadi va unga yuborish uchun "
-            "iliq matn tayyorlab beradi. Matnni o'zingiz yuborasiz, bot hech kimga o'zi yozmaydi.\n\n"
-            f"Shajarangizda <b>{count}</b> ta yaqin qarindosh bor.\n\n"
+            f"Shajarangizda <b>{count}</b> ta yaqin qarindosh bor. Ularni vaqti-vaqti bilan eslab, "
+            "bir iliq so'z yuborish — silai rahm, katta savob.\n\n"
+            "<b>Qanday ishlaydi?</b>\n" + HOW_IT_WORKS +
+            "\n\nSozlash 3 qadam, 10 soniya 👇")
+
+
+INTRO_MARKUP = {"inline_keyboard": [
+    [{"text": "▶️ Sozlab yoqish", "callback_data": "rs:s:1"}],
+    [{"text": "⚡ Tavsiya bilan yoqish (juma, 19:00)", "callback_data": "rs:on"}],
+    [{"text": "Hozir emas", "callback_data": "rs:no"}],
+]}
+
+
+def _progress(step):
+    return "●" * step + "○" * (3 - step) + f"  {step}/3-qadam"
+
+
+def _step(s, step):
+    """The setup wizard, one question per screen."""
+    def mark(on, label):
+        return f"✅ {label}" if on else label
+    if step == 1:
+        text = (f"🌿 <b>Yaqinlarni eslash</b>\n<code>{_progress(1)}</code>\n\n"
+                "📅 <b>Haftasiga necha marta eslatay?</b>\n\n"
+                "<i>Boshlash uchun 1 marta tavsiya qilamiz — juma kuni.</i>")
+        rows = [[{"text": mark(s.per_week == n, f"{n} marta · {_days(n, short=True)}"),
+                  "callback_data": f"rs:s:w:{n}"}] for n in (1, 2, 3)]
+        rows.append([{"text": "⬅️ Orqaga", "callback_data": "rs:s:0"}])
+    elif step == 2:
+        text = (f"🌿 <b>Yaqinlarni eslash</b>\n<code>{_progress(2)}</code>\n\n"
+                "🕖 <b>Qaysi vaqtda?</b>\n\n"
+                "<i>Ko'pchilik kechqurun 19:00 ni tanlaydi: ish tugagan, qo'ng'iroq qilsa bo'ladi.</i>")
+        rows = [[{"text": mark(s.send_hour == h, f"{HOUR_ICONS[h]} {h:02d}:00 {HOUR_WORDS[h]}"),
+                  "callback_data": f"rs:s:h:{h}"} for h in HOURS[:2]],
+                [{"text": mark(s.send_hour == h, f"{HOUR_ICONS[h]} {h:02d}:00 {HOUR_WORDS[h]}"),
+                  "callback_data": f"rs:s:h:{h}"} for h in HOURS[2:]],
+                [{"text": "⬅️ Orqaga", "callback_data": "rs:s:1"}]]
+    else:
+        text = (f"🌿 <b>Yaqinlarni eslash</b>\n<code>{_progress(3)}</code>\n\n"
+                "🎂 <b>Tug'ilgan kunlarni ham eslataymi?</b>\n\n"
+                f"Bir kun oldin kechqurun aytaman, o'sha kuni ertalab soat {BIRTHDAY_HOUR}:00 da "
+                "tabrik matnini yuboraman.")
+        rows = [[{"text": "🎂 Ha, eslating", "callback_data": "rs:s:bd:1"},
+                 {"text": "Kerak emas", "callback_data": "rs:s:bd:0"}],
+                [{"text": "⬅️ Orqaga", "callback_data": "rs:s:2"}]]
+    return text, {"inline_keyboard": rows}
+
+
+def _settings_text(s, count):
+    if s.enabled:
+        state = "✅ <b>Yoqilgan</b>"
+        nxt = next_send(s)
+        upcoming = f"\n⏭ Keyingisi: <b>{_date_text(nxt)}, {s.send_hour:02d}:00</b>" if nxt else ""
+    else:
+        state, upcoming = "⏸ <b>O'chiq</b>", ""
+    return ("🌿 <b>Yaqinlarni eslash</b>\n"
+            "━━━━━━━━━━━━━━━\n"
             f"Holati: {state}\n"
-            f"Haftasiga: <b>{s.per_week}</b> marta ({days})\n"
-            f"Soat: <b>{s.send_hour:02d}:00</b>\n"
-            f"Tug'ilgan kunlar: {'✅ eslatiladi' if s.birthdays_enabled else '⏸ eslatilmaydi'}")
+            f"📅 Haftasiga <b>{s.per_week} marta</b> · {_days(s.per_week)}\n"
+            f"{HOUR_ICONS.get(s.send_hour, '🕖')} Soat <b>{s.send_hour:02d}:00</b> da\n"
+            f"🎂 Tug'ilgan kunlar: <b>{'eslatiladi' if s.birthdays_enabled else 'eslatilmaydi'}</b>\n"
+            f"👨‍👩‍👧 Shajarangizda <b>{count}</b> ta yaqin qarindosh"
+            f"{upcoming}\n"
+            "━━━━━━━━━━━━━━━\n"
+            "<i>Pastdagi tugmalar bilan o'zgartiring.</i>")
 
 
 def _settings_markup(s):
     def mark(on, label):
-        return f"• {label} •" if on else label
+        return f"✅ {label}" if on else label
     birthdays = "yoqilgan" if s.birthdays_enabled else "o'chiq"
     return {"inline_keyboard": [
         [{"text": "⏸ O'chirish", "callback_data": "rs:off"} if s.enabled
-         else {"text": "✅ Yoqish", "callback_data": "rs:on"}],
-        [{"text": mark(s.per_week == n, f"Haftasiga {n}"), "callback_data": f"rs:w:{n}"} for n in (1, 2, 3)],
-        [{"text": mark(s.send_hour == h, f"{h:02d}:00"), "callback_data": f"rs:h:{h}"} for h in HOURS],
-        [{"text": f"🎂 Tug'ilgan kunlar: {birthdays}",
-          "callback_data": "rs:bd"}],
+         else {"text": "✅ Yoqish", "callback_data": "rs:on"},
+         {"text": "📨 Hozir yuborish", "callback_data": "rs:now"}],
+        [{"text": mark(s.per_week == n, f"{n}× haftada"), "callback_data": f"rs:w:{n}"} for n in (1, 2, 3)],
+        [{"text": mark(s.send_hour == h, f"{HOUR_ICONS[h]} {h:02d}:00"), "callback_data": f"rs:h:{h}"}
+         for h in HOURS],
+        [{"text": f"🎂 Tug'ilgan kunlar: {birthdays}", "callback_data": "rs:bd"}],
+        [{"text": "📅 Yaqin tug'ilgan kunlar", "callback_data": "rs:list"},
+         {"text": "❓ Qanday ishlaydi", "callback_data": "rs:help"}],
     ]}
+
+
+BACK_MARKUP = {"inline_keyboard": [[{"text": "⬅️ Sozlamalarga qaytish", "callback_data": "rs:menu"}]]}
+
+
+def _help_text():
+    return ("❓ <b>Yaqinlarni eslash qanday ishlaydi?</b>\n\n"
+            "1️⃣ Qarindoshlaringizni shajaradagi <b>sizning kartangizdan</b> topaman: ota-ona, bobo-buvi, "
+            "aka-uka, opa-singil, amaki, amma, tog'a, xola va ularning farzandlari.\n\n"
+            "2️⃣ Har bir kishi haqida avval so'rayman: «eslatib turaymi?». Vafot etganlar haqida "
+            "hech qachon eslatmayman.\n\n"
+            "3️⃣ Siz tanlagan kunlari va soatda bittasini eslatib, tayyor iliq matn beraman.\n\n"
+            "4️⃣ «📋 Nusxalash» → qarindoshingizga o'zingiz yuborasiz → «✅ Yubordim».\n\n"
+            "⏭ <b>Keyinroq</b> — 2 kundan keyin yana eslataman.\n"
+            "🔄 <b>Boshqa matn</b> — boshqa so'zlar bilan yozib beraman.\n"
+            "🔕 <b>Bu kishini eslatmang</b> — u haqida boshqa yozmayman.\n"
+            "📨 <b>Hozir yuborish</b> — navbatdagisini kutmasdan darhol beraman.\n\n"
+            f"🎂 Tug'ilgan kun: bir kun oldin kechqurun aytaman, o'sha kuni soat {BIRTHDAY_HOUR}:00 da "
+            "tabrik matni keladi.\n\n"
+            "🔒 Bot hech kimga o'zi yozmaydi — matnni faqat siz yuborasiz.")
+
+
+def _next_birthday(person, today):
+    b = person.birth_date
+    for year in (today.year, today.year + 1):
+        try:
+            day = b.replace(year=year)
+        except ValueError:                       # 29 February in a common year
+            day = date(year, 2, 28)
+        if day >= today:
+            return day
+    return None
+
+
+def _birthdays_text(user, days=60):
+    today = timezone.localdate()
+    rows = []
+    for c in sync_contacts(user):
+        if c.status != "alive" or not c.person.birth_date:
+            continue
+        day = _next_birthday(c.person, today)
+        if day and (day - today).days <= days:
+            age = day.year - c.person.birth_date.year
+            rows.append((day, f"{_esc(_cap(who(c)))}" + (f" — {age} yosh" if age > 0 else "")))
+    from .homiylik import MONTHS
+    if not rows:
+        return ("📅 <b>Yaqin tug'ilgan kunlar</b>\n\n"
+                f"Keyingi {days} kunda tug'ilgan kun yo'q.\n\n"
+                "<i>Ro'yxatda faqat «Ha, eslatib turing» degan va shajarada tug'ilgan sanasi "
+                "yozilgan qarindoshlar ko'rinadi.</i>")
+    rows.sort()
+    lines = []
+    for day, label in rows:
+        left = (day - today).days
+        when = "bugun 🎉" if left == 0 else "ertaga" if left == 1 else f"{left} kundan keyin"
+        lines.append(f"🎂 <b>{day.day}-{MONTHS[day.month - 1]}</b> · {label} <i>({when})</i>")
+    return f"📅 <b>Yaqin tug'ilgan kunlar</b> (keyingi {days} kun)\n\n" + "\n".join(lines)
 
 
 def _no_relatives_text():
     site = telegram_bot._site()
     return ("🌿 <b>Yaqinlarni eslash</b>\n\n"
             "Shajarangizda hali yaqin qarindoshlaringiz topilmadi.\n\n"
-            "Bot qarindoshlaringizni <b>sizning</b> kartangizdan hisoblaydi: shajarada o'zingizni, "
-            "ota-onangizni, aka-uka va opa-singillaringizni qo'shing. Agar boshqa odamning shajarasiga "
-            "a'zo bo'lsangiz, shajarada «Shajarada siz kimsiz?» kartasidan o'zingizni belgilang.\n\n"
-            f"<a href=\"{site}/shajaralarim/\">Shajaralarimni ochish</a>")
+            "Bot qarindoshlaringizni <b>sizning</b> kartangizdan hisoblaydi:\n"
+            "• shajarada o'zingizni, ota-onangizni, aka-uka va opa-singillaringizni qo'shing;\n"
+            "• boshqa odamning shajarasiga a'zo bo'lsangiz, «Shajarada siz kimsiz?» kartasidan "
+            "o'zingizni belgilang.\n\n"
+            f"👉 <a href=\"{site}/shajaralarim/\">Shajaralarimni ochish</a>")
 
 
 def _account(sender_id):
@@ -512,18 +675,23 @@ def _account(sender_id):
 
 
 def on_command(chat_id, sender):
-    """/eslatma: the settings, or how to get started."""
+    """/eslatma: the first time, what it is and a three-step setup; after
+    that, the settings."""
     account = _account(sender.get("id"))
     if account is None:
-        telegram_bot.send(chat_id, "Bu funksiya e-Shajara'dagi hisobingiz bilan ishlaydi. Avval saytda "
-                                   "«Telegram orqali kirish» tugmasini bosib, hisobingizni ulang.\n\n"
-                                   f"<a href=\"{telegram_bot._site()}/kirish/\">{telegram_bot._site_host()}</a>")
+        telegram_bot.send(chat_id, "🔗 Bu funksiya e-Shajara'dagi hisobingiz bilan ishlaydi.\n\n"
+                                   "Avval saytda «Telegram orqali kirish» tugmasini bosib, hisobingizni ulang.",
+                          reply_markup={"inline_keyboard": [[{"text": "🌐 Saytga kirish",
+                                                              "url": f"{telegram_bot._site()}/kirish/"}]]})
         return
     count = len(sync_contacts(account.user))
     if not count:
         telegram_bot.send(chat_id, _no_relatives_text())
         return
     s, _ = ReminderSettings.objects.get_or_create(user=account.user)
+    if s.enabled_at is None and not s.enabled:
+        telegram_bot.send(chat_id, _intro_text(count), reply_markup=INTRO_MARKUP)
+        return
     telegram_bot.send(chat_id, _settings_text(s, count), reply_markup=_settings_markup(s))
 
 
@@ -534,12 +702,73 @@ def _turn_on(s, chat_id):
     if first:
         s.enabled_at = timezone.now()
     s.save()
-    days = ", ".join(DAY_NAMES[d] for d in WEEKDAYS.get(s.per_week, WEEKDAYS[1]))
-    telegram_bot.send(chat_id, f"✅ Yoqildi! Eslatmalar har haftaning <b>{days}</b> kuni soat "
-                               f"<b>{s.send_hour:02d}:00</b> da keladi. Sozlamalar: /eslatma")
+    nxt = next_send(s)
+    telegram_bot.send(chat_id, "✅ <b>Tayyor! Eslatmalar yoqildi.</b>\n\n"
+                               f"📅 Har haftaning <b>{_days(s.per_week)}</b> kuni\n"
+                               f"{HOUR_ICONS.get(s.send_hour, '🕖')} soat <b>{s.send_hour:02d}:00</b> da\n"
+                               f"🎂 Tug'ilgan kunlar: {'eslatiladi' if s.birthdays_enabled else 'eslatilmaydi'}"
+                               + (f"\n⏭ Keyingisi: <b>{_date_text(nxt)}</b>" if nxt else "")
+                               + "\n\n⚙️ O'zgartirish: /eslatma")
     if first:
-        telegram_bot.send(chat_id, "Mana, birinchisi 👇")
-        send_checkin(s.user, force=True)
+        telegram_bot.send(chat_id, "Kutib o'tirmaylik — mana, birinchisi 👇")
+        send_checkin(s.user, force=True, manual=True)
+
+
+def _edit_message(chat_id, message, text, markup):
+    if chat_id and message.get("message_id"):
+        extra = {"reply_markup": markup} if markup else {}
+        telegram_bot.call("editMessageText", chat_id=chat_id, message_id=message["message_id"],
+                          text=text, parse_mode="HTML", disable_web_page_preview=True, **extra)
+
+
+def _answer(query, text=""):
+    telegram_bot.call("answerCallbackQuery", callback_query_id=query.get("id"), **({"text": text} if text else {}))
+
+
+def _send_now(query, chat_id, user):
+    """«📨 Hozir yuborish»: the next reminder right away."""
+    last = (ReminderLog.objects.filter(user=user, kind__in=("ask", "checkin"))
+            .order_by("-sent_at").values_list("sent_at", flat=True).first())
+    if last and timezone.now() - last < NOW_GAP:
+        _answer(query, "Hozirgina yubordim — bir daqiqadan keyin yana bosing.")
+        return
+    _answer(query, "📨 Yuboryapman…")
+    if send_checkin(user, force=True, manual=True) is None:
+        telegram_bot.send(chat_id, "Hozircha eslatadigan qarindosh qolmadi: hammasi haqida "
+                                   "«Kerak emas» yoki «Vafot etganlar» deyilgan.\n\n"
+                                   "Shajaraga yangi qarindosh qo'shsangiz, ular ham shu yerda paydo bo'ladi.")
+
+
+def _on_setup(query, chat_id, message, s, parts):
+    """rs:s:… — the three-step setup."""
+    if parts[1] == "0":
+        _answer(query)
+        _edit_message(chat_id, message, _intro_text(len(sync_contacts(s.user))), INTRO_MARKUP)
+        return
+    if parts[1] in ("1", "2", "3"):
+        _answer(query)
+        _edit_message(chat_id, message, *_step(s, int(parts[1])))
+        return
+    if parts[1] == "w" and len(parts) == 3 and parts[2] in ("1", "2", "3"):
+        s.per_week = int(parts[2])
+        s.save(update_fields=["per_week", "updated_at"])
+        _answer(query)
+        _edit_message(chat_id, message, *_step(s, 2))
+        return
+    if parts[1] == "h" and len(parts) == 3 and parts[2].isdigit() and int(parts[2]) in HOURS:
+        s.send_hour = int(parts[2])
+        s.save(update_fields=["send_hour", "updated_at"])
+        _answer(query)
+        _edit_message(chat_id, message, *_step(s, 3))
+        return
+    if parts[1] == "bd" and len(parts) == 3 and parts[2] in ("0", "1"):
+        s.birthdays_enabled = parts[2] == "1"
+        s.save(update_fields=["birthdays_enabled", "updated_at"])
+        _answer(query, "✅ Tayyor!")
+        _turn_on(s, chat_id)
+        _refresh_settings(chat_id, message, s, s.user)
+        return
+    _answer(query)
 
 
 def _on_settings(query, account, arg):
@@ -549,18 +778,39 @@ def _on_settings(query, account, arg):
     note = ""
     parts = arg.split(":")
     if parts[0] == "no":
-        telegram_bot.call("answerCallbackQuery", callback_query_id=query.get("id"))
-        if chat_id and message.get("message_id"):
-            telegram_bot.call("editMessageText", chat_id=chat_id, message_id=message["message_id"],
-                              text="Yaxshi. Keyinchalik xohlasangiz, /eslatma deb yozing.")
+        _answer(query)
+        _edit_message(chat_id, message, "Yaxshi 🙂 Keyinchalik xohlasangiz, /eslatma deb yozing.", None)
         return
-    if parts[0] == "on" and not s.enabled:
+    if parts[0] in ("s", "on", "now") and not sync_contacts(account.user):
+        _answer(query)
+        telegram_bot.send(chat_id, _no_relatives_text())
+        return
+    if parts[0] == "menu":
+        _answer(query)
         count = len(sync_contacts(account.user))
         if not count:
-            telegram_bot.call("answerCallbackQuery", callback_query_id=query.get("id"))
-            telegram_bot.send(chat_id, _no_relatives_text())
-            return
-        telegram_bot.call("answerCallbackQuery", callback_query_id=query.get("id"), text="✅ Yoqildi")
+            _edit_message(chat_id, message, _no_relatives_text(), None)
+        elif s.enabled_at is None and not s.enabled:
+            _edit_message(chat_id, message, _intro_text(count), INTRO_MARKUP)
+        else:
+            _edit_message(chat_id, message, _settings_text(s, count), _settings_markup(s))
+        return
+    if parts[0] == "s" and len(parts) >= 2:
+        _on_setup(query, chat_id, message, s, parts)
+        return
+    if parts[0] == "now":
+        _send_now(query, chat_id, account.user)
+        return
+    if parts[0] == "help":
+        _answer(query)
+        _edit_message(chat_id, message, _help_text(), BACK_MARKUP)
+        return
+    if parts[0] == "list":
+        _answer(query)
+        _edit_message(chat_id, message, _birthdays_text(account.user), BACK_MARKUP)
+        return
+    if parts[0] == "on" and not s.enabled:
+        _answer(query, "✅ Yoqildi")
         _turn_on(s, chat_id)
         _refresh_settings(chat_id, message, s, account.user)
         return
@@ -572,22 +822,22 @@ def _on_settings(query, account, arg):
         s.per_week = int(parts[1])
         s.ignored_streak = 0
         s.save(update_fields=["per_week", "ignored_streak", "updated_at"])
+        note = f"📅 Haftasiga {s.per_week} marta"
     elif parts[0] == "h" and len(parts) == 2 and parts[1].isdigit() and int(parts[1]) in HOURS:
         s.send_hour = int(parts[1])
         s.save(update_fields=["send_hour", "updated_at"])
+        note = f"🕖 Soat {s.send_hour:02d}:00"
     elif parts[0] == "bd":
         s.birthdays_enabled = not s.birthdays_enabled
         s.save(update_fields=["birthdays_enabled", "updated_at"])
-    telegram_bot.call("answerCallbackQuery", callback_query_id=query.get("id"), **({"text": note} if note else {}))
+        note = "🎂 Yoqildi" if s.birthdays_enabled else "🎂 O'chirildi"
+    _answer(query, note)
     _refresh_settings(chat_id, message, s, account.user)
 
 
 def _refresh_settings(chat_id, message, s, user):
-    if not (chat_id and message.get("message_id")):
-        return
     count = len(sync_contacts(user))
-    telegram_bot.call("editMessageText", chat_id=chat_id, message_id=message["message_id"],
-                      text=_settings_text(s, count), parse_mode="HTML", reply_markup=_settings_markup(s))
+    _edit_message(chat_id, message, _settings_text(s, count), _settings_markup(s))
 
 
 # ------------------------------------------------------------------ buttons --
