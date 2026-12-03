@@ -202,6 +202,10 @@ def handle_update(update):
     if "contact" in message:
         _on_contact(chat_id, sender, message["contact"])
         return
+    if message.get("photo") or message.get("document"):
+        from . import homiylik
+        if homiylik.bot_receipt(chat_id, sender, message):
+            return
     text = (message.get("text") or "").strip()
     if text.startswith("/start"):
         _on_start(chat_id, sender, text[len("/start"):].strip())
@@ -229,6 +233,10 @@ def _open_request(token):
 
 
 def _on_start(chat_id, sender, token):
+    if token.startswith("chek_"):
+        from . import homiylik
+        homiylik.bot_receipt_start(chat_id, sender, token[len("chek_"):])
+        return
     if not token:
         send(chat_id, admin_text("bot_welcome") + f"\n\n<a href=\"{_site()}/royxatdan-otish/\">{_site_host()}</a>"
                       "\n\n🌿 Qarindoshlaringizni eslatib turishimni xohlasangiz: /eslatma")

@@ -265,6 +265,9 @@ def render(log):
     text = f"{head}\n<blockquote>{_esc(body)}</blockquote>\n<i>📋 Nusxalang va o'zingiz yuboring.</i>"
     if log.action == "sent":
         text += "\n\n✅ <b>Barakalla!</b> Yaqinlarni eslash savobli ish."
+        if getattr(log, "homiylik_line", False):
+            text += ("\n\n💚 Bu bot homiylar yordamida bepul ishlaydi. "
+                     f"<a href=\"{telegram_bot._site()}/homiylik/\">Homiy bo'lish</a>")
         return text, {"inline_keyboard": [[{"text": "📋 Nusxalash", "copy_text": {"text": body[:256]}}]]}
     rows = [[{"text": "📋 Nusxalash", "copy_text": {"text": body[:256]}},
              {"text": "🔄 Boshqa matn", "callback_data": f"rm:another:{log.pk}"}]]
@@ -617,6 +620,7 @@ def on_callback(query):
         contact.last_sent_at = now
         contact.save(update_fields=["last_sent_at"])
         note = "Barakalla! 💚"
+        log.homiylik_line = _homiylik_line_due(account.user, now)
     elif action == "another" and log.kind in ("checkin", "birthday"):
         log.text_index = pick_index(contact, log.kind, avoid=log.text_index)
         log.action = log.action or "another"
@@ -651,6 +655,24 @@ def on_callback(query):
     telegram_bot.call("answerCallbackQuery", callback_query_id=query.get("id"), **({"text": note} if note else {}))
     if log.action not in ("muted", "deceased"):
         _edit(chat_id, log)
+
+
+HOMIYLIK_LINE_EVERY = timedelta(days=30)
+
+
+def _homiylik_line_due(user, now):
+    """After «Yubordim» (a good moment), at most once a month, and only when
+    homiylik.may_nudge allows it: not to this month's donors, not in the
+    first week, not once the month's cost is covered."""
+    from . import homiylik
+    s = ReminderSettings.objects.filter(user=user).first()
+    if s is None or (s.homiylik_noted_at and now - s.homiylik_noted_at < HOMIYLIK_LINE_EVERY):
+        return False
+    if not homiylik.may_nudge(user):
+        return False
+    s.homiylik_noted_at = now
+    s.save(update_fields=["homiylik_noted_at"])
+    return True
 
 
 def _finish(chat_id, log, text):

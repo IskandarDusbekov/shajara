@@ -10,12 +10,12 @@
   </div>
   <div class="head-actions">
     <a class="btn" href="{% url 'homiylik' %}" target="_blank" rel="noopener">Sahifani ochish ↗</a>
-    <a class="btn" href="{% url 'boshqaruv:config' %}#homiylik">Sozlamalar</a>
+    <a class="btn btn-primary" href="{% url 'boshqaruv:donation_cash' %}">Kassa va karta</a>
   </div>
 </header>
 
-{% if not is_open %}<div class="panel" style="margin-bottom:12px;"><b>Sahifa hali yopiq.</b> Saytda chiziq va homiylik sahifasini faqat adminlar ko'radi. Avval 3–5 ta haqiqiy donatni pastda qo'shing, keyin Sozlamalar → Homiylik'da yoqing.</div>{% endif %}
-{% if not card_set %}<div class="panel" style="margin-bottom:12px;"><b>Karta raqami kiritilmagan.</b> Usiz foydalanuvchilar donat qila olmaydi: Sozlamalar → Homiylik → Karta raqami.</div>{% endif %}
+{% if not is_open %}<div class="panel" style="margin-bottom:12px;"><b>Sahifa hali yopiq.</b> Saytda chiziq va homiylik sahifasini faqat adminlar ko'radi. Avval 3–5 ta haqiqiy donatni pastda qo'shing, keyin «Kassa va karta» bo'limida yoqing.</div>{% endif %}
+{% if not card_set %}<div class="panel" style="margin-bottom:12px;"><b>Karta raqami kiritilmagan.</b> Usiz foydalanuvchilar donat qila olmaydi: «Kassa va karta» bo'limida kiriting.</div>{% endif %}
 
 <section class="kpi-grid" aria-label="Ko'rsatkichlar">
   <div class="kpi"><span class="kpi-label">{{ p.month_name|capfirst }} oyi</span><span class="kpi-value">{{ p.percent }}%</span><span class="kpi-foot">{{ p.total|som }} / {{ p.goal|som }} so'm{% if p.carried %} (o'tgan oydan {{ p.carried|som }}){% endif %}</span></div>
@@ -47,6 +47,7 @@
               <td>
                 <b>{{ d.display_name|default:"—" }}</b>{% if d.is_anonymous %} <span class="tag">ismsiz</span>{% endif %}
                 <small class="muted" style="display:block;">{% if d.user %}<a href="{% url 'boshqaruv:user_detail' d.user_id %}">@{{ d.user.username }}</a>{% else %}hisobsiz{% endif %}{% if d.region_short %} · {{ d.region_short }}{% endif %}{% if d.family_name %} · {{ d.family_name }}{% endif %} · {{ d.provider }}{% if d.note %} · {{ d.note }}{% endif %}</small>
+                {% if d.receipt %}<a class="tag tag-good" href="{% url 'boshqaruv:donation_receipt' d.pk %}" target="_blank" rel="noopener" style="text-decoration:none; margin-top:4px;">🧾 Chekni ko'rish</a>{% elif d.status == "claimed" %}<span class="tag tag-bad" style="margin-top:4px;">chek yo'q</span>{% endif %}
               </td>
               <td class="num nowrap"><b>{{ d.amount|som }}</b></td>
               <td class="nowrap">
@@ -65,6 +66,7 @@
                   {% elif d.status == "paid" %}
                   <button class="btn btn-ghost" name="action" value="refunded" onclick="return confirm('Pul qaytarildimi? Summa homiy jamidan ayriladi, Asoschi raqami qoladi.');">Qaytarildi</button>
                   {% endif %}
+                  <a class="btn btn-ghost" href="{% url 'boshqaruv:donation_edit' d.pk %}">Tahrirlash</a>
                 </form>
               </td>
             </tr>
@@ -90,6 +92,7 @@
         {% include "shajara/boshqaruv/_field.html" with f=form.region %}
         {% include "shajara/boshqaruv/_field.html" with f=form.family_name %}
         {% include "shajara/boshqaruv/_field.html" with f=form.note %}
+        {% include "shajara/boshqaruv/_field.html" with f=form.promo %}
         <label class="f-check" style="margin-bottom:14px;">{{ form.is_anonymous }} Ismi ko'rsatilmasin</label>
         <button class="btn btn-primary" type="submit">Qo'shish va tasdiqlash</button>
       </form>

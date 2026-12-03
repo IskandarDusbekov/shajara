@@ -1,0 +1,43 @@
+{% extends "shajara/boshqaruv/base.html" %}
+{% load site %}
+{% block adm_title %}Donatni tahrirlash{% endblock %}
+{% block adm_crumb %}Homiylik{% endblock %}
+{% block adm_content %}
+<header class="adm-head">
+  <div>
+    <h1 class="adm-title">Donat #{{ d.pk }}</h1>
+    <p class="adm-sub">{{ d.get_status_display }} · {{ d.created_at|date:"d.m.Y H:i" }}{% if d.paid_at %} · tasdiqlangan {{ d.paid_at|date:"d.m.Y H:i" }}{% endif %}. To'langan donatning summasi yoki egasi o'zgarsa, homiylarning jami summasi ham shunga moslanadi. Berilgan «Asoschi» raqami o'zgarmaydi.</p>
+  </div>
+  <div class="head-actions"><a class="btn" href="{% url 'boshqaruv:donations' %}">← Homiylik</a></div>
+</header>
+<div class="adm-grid-2 adm-grid-wide-left">
+  <section class="panel">
+    <form method="post" class="sf-form" novalidate>
+      {% csrf_token %}
+      <div class="adm-grid-2">
+        {% include "shajara/boshqaruv/_field.html" with f=form.amount %}
+        {% include "shajara/boshqaruv/_field.html" with f=form.display_name %}
+        {% include "shajara/boshqaruv/_field.html" with f=form.username %}
+        {% include "shajara/boshqaruv/_field.html" with f=form.region %}
+        {% include "shajara/boshqaruv/_field.html" with f=form.family_name %}
+        {% include "shajara/boshqaruv/_field.html" with f=form.note %}
+        {% include "shajara/boshqaruv/_field.html" with f=form.promo %}
+      </div>
+      <label class="f-check" style="margin:4px 0 14px;">{{ form.is_anonymous }} Ismi ko'rsatilmasin</label>
+      <button class="btn btn-primary" type="submit">Saqlash</button>
+    </form>
+  </section>
+  <section class="panel">
+    <header class="panel-head"><h2 class="panel-title">Chek</h2></header>
+    {% if d.receipt %}
+      {% if d.receipt.name|lower|slice:"-4:" == ".pdf" %}
+      <a class="btn" href="{% url 'boshqaruv:donation_receipt' d.pk %}" target="_blank" rel="noopener">PDF chekni ochish ↗</a>
+      {% else %}
+      <a href="{% url 'boshqaruv:donation_receipt' d.pk %}" target="_blank" rel="noopener"><img src="{% url 'boshqaruv:donation_receipt' d.pk %}" alt="Chek" style="max-width:100%; border-radius:10px; border:1px solid var(--a-line);"></a>
+      {% endif %}
+    {% else %}
+    <p class="muted">Chek biriktirilmagan.</p>
+    {% endif %}
+  </section>
+</div>
+{% endblock %}

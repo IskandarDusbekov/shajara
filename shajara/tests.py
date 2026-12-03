@@ -1,6 +1,6 @@
 import json
 from django.contrib.auth import get_user_model
-from django.test import TestCase, override_settings
+from django.test import Client, TestCase, override_settings
 from django.urls import reverse
 
 from .matching import FamilyGraph, block_key, fold, jaro_winkler, patronymic_root, run_matching, score_pair, surname_root
@@ -3027,6 +3027,20 @@ class HomiylikTests(TestCase):
         TelegramAccount.objects.create(user=self.user, telegram_id=101)
         self.admin = User.objects.create_user("boss", password="x", is_staff=True)
         TelegramAccount.objects.create(user=self.admin, telegram_id=1)
+        self.setUp_media()
+
+    def png(self, name="chek.png"):
+        from django.core.files.uploadedfile import SimpleUploadedFile
+        return SimpleUploadedFile(name, bytes([0x89]) + b"PNG" + bytes([13, 10, 26, 10]) + b"0" * 64,
+                                  content_type="image/png")
+
+    def setUp_media(self):
+        import tempfile
+        from django.test import override_settings as ovr
+        tmp = tempfile.mkdtemp()
+        patcher = ovr(MEDIA_ROOT=tmp)
+        patcher.enable()
+        self.addCleanup(patcher.disable)
 
     def texts(self, chat_id):
         return [p["text"] for m, p in self.calls if m == "sendMessage" and p["chat_id"] == chat_id]
@@ -3049,11 +3063,16 @@ class HomiylikTests(TestCase):
         self.assertRedirects(r, reverse("homiylik_pay", args=[d.pk]))
         self.assertContains(self.client.get(r.url), "8600 1234 5678 9012")
         self.assertEqual(d.status, "pending")
-        self.assertNotContains(self.client.get(reverse("homiylik")), "Akmal, Samarqand")   # not counted yet
+        self.assertNotContains(Client().get(reverse("homiylik")), "Akmal, Samarqand")   # not counted yet
 
-        self.client.post(reverse("homiylik_pay", args=[d.pk]))
+        r = self.client.post(reverse("homiylik_pay", args=[d.pk]))          # no receipt
+        self.assertContains(r, "Chekni")
+        d.refresh_from_db()
+        self.assertEqual(d.status, "pending")
+        self.client.post(reverse("homiylik_pay", args=[d.pk]), {"chek": self.png()})
         d.refresh_from_db()
         self.assertEqual(d.status, "claimed")
+        self.assertTrue(d.receipt.name.startswith("people/cheklar/"))
         self.assertIn("Yangi donat", self.texts(1)[-1])            # staff told
 
         self.client.force_login(self.admin)
@@ -3163,4 +3182,156 @@ class HomiylikTests(TestCase):
         self.assertIn("███████░░░ 180 000 / 250 000", self.texts(55)[-1])
         self.assertContains(self.client.get(reverse("landing")), "180 000")
         self.client.force_login(self.user)
+        self.assertNotContains(self.client.get(reverse("my_trees")), "Homiy bo'lish")     # first week
+        self.old_user()
         self.assertContains(self.client.get(reverse("my_trees")), "Homiy bo'lish")
+
+    def old_user(self):
+        import datetime
+        from django.utils import timezone
+        User.objects.filter(pk=self.user.pk).update(date_joined=timezone.now() - datetime.timedelta(days=30))
+        self.user.refresh_from_db()
+
+    def test_nudge_rules(self):
+        from . import homiylik
+        self.old_user()
+        self.assertTrue(homiylik.may_nudge(self.user))
+        homiylik.add_manual(self.admin, 5_000, "Akmal", user=self.user)
+        self.assertFalse(homiylik.may_nudge(self.user))                 # gave this month
+        other = User.objects.create_user("vali", password="x")
+        User.objects.filter(pk=other.pk).update(date_joined=self.user.date_joined)
+        other.refresh_from_db()
+        self.assertTrue(homiylik.may_nudge(other))
+        homiylik.add_manual(self.admin, 250_000, "Katta")
+        self.assertFalse(homiylik.may_nudge(other))                     # month covered
+
+    def test_edit_moves_totals(self):
+        from . import homiylik
+        from .models import Sponsor
+        d = homiylik.add_manual(self.admin, 5_000, "Akmal", user=self.user)
+        self.client.force_login(self.admin)
+        r = self.client.post(reverse("boshqaruv:donation_edit", args=[d.pk]),
+                             {"amount": "20000", "display_name": "Akmal aka", "username": "akmal", "region": ""})
+        self.assertRedirects(r, reverse("boshqaruv:donations"))
+        s = Sponsor.objects.get(user=self.user)
+        self.assertEqual((s.total_amount, s.founder_number, s.name), (20_000, 1, "Akmal aka"))
+        self.assertEqual(homiylik.progress()["total"], 20_000)
+        self.client.post(reverse("boshqaruv:donation_edit", args=[d.pk]),
+                         {"amount": "20000", "display_name": "Boshqa", "username": "boss", "region": ""})
+        self.assertEqual(Sponsor.objects.get(user=self.user).total_amount, 0)
+        self.assertEqual(Sponsor.objects.get(user=self.admin).total_amount, 20_000)
+
+    def test_cash_balance_and_card_settings(self):
+        from . import config, homiylik
+        homiylik.add_manual(self.admin, 100_000, "Akmal")
+        self.client.force_login(self.admin)
+        self.client.post(reverse("boshqaruv:donation_cash"), {"form": "entry", "kind": "out", "amount": "250000",
+                                                               "title": "Server — dekabr", "happened_on": "2026-12-01"})
+        self.client.post(reverse("boshqaruv:donation_cash"), {"form": "entry", "kind": "in", "amount": "200000",
+                                                               "title": "O'zimdan", "happened_on": "2026-12-01"})
+        self.assertEqual(homiylik.ledger(), {"donations": 100_000, "other_in": 200_000, "out": 250_000, "balance": 50_000})
+        page = self.client.get(reverse("boshqaruv:donation_cash"))
+        self.assertContains(page, "50 000")
+        self.client.post(reverse("boshqaruv:donation_cash"), {"form": "card", "donat_card": "9860 0000 1111 2222",
+                                                               "donat_card_owner": "Iskandar", "donat_goal": "300000",
+                                                               "donat_on": "on"})
+        self.assertEqual(config.get("donat_card"), "9860 0000 1111 2222")
+        self.assertEqual(homiylik.progress()["goal"], 300_000)
+
+    def test_receipt_only_for_staff(self):
+        from . import homiylik
+        d = homiylik.start(self.user, 10_000, "Akmal")
+        homiylik.claim(d, self.png())
+        url = reverse("boshqaruv:donation_receipt", args=[d.pk])
+        self.client.force_login(self.user)
+        self.assertEqual(self.client.get(url).status_code, 404)
+        self.client.force_login(self.admin)
+        r = self.client.get(url)
+        self.assertEqual((r.status_code, r["Content-Type"]), (200, "image/png"))
+        bad = homiylik.start(self.user, 10_000, "Akmal")
+        from django.core.files.uploadedfile import SimpleUploadedFile
+        self.assertIn("rasm", homiylik.check_receipt(SimpleUploadedFile("x.png", b"<html>", content_type="image/png")))
+
+    def test_download_panel_line(self):
+        from .models import Person, Tree
+        self.old_user()
+        root = Person.objects.create(first_name="Akmal", gender="erkak")
+        tree = Tree.objects.create(owner=self.user, root_person=root, name="Oila")
+        self.client.force_login(self.user)
+        self.assertContains(self.client.get(reverse("index", args=[tree.url_key])), "Yuklab olish bepul")
+
+    def test_bot_line_once_a_month(self):
+        import datetime
+        from django.utils import timezone
+        from . import yaqinlar
+        from .models import ReminderSettings
+        self.old_user()
+        ReminderSettings.objects.create(user=self.user, enabled=True)
+        now = timezone.now()
+        self.assertTrue(yaqinlar._homiylik_line_due(self.user, now))
+        self.assertFalse(yaqinlar._homiylik_line_due(self.user, now + datetime.timedelta(days=10)))
+        self.assertTrue(yaqinlar._homiylik_line_due(self.user, now + datetime.timedelta(days=31)))
+
+    def test_bar_never_stale_across_workers(self):
+        # Another worker confirms: this process's cache must not hide it.
+        from . import homiylik
+        from .models import Donation
+        homiylik.add_manual(self.admin, 10_000, "Abdullajon")
+        self.assertEqual(homiylik.progress()["total"], 10_000)
+        d = homiylik.start(self.user, 22_222, "Elmurod")
+        from django.utils import timezone
+        Donation.objects.filter(pk=d.pk).update(status="paid", paid_at=timezone.now(), updated_at=timezone.now())
+        self.assertEqual(homiylik.progress()["total"], 32_222)
+
+    def test_form_remembers_donor(self):
+        from . import homiylik
+        from .models import UserProfile
+        UserProfile.objects.create(user=self.user, region="Samarqand viloyati")
+        self.client.force_login(self.user)
+        page = self.client.get(reverse("homiylik"))
+        self.assertContains(page, "Akmal, Samarqand")            # summary, fields folded
+        self.assertNotContains(page, '<details class="hy-who" open')
+        homiylik.start(self.user, 5_000, "Akmal aka", "Buxoro viloyati", "Toshmatovlar oilasi", promo="akmal_blog")
+        page = self.client.get(reverse("homiylik"))
+        self.assertContains(page, "Akmal aka, Buxoro")
+        self.assertContains(page, 'value="akmal_blog"')
+
+    def test_promo_username(self):
+        from . import homiylik
+        self.assertEqual(homiylik.clean_promo("@akmal_blog"), "akmal_blog")
+        self.assertEqual(homiylik.clean_promo("https://t.me/akmal_blog"), "akmal_blog")
+        self.assertIsNone(homiylik.clean_promo("javascript:alert(1)"))
+        self.client.force_login(self.user)
+        r = self.client.post(reverse("homiylik"), {"preset": "10000", "display_name": "Akmal", "promo": "bad link!"})
+        self.assertContains(r, "Telegram username")
+        homiylik.add_manual(self.admin, 10_000, "Akmal", user=self.user, promo="akmal_blog")
+        self.assertContains(self.client.get(reverse("homiylar")), 'href="https://t.me/akmal_blog"')
+        homiylik.add_manual(self.admin, 10_000, "Yashirin", is_anonymous=True, promo="hidden_one")
+        self.assertNotContains(self.client.get(reverse("homiylik")), "hidden_one")
+
+    def test_receipt_through_bot(self):
+        from unittest import mock
+        from . import homiylik
+        from .models import Donation
+        d = homiylik.start(self.user, 10_000, "Akmal")
+        self.client.force_login(self.user)
+        self.assertContains(self.client.get(reverse("homiylik_pay", args=[d.pk])), f"start=chek_{d.pk}")
+
+        def hook(msg):
+            self.client.post(reverse("telegram_webhook", args=["s3cret"]), content_type="application/json",
+                             HTTP_X_TELEGRAM_BOT_API_SECRET_TOKEN="s3cret",
+                             data=json.dumps({"update_id": 1, "message": {"message_id": 1, "from": {"id": 101},
+                                                                          "chat": {"id": 101, "type": "private"}, **msg}}))
+        hook({"text": f"/start chek_{d.pk}"})
+        self.assertIn("chekni shu yerga yuboring", self.texts(101)[-1])
+        with mock.patch.object(homiylik, "_download_file", return_value=self.png().read()):
+            hook({"photo": [{"file_id": "small"}, {"file_id": "big"}]})
+        d.refresh_from_db()
+        self.assertEqual(d.status, "claimed")
+        self.assertTrue(d.receipt)
+        self.assertIn("Chek qabul qilindi", self.texts(101)[-1])
+        self.assertEqual(self.client.get(reverse("homiylik_status", args=[d.pk])).json(), {"status": "claimed"})
+        # Nothing waiting: a photo is not taken as a receipt.
+        with mock.patch.object(homiylik, "_download_file") as dl:
+            hook({"photo": [{"file_id": "x"}]})
+            dl.assert_not_called()

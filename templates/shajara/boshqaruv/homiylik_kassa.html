@@ -1,0 +1,75 @@
+{% extends "shajara/boshqaruv/base.html" %}
+{% load site %}
+{% block adm_title %}Kassa va karta{% endblock %}
+{% block adm_crumb %}Homiylik{% endblock %}
+{% block adm_content %}
+<header class="adm-head">
+  <div>
+    <h1 class="adm-title">Kassa va karta</h1>
+    <p class="adm-sub">Kartaga nima tushdi, nimaga sarflandi, qancha qoldi. Donatlar o'zi qo'shiladi (faqat tasdiqlanganlari). Server to'lovi, bank komissiyasi va boshqa xarajatlarni «chiqim» qilib yozing.</p>
+  </div>
+  <div class="head-actions"><a class="btn" href="{% url 'boshqaruv:donations' %}">← Donatlar</a></div>
+</header>
+
+<section class="kpi-grid" aria-label="Kassa">
+  <div class="kpi"><span class="kpi-label">Donatlar</span><span class="kpi-value">{{ ledger.donations|som }}</span><span class="kpi-foot">so'm, tasdiqlangan</span></div>
+  <div class="kpi"><span class="kpi-label">Boshqa kirim</span><span class="kpi-value">{{ ledger.other_in|som }}</span><span class="kpi-foot">so'm</span></div>
+  <div class="kpi"><span class="kpi-label">Chiqim</span><span class="kpi-value">−{{ ledger.out|som }}</span><span class="kpi-foot">so'm, xarajatlar</span></div>
+  <div class="kpi kpi-accent"><span class="kpi-label">Qoldiq</span><span class="kpi-value">{{ ledger.balance|som }}</span><span class="kpi-foot">so'm kartada bo'lishi kerak</span></div>
+</section>
+
+<div class="adm-grid-2 adm-grid-wide-left">
+  <div>
+    <div class="panel panel-flush">
+      <div class="table-wrap">
+        <table class="table">
+          <thead><tr><th>Sana</th><th>Nima uchun</th><th class="num">Summa</th><th>Kim yozdi</th><th></th></tr></thead>
+          <tbody>
+            {% for e in entries %}
+            <tr>
+              <td class="nowrap muted">{{ e.happened_on|date:"d.m.Y" }}</td>
+              <td>{{ e.title }}</td>
+              <td class="num nowrap"><b>{% if e.kind == "out" %}−{% else %}+{% endif %}{{ e.amount|som }}</b></td>
+              <td class="nowrap muted">{% if e.created_by %}@{{ e.created_by.username }}{% endif %}</td>
+              <td class="nowrap">
+                <form method="post" onsubmit="return confirm('Yozuvni o\'chirasizmi?');">{% csrf_token %}
+                  <input type="hidden" name="form" value="delete"><input type="hidden" name="pk" value="{{ e.pk }}">
+                  <button class="btn btn-ghost" type="submit">O'chirish</button>
+                </form>
+              </td>
+            </tr>
+            {% empty %}
+            <tr><td colspan="5" class="muted" style="padding:20px;">Hozircha yozuv yo'q. Masalan, server to'lovini «chiqim» qilib yozing.</td></tr>
+            {% endfor %}
+          </tbody>
+        </table>
+      </div>
+    </div>
+    {% with page=entries %}{% include "shajara/boshqaruv/_pagination.html" %}{% endwith %}
+  </div>
+  <div>
+    <section class="panel">
+      <header class="panel-head"><h2 class="panel-title">Yozuv qo'shish</h2></header>
+      <form method="post" class="sf-form" novalidate>
+        {% csrf_token %}<input type="hidden" name="form" value="entry">
+        {% include "shajara/boshqaruv/_field.html" with f=entry_form.kind %}
+        {% include "shajara/boshqaruv/_field.html" with f=entry_form.amount %}
+        {% include "shajara/boshqaruv/_field.html" with f=entry_form.title %}
+        {% include "shajara/boshqaruv/_field.html" with f=entry_form.happened_on %}
+        <button class="btn btn-primary" type="submit">Yozish</button>
+      </form>
+    </section>
+    <section class="panel">
+      <header class="panel-head"><h2 class="panel-title">Karta va maqsad</h2></header>
+      <form method="post" class="sf-form" novalidate>
+        {% csrf_token %}<input type="hidden" name="form" value="card">
+        {% include "shajara/boshqaruv/_field.html" with f=card_form.donat_card %}
+        {% include "shajara/boshqaruv/_field.html" with f=card_form.donat_card_owner %}
+        {% include "shajara/boshqaruv/_field.html" with f=card_form.donat_goal %}
+        <label class="f-check" style="margin-bottom:14px;">{{ card_form.donat_on }} Homiylik sahifasi ochiq</label>
+        <button class="btn btn-primary" type="submit">Saqlash</button>
+      </form>
+    </section>
+  </div>
+</div>
+{% endblock %}

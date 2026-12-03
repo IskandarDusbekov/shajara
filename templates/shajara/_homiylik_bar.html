@@ -12,7 +12,7 @@
   {% if not compact and p.feed %}
   <ul class="hy-feed" aria-label="So'nggi homiylar">
     {% for d in p.feed|slice:":5" %}
-    <li><span class="hy-feed-name">{{ d.public_name }}{% if d.region_short and not d.is_anonymous %}, {{ d.region_short }}{% endif %}</span>
+    <li><span class="hy-feed-name">{{ d.public_name }}{% if d.region_short and not d.is_anonymous %}, {{ d.region_short }}{% endif %}{% if d.promo_url %}<a class="hy-promo" href="{{ d.promo_url }}" target="_blank" rel="noopener nofollow ugc">@{{ d.promo }}</a>{% endif %}</span>
       <span class="hy-feed-amt">{{ d.amount|som }} so'm</span><time class="hy-feed-time" datetime="{{ d.paid_at|date:'c' }}">{{ d.paid_at|qachon }}</time></li>
     {% endfor %}
   </ul>

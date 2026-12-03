@@ -26,7 +26,7 @@
           <h3 class="hy-sub">So'nggi homiylar</h3>
           <ul class="hy-feed">
             {% for d in p.feed %}
-            <li><span class="hy-feed-name">{{ d.public_name }}{% if d.region_short and not d.is_anonymous %}, {{ d.region_short }}{% endif %}</span>
+            <li><span class="hy-feed-name">{{ d.public_name }}{% if d.region_short and not d.is_anonymous %}, {{ d.region_short }}{% endif %}{% if d.promo_url %}<a class="hy-promo" href="{{ d.promo_url }}" target="_blank" rel="noopener nofollow ugc">@{{ d.promo }}</a>{% endif %}</span>
               <span class="hy-feed-amt">{{ d.amount|som }} so'm</span><time class="hy-feed-time" datetime="{{ d.paid_at|date:'c' }}">{{ d.paid_at|qachon }}</time></li>
             {% endfor %}
           </ul>
@@ -58,10 +58,21 @@
             </fieldset>
             <label class="hy-field hy-other" id="hy-other"><span>Summa (so'm)</span>{{ form.other }}</label>
             {% if form.other.errors %}<p class="hy-error">{{ form.other.errors.0 }}</p>{% endif %}
-            <label class="hy-field"><span>Ismingiz</span>{{ form.display_name }}</label>
-            <label class="hy-field"><span>Viloyat</span>{{ form.region }}</label>
-            <label class="hy-field"><span>Oila (ixtiyoriy)</span>{{ form.family_name }}</label>
-            <label class="hy-check">{{ form.is_anonymous }}<span>Ismim ko'rsatilmasin («Bir homiy» deb chiqadi)</span></label>
+            <details class="hy-who"{% if not known.display_name or not known.region or form.errors %} open{% endif %}>
+              <summary>
+                <span class="hy-who-name">{% if known.is_anonymous %}Ismsiz («Bir homiy»){% else %}{{ known.display_name }}{% if known.region_short %}, {{ known.region_short }}{% endif %}{% endif %}</span>
+                <span class="hy-who-edit">o'zgartirish</span>
+              </summary>
+              <div class="hy-who-body">
+                <label class="hy-field"><span>Ismingiz</span>{{ form.display_name }}</label>
+                <label class="hy-field"><span>Viloyat</span>{{ form.region }}</label>
+                <label class="hy-field"><span>Oila (ixtiyoriy)</span>{{ form.family_name }}</label>
+                <label class="hy-check">{{ form.is_anonymous }}<span>Ismim ko'rsatilmasin («Bir homiy» deb chiqadi)</span></label>
+              </div>
+            </details>
+            <label class="hy-field"><span>Telegram username yoki kanalingiz (ixtiyoriy)</span>{{ form.promo }}
+              <small class="hy-hint">Homiylar ro'yxatida ismingiz yonida chiqadi: ko'rganlar sizga obuna bo'lishi mumkin.</small></label>
+            {% if form.promo.errors %}<p class="hy-error">{{ form.promo.errors.0 }}</p>{% endif %}
             <button class="btn btn-primary btn-block btn-lg" type="submit">Davom etish →</button>
             <p class="hy-small">Keyingi qadamda karta raqami chiqadi. Pul tushgani tekshirilgach, ismingiz ro'yxatda paydo bo'ladi va Telegram'ga rahmat xabari keladi.</p>
           </form>

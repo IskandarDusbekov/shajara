@@ -12,11 +12,12 @@ by sponsors. Building a tree stays free; giving only brings honour.
   confirmed (paid) donations appear anywhere. Nothing is ever made up.
 """
 import logging
-from datetime import date, datetime
+import re
+from datetime import date, datetime, timedelta
 
 from django.core.cache import cache
 from django.db import IntegrityError, transaction
-from django.db.models import F, Max, Sum
+from django.db.models import Count, F, Max, Q, Sum
 from django.db.models.functions import Greatest
 from django.utils import timezone
 
@@ -83,15 +84,26 @@ def carried_into(month, goal):
     return carry
 
 
+def _stamp(goal):
+    """A cheap fingerprint of every donation (one query). The site runs
+    several worker processes, each with its own cache, so «forget» in one of
+    them can't clear the others: instead the cache key carries this stamp,
+    and any change to any donation makes every worker compute afresh."""
+    agg = Donation.objects.aggregate(n=Count("id"), paid=Sum("amount", filter=Q(status="paid")),
+                                     changed=Max("updated_at"))
+    changed = agg["changed"].timestamp() if agg["changed"] else 0
+    return f"{agg['n']}-{agg['paid'] or 0}-{changed:.6f}-{goal}"
+
+
 def progress(today=None):
-    """Everything the bar, the feed and the bot show. Cached until a
-    donation changes (forget() is called then) or the month turns."""
+    """Everything the bar, the feed and the bot show. Cached per worker
+    until any donation changes (see _stamp) or the month turns."""
     today = today or timezone.localdate()
-    key = f"{CACHE_KEY}:{today:%Y-%m}"
+    goal = int(config.get("donat_goal"))
+    key = f"{CACHE_KEY}:{today:%Y-%m}:{_stamp(goal)}"
     data = cache.get(key) if today == timezone.localdate() else None
     if data is not None:
         return data
-    goal = int(config.get("donat_goal"))
     month = _month_start(today)
     carried = carried_into(month, goal)
     donations = list(_paid_in(month, _next_month(month)).select_related("user"))
@@ -135,7 +147,8 @@ def progress(today=None):
 
 
 def forget():
-    cache.delete(f"{CACHE_KEY}:{timezone.localdate():%Y-%m}")
+    """Kept for callers; the stamp in the cache key already makes every
+    worker see a change at once."""
 
 
 def bar_text(p, width=10):
@@ -146,20 +159,68 @@ def bar_text(p, width=10):
 
 # ------------------------------------------------------------ the donation --
 
-def start(user, amount, display_name="", region="", family_name="", is_anonymous=False):
+PROMO_RE = re.compile(r"^(?:https?://)?(?:t\.me/|telegram\.me/)?@?([A-Za-z][A-Za-z0-9_]{3,31})/?$")
+
+
+def clean_promo(raw):
+    """«@kanal», «t.me/kanal», «https://t.me/kanal» → «kanal»; None if it
+    is not a Telegram username; "" if empty."""
+    raw = (raw or "").strip()
+    if not raw:
+        return ""
+    m = PROMO_RE.match(raw)
+    return m.group(1) if m else None
+
+
+def start(user, amount, display_name="", region="", family_name="", is_anonymous=False, promo=""):
     """The donor filled the form: a pending donation, nothing counted yet."""
     return Donation.objects.create(
         user=user, amount=amount, display_name=display_name.strip()[:100], region=region,
-        family_name=family_name.strip()[:100], is_anonymous=is_anonymous, provider="karta")
+        family_name=family_name.strip()[:100], is_anonymous=is_anonymous, provider="karta", promo=promo or "")
 
 
-def claim(donation):
-    """«To'ladim»: the donor says they transferred. Staff are told."""
+def remembered(user):
+    """What to put in the form so the donor types nothing twice: their last
+    donation's choices, else their profile."""
+    from .models import UserProfile
+    last = Donation.objects.filter(user=user).order_by("-created_at").first()
+    profile = UserProfile.objects.filter(user=user).first()
+    name = (last.display_name if last else "") or user.get_full_name() or user.first_name or user.username
+    region = (last.region if last else "") or (profile.region if profile else "")
+    return {"display_name": name, "region": region, "family_name": last.family_name if last else "",
+            "is_anonymous": last.is_anonymous if last else False, "promo": last.promo if last else "",
+            "region_short": region.replace(" viloyati", "").replace(" Respublikasi", "")}
+
+
+RECEIPT_TYPES = {"image/jpeg": "jpg", "image/png": "png", "image/webp": "webp", "application/pdf": "pdf"}
+RECEIPT_MAX = 8 * 1024 * 1024
+
+
+def check_receipt(upload):
+    """An error in Uzbek, or "" if the file will do as a receipt."""
+    if upload is None:
+        return "Chekni (o'tkazma skrinshotini) biriktiring."
+    if upload.size > RECEIPT_MAX:
+        return "Fayl juda katta: 8 MB gacha bo'lsin."
+    head = upload.read(8)
+    upload.seek(0)
+    if not (head.startswith(bytes([0xFF, 0xD8, 0xFF])) or head.startswith(bytes([0x89]) + b"PNG") or head[:4] == b"RIFF"
+            or head.startswith(b"%PDF")):
+        return "Chek rasm (JPG, PNG) yoki PDF bo'lsin."
+    return ""
+
+
+def claim(donation, receipt=None):
+    """«To'ladim» with the transfer receipt: the donor says they paid.
+    Staff are told."""
     if donation.status != "pending":
         return False
+    if receipt is not None:
+        ext = (receipt.name.rsplit(".", 1)[-1] if "." in receipt.name else "jpg").lower()[:5]
+        donation.receipt.save(f"chek-{donation.pk}.{ext}", receipt, save=False)
     donation.status = "claimed"
     donation.claimed_at = timezone.now()
-    donation.save(update_fields=["status", "claimed_at"])
+    donation.save(update_fields=["status", "claimed_at", "receipt"])
     who = donation.user.username if donation.user else "—"
     _tell_staff(f"💚 Yangi donat: <b>{som(donation.amount)} so'm</b> — {_esc(donation.display_name or who)} "
                 f"(@{_esc(who)}). Kartaga tushganini tekshirib, tasdiqlang:\n"
@@ -209,6 +270,7 @@ def _credit_sponsor(d):
     sponsor.total_amount += d.amount
     sponsor.name = d.display_name or d.user.first_name or d.user.username
     sponsor.is_anonymous = d.is_anonymous
+    sponsor.promo = d.promo
     given = None
     if sponsor.founder_number is None and sponsor.total_amount >= int(config.get("donat_founder_min")):
         taken = Sponsor.objects.select_for_update().exclude(founder_number=None)
@@ -239,11 +301,66 @@ def reject(donation, admin=None, status="rejected", note=""):
     return True
 
 
-def add_manual(admin, amount, display_name, region="", family_name="", is_anonymous=False, user=None, note=""):
+def update(d, admin, **fields):
+    """The admin corrects a donation (amount, donor, name…). For a paid one
+    the donors' totals move with it; a founder number already given stays."""
+    allowed = {"amount", "display_name", "region", "family_name", "is_anonymous", "note", "user", "promo"}
+    with transaction.atomic():
+        d = Donation.objects.select_for_update().get(pk=d.pk)
+        old_user, old_amount = d.user_id, d.amount
+        for key, value in fields.items():
+            if key in allowed:
+                setattr(d, key, value)
+        d.confirmed_by = d.confirmed_by or admin
+        d.save()
+        given = None
+        if d.status == "paid" and (old_user != d.user_id or old_amount != d.amount):
+            if old_user:
+                Sponsor.objects.filter(user_id=old_user).update(
+                    total_amount=Greatest(F("total_amount") - old_amount, 0))
+            given = _credit_sponsor(Donation.objects.select_related("user").get(pk=d.pk))
+        elif d.status == "paid" and d.user_id:
+            Sponsor.objects.filter(user_id=d.user_id).update(
+                name=d.display_name or d.user.first_name or d.user.username, is_anonymous=d.is_anonymous,
+                promo=d.promo)
+    forget()
+    d.founder_number_given = given
+    return d
+
+
+def ledger():
+    """The card: what came in, what went out, what is left."""
+    from .models import CashEntry
+    donations = Donation.objects.filter(status="paid").aggregate(s=Sum("amount"))["s"] or 0
+    other_in = CashEntry.objects.filter(kind="in").aggregate(s=Sum("amount"))["s"] or 0
+    out = CashEntry.objects.filter(kind="out").aggregate(s=Sum("amount"))["s"] or 0
+    return {"donations": donations, "other_in": other_in, "out": out, "balance": donations + other_in - out}
+
+
+NEW_USER_DAYS = 7
+
+
+def may_nudge(user, p=None):
+    """May we gently mention homiylik to this signed-in user? Not while the
+    page is closed, not in their first week, not if they already gave this
+    month, not once the month's cost is covered."""
+    if not is_open() or not getattr(user, "is_authenticated", False):
+        return False
+    if timezone.now() - user.date_joined < timedelta(days=NEW_USER_DAYS):
+        return False
+    p = p or progress()
+    if p["completed"]:
+        return False
+    month = p["month"]
+    return not _paid_in(month, _next_month(month)).filter(user=user).exists()
+
+
+def add_manual(admin, amount, display_name, region="", family_name="", is_anonymous=False, user=None, note="",
+               promo=""):
     """A donation the admin saw arrive (cash, transfer without the form)."""
     d = Donation.objects.create(user=user, amount=amount, display_name=display_name.strip()[:100],
                                 region=region, family_name=family_name.strip()[:100],
-                                is_anonymous=is_anonymous, provider="admin", note=note[:300])
+                                is_anonymous=is_anonymous, provider="admin", note=note[:300], promo=promo or "")
     return confirm(d.pk, admin)
 
 
@@ -304,3 +421,84 @@ def bot_progress_text():
             f"birinchi {FOUNDER_SEATS} kishi «Asoschi homiy» unvonini oladi "
             f"({p['founders_left']} ta joy qoldi).\n\n"
             f"<a href=\"{site}/homiylik/\">Homiy bo'lish</a> · <a href=\"{site}/homiylar/\">Homiylar</a>")
+
+
+# ------------------------------------------------- receipt through the bot --
+# On a phone the payment app shares its receipt straight to Telegram, so the
+# pay page offers t.me/<bot>?start=chek_<id>: the donor sends the picture or
+# PDF to the bot and the donation is marked «to'ladim» with it.
+
+RECEIPT_WAIT = timedelta(days=3)
+
+
+def receipt_link(donation):
+    from django.conf import settings
+    if not telegram_bot.enabled():
+        return ""
+    return f"https://t.me/{settings.TELEGRAM_BOT_USERNAME}?start=chek_{donation.pk}"
+
+
+def _waiting_donation(user, pk=None):
+    qs = Donation.objects.filter(user=user, status="pending", created_at__gte=timezone.now() - RECEIPT_WAIT)
+    if pk:
+        qs = qs.filter(pk=pk)
+    return qs.order_by("-created_at").first()
+
+
+def bot_receipt_start(chat_id, sender, arg):
+    """/start chek_<id>: tell the donor to send the receipt here."""
+    account = TelegramAccount.objects.filter(telegram_id=sender.get("id")).select_related("user").first()
+    pk = arg.isdigit() and int(arg)
+    d = _waiting_donation(account.user, pk) if account else None
+    if d is None:
+        telegram_bot.send(chat_id, "Kutilayotgan to'lov topilmadi. Avval saytda summani tanlang: "
+                                   f"<a href=\"{telegram_bot._site()}/homiylik/\">Homiylik</a>")
+        return
+    telegram_bot.send(chat_id, f"🧾 <b>{som(d.amount)} so'm</b> uchun chekni shu yerga yuboring: to'lov ilovasidagi "
+                               "skrinshot yoki PDF chek. Ilovadagi «Ulashish» → Telegram → shu bot.")
+
+
+def bot_receipt(chat_id, sender, message):
+    """A photo or a file sent to the bot. Returns True if it was taken as a
+    receipt (or answered as one), False to let the bot handle it otherwise."""
+    from django.core.files.base import ContentFile
+    account = TelegramAccount.objects.filter(telegram_id=sender.get("id")).select_related("user").first()
+    d = _waiting_donation(account.user) if account else None
+    if d is None:
+        return False
+    if message.get("photo"):
+        file_id, ext = message["photo"][-1]["file_id"], "jpg"
+    else:
+        doc = message.get("document") or {}
+        kind = doc.get("mime_type") or ""
+        if kind not in RECEIPT_TYPES or (doc.get("file_size") or 0) > RECEIPT_MAX:
+            telegram_bot.send(chat_id, "Chek rasm (JPG, PNG) yoki PDF bo'lsin, 8 MB gacha.")
+            return True
+        file_id, ext = doc["file_id"], RECEIPT_TYPES[kind]
+    data = _download_file(file_id)
+    upload = ContentFile(data or b"", name=f"chek.{ext}")
+    error = check_receipt(upload) if data else "Faylni yuklab bo'lmadi. Qayta yuboring."
+    if error:
+        telegram_bot.send(chat_id, error)
+        return True
+    claim(d, upload)
+    telegram_bot.send(chat_id, f"✅ Chek qabul qilindi: <b>{som(d.amount)} so'm</b>. Rahmat!\n\n"
+                               "Kartaga tushgani tekshirilgach, shu yerga xabar keladi va ismingiz homiylar "
+                               "ro'yxatida chiqadi.")
+    return True
+
+
+def _download_file(file_id):
+    import urllib.request
+    from django.conf import settings
+    info = telegram_bot.call("getFile", file_id=file_id)
+    path = (info or {}).get("file_path")
+    if not path or not settings.TELEGRAM_BOT_TOKEN:
+        return None
+    url = f"https://api.telegram.org/file/bot{settings.TELEGRAM_BOT_TOKEN}/{path}"
+    try:
+        with urllib.request.urlopen(url, timeout=15) as resp:
+            return resp.read(RECEIPT_MAX + 1)
+    except Exception as exc:
+        logger.warning("Receipt download failed: %s", type(exc).__name__)
+        return None

@@ -1361,6 +1361,9 @@ class ReminderSettings(models.Model):
     birthdays_enabled = models.BooleanField("Tug'ilgan kunlar", default=True)
     # Reminders in a row the user pressed nothing on; three → fewer a week.
     ignored_streak = models.PositiveSmallIntegerField(default=0)
+    # The last time a reminder carried the «bot works thanks to sponsors»
+    # line: at most once a month.
+    homiylik_noted_at = models.DateTimeField(null=True, blank=True)
     invited_at = models.DateTimeField("Bot taklif qilgan", null=True, blank=True)
     enabled_at = models.DateTimeField(null=True, blank=True)
     updated_at = models.DateTimeField(auto_now=True)
@@ -1455,11 +1458,18 @@ class Donation(models.Model):
     provider = models.CharField(max_length=20, default="karta")   # karta (manual) / click / admin
     provider_txn_id = models.CharField(max_length=100, null=True, blank=True, unique=True)
     note = models.CharField("Izoh (admin uchun)", max_length=300, blank=True)
+    # The transfer screenshot the donor attaches with «To'ladim». Under
+    # people/, which nginx never serves: staff open it through the panel.
+    receipt = models.FileField("Chek", upload_to="people/cheklar/%Y/%m/", blank=True)
     created_at = models.DateTimeField(auto_now_add=True)
     claimed_at = models.DateTimeField(null=True, blank=True)
     paid_at = models.DateTimeField(null=True, blank=True, db_index=True)
     confirmed_by = models.ForeignKey(settings.AUTH_USER_MODEL, null=True, blank=True, on_delete=models.SET_NULL,
                                      related_name="+")
+    # Telegram username or channel the donor asked to show next to their
+    # name (without @), so people who see it can follow them.
+    promo = models.CharField("Telegram (reklama uchun)", max_length=40, blank=True)
+    updated_at = models.DateTimeField(auto_now=True)
 
     class Meta:
         ordering = ["-created_at"]
@@ -1485,6 +1495,10 @@ class Donation(models.Model):
     def region_short(self):
         return (self.region or "").replace(" viloyati", "").replace(" Respublikasi", "")
 
+    @property
+    def promo_url(self):
+        return f"https://t.me/{self.promo}" if self.promo and not self.is_anonymous else ""
+
 
 class Sponsor(models.Model):
     """Everyone who has given: their total and, for the first fifty, the
@@ -1498,6 +1512,7 @@ class Sponsor(models.Model):
     first_donation_at = models.DateTimeField()
     total_amount = models.PositiveIntegerField(default=0)
     is_anonymous = models.BooleanField(default=False)
+    promo = models.CharField("Telegram (reklama uchun)", max_length=40, blank=True)
 
     class Meta:
         ordering = ["founder_number", "first_donation_at"]
@@ -1512,5 +1527,33 @@ class Sponsor(models.Model):
         return "Bir homiy" if self.is_anonymous else (self.name or "Bir homiy")
 
     @property
+    def promo_url(self):
+        return f"https://t.me/{self.promo}" if self.promo and not self.is_anonymous else ""
+
+    @property
     def badge(self):
         return f"Asoschi homiy #{self.founder_number}" if self.founder_number else "Homiy"
+
+
+class CashEntry(models.Model):
+    """Money in or out of the sponsorship card that is not a donation:
+    the server bill, a bank fee, the owner topping it up. Balance =
+    paid donations + «kirim» − «chiqim» (admin panel → Homiylik)."""
+
+    KIND_CHOICES = [("out", "Chiqim (xarajat)"), ("in", "Kirim (donatdan tashqari)")]
+    kind = models.CharField("Turi", max_length=3, choices=KIND_CHOICES, default="out")
+    amount = models.PositiveIntegerField("Summa (so'm)")
+    title = models.CharField("Nima uchun", max_length=150)
+    happened_on = models.DateField("Sana", default=timezone.localdate)
+    created_by = models.ForeignKey(settings.AUTH_USER_MODEL, null=True, blank=True, on_delete=models.SET_NULL,
+                                   related_name="+")
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ["-happened_on", "-pk"]
+        verbose_name = "Kassa yozuvi"
+        verbose_name_plural = "Kassa"
+
+    def __str__(self):
+        sign = "−" if self.kind == "out" else "+"
+        return f"{sign}{self.amount} — {self.title}"

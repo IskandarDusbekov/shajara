@@ -1126,3 +1126,7 @@ html:not(.app-light) .pd-when { color: #e9c869; border-color: rgba(201,162,39,.3
   .qs-seg span { width: 100%; justify-content: center; box-sizing: border-box; }
 }
 @media (max-width: 340px) { .qs-row { grid-template-columns: 1fr; } }
+
+/* One quiet homiylik line under the download options (shajara/homiylik.py may_nudge). */
+.export-homiylik { margin-top: 10px; padding-top: 10px; border-top: 1px dashed currentColor; border-color: rgba(127, 127, 127, 0.25); }
+.export-homiylik a { color: inherit; font-weight: 700; }

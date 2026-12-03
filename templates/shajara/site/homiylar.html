@@ -16,7 +16,7 @@
     <h2 class="h3 hy-section-title">Asoschi homiylar <span class="hy-muted">{{ founders|length }} / {{ p.founder_seats }}</span></h2>
     <ol class="hy-founders">
       {% for s in founders %}
-      <li class="hy-founder"><span class="hy-founder-no">#{{ s.founder_number }}</span><span class="hy-founder-name">{{ s.public_name }}</span></li>
+      <li class="hy-founder"><span class="hy-founder-no">#{{ s.founder_number }}</span><span class="hy-founder-name">{{ s.public_name }}</span>{% if s.promo_url %}<a class="hy-promo" style="margin-left:0" href="{{ s.promo_url }}" target="_blank" rel="noopener nofollow ugc">@{{ s.promo }}</a>{% endif %}</li>
       {% endfor %}
       {% for _ in empty_seats %}
       <li class="hy-founder is-empty"><span class="hy-founder-no">#{{ founders|length|add:forloop.counter }}</span><span class="hy-founder-name">bo'sh joy</span></li>
@@ -29,7 +29,7 @@
       <ul class="hy-donors">
         {% for d in m.donations %}
         <li class="hy-donor">
-          <span class="hy-donor-name">{{ d.public_name }}{% if not d.is_anonymous %}{% if d.family_name %} · {{ d.family_name }}{% endif %}{% if d.region_short %}, {{ d.region_short }}{% endif %}{% endif %}</span>
+          <span class="hy-donor-name">{{ d.public_name }}{% if not d.is_anonymous %}{% if d.family_name %} · {{ d.family_name }}{% endif %}{% if d.region_short %}, {{ d.region_short }}{% endif %}{% endif %}</span>{% if d.promo_url %}<a class="hy-promo" href="{{ d.promo_url }}" target="_blank" rel="noopener nofollow ugc">@{{ d.promo }}</a>{% endif %}
           {% if d.pk == m.first.pk %}<span class="hy-tag">🌅 Oyning ilk homiysi</span>{% endif %}
         </li>
         {% endfor %}

@@ -27,6 +27,7 @@ urlpatterns = [
     path("homiylik/", homiylik_views.donate_view, name="homiylik"),
     path("homiylik/<int:pk>/", homiylik_views.pay_view, name="homiylik_pay"),
     path("homiylik/<int:pk>/bekor/", homiylik_views.cancel_view, name="homiylik_cancel"),
+    path("homiylik/<int:pk>/holat/", homiylik_views.status_view, name="homiylik_status"),
     path("homiylar/", homiylik_views.honor_view, name="homiylar"),
     path("eng-katta-shajaralar/<treekey:tree_key>/rahmat/", views.toggle_gratitude_public_view, name="top_trees_gratitude"),
     path("kirish/", views.ShajaraLoginView.as_view(), name="login"),

@@ -87,6 +87,18 @@
 .hy-field input, .hy-field select { width: 100%; padding: 12px 14px; border-radius: 12px; border: 1.5px solid var(--hy-line); background: #fff;
   font: 500 1rem/1.3 inherit; font-family: inherit; color: var(--hy-text); }
 .hy-field input:focus, .hy-field select:focus { outline: none; border-color: var(--hy-green); box-shadow: 0 0 0 3px rgba(47, 138, 85, .15); }
+.hy-hint { font-weight: 500; font-size: .82rem; color: var(--hy-muted); }
+.hy-who { border: 1.5px solid var(--hy-line); border-radius: 12px; background: var(--hy-paper); }
+.hy-who summary { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 12px 14px;
+  cursor: pointer; list-style: none; }
+.hy-who summary::-webkit-details-marker { display: none; }
+.hy-who-name { font-weight: 700; color: var(--hy-ink); min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.hy-who-edit { font-size: .85rem; font-weight: 700; color: var(--hy-green); text-decoration: underline; white-space: nowrap; }
+.hy-who[open] summary { border-bottom: 1px solid var(--hy-line); }
+.hy-who[open] .hy-who-edit { visibility: hidden; }
+.hy-who-body { display: grid; gap: 14px; padding: 14px; }
+.hy-promo { margin-left: 6px; font-weight: 600; color: #2a7bbf !important; text-decoration: none; white-space: nowrap; }
+.hy-promo:hover { text-decoration: underline; }
 .hy-check { display: flex; align-items: flex-start; gap: 10px; font-size: .92rem; color: var(--hy-text); cursor: pointer; }
 .hy-check input { width: 18px; height: 18px; margin-top: 2px; accent-color: var(--hy-ink); }
 .hy-error { margin: 0; padding: 10px 14px; border-radius: 10px; background: #fbe9e5; color: #8a2f1c; font-size: .9rem; }
@@ -97,6 +109,19 @@
 .hy-cardbox { display: flex; align-items: center; gap: 10px; padding: 14px 16px; border-radius: 14px; background: var(--hy-paper); border: 1.5px dashed var(--hy-line); }
 .hy-cardno { flex: 1; font: 700 1.25rem/1.2 ui-monospace, "SFMono-Regular", Menlo, monospace; letter-spacing: .06em; color: var(--hy-ink); }
 .hy-copy { padding: 9px 14px; border: 0; border-radius: 10px; background: var(--hy-ink); color: #fff; font-weight: 700; cursor: pointer; }
+.hy-tg-btn { background: #229ed9 !important; box-shadow: 0 10px 24px -12px rgba(34, 158, 217, .8) !important; }
+.hy-tg-btn:hover { background: #1b8cc2 !important; }
+.hy-or { display: flex; align-items: center; gap: 10px; margin: 0 0 12px; color: var(--hy-muted); font-size: .85rem; }
+.hy-or::before, .hy-or::after { content: ""; flex: 1; height: 1px; background: var(--hy-line); }
+.hy-drop { position: relative; display: flex; align-items: center; gap: 12px; padding: 14px 16px; border-radius: 14px;
+  border: 1.5px dashed #b9cdb0; background: var(--hy-paper); cursor: pointer; }
+.hy-drop:hover { border-color: var(--hy-green); }
+.hy-drop input { position: absolute; inset: 0; opacity: 0; cursor: pointer; }
+.hy-drop:focus-within { outline: 3px solid var(--hy-gold-bright); outline-offset: 2px; }
+.hy-drop-ic { font-size: 1.6rem; }
+.hy-drop-text { display: grid; gap: 2px; min-width: 0; }
+.hy-drop-text b { color: var(--hy-ink); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.hy-drop-text small { color: var(--hy-muted); font-size: .84rem; }
 .hy-cancel { margin-top: 14px; text-align: center; }
 .hy-cancel button { border: 0; background: none; color: var(--hy-muted); font-size: .88rem; text-decoration: underline; cursor: pointer; }
 

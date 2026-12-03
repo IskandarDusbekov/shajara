@@ -1,4 +1,4 @@
-{% load static %}
+{% load static site %}
 {% comment %}
 The pan/zoom board, shared by the Xarita (editable) and Sof ko'rinish (read
 only) pages. Generation names live on each card rather than as row captions,
@@ -240,6 +240,7 @@ because a caption would stay behind when a card is dragged away from it.
     </div>
     <p class="export-note">Har bir nusxada tekshirish kodi va QR bo'ladi — uni ochgan kishi hujjat haqiqiyligini tekshira oladi.{% if can_edit %} Rasm taklif havolasini ulashganda ko'rinish sifatida ham saqlanadi.{% endif %}</p>
     <p class="export-status" id="export-status" role="status" hidden></p>
+    {% homiylik_nudge as hy_nudge %}{% if hy_nudge %}<p class="export-note export-homiylik">💚 Yuklab olish bepul. Sayt serveri homiylar yordamida ishlaydi. <a href="{% url 'homiylik' %}">Homiy bo'lish</a></p>{% endif %}
   </div>
   {% endif %}
 
