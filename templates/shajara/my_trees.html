@@ -129,6 +129,7 @@
     <a class="pf-btn pf-btn-primary mt-new" data-tour="start-fam" href="{% url 'tree_create' %}">{% include "shajara/_icon.html" with name="plus" %}Yangi shajara</a>
     <p class="mt-sub">Shajarangizni oching — yangi qarindosh qo'shing yoki havola orqali boshqalarni taklif qiling.</p>
   </header>
+  <div class="mt-homiylik">{% homiylik_bar compact=True %}</div>
 
   {% if trees or shared_trees or kind %}
   <nav class="pf-tabs mt-tabs" aria-label="Shajara turi">
@@ -208,6 +209,5 @@
     <a class="mt-restore" href="{% url 'tree_import_create' %}">{% include "shajara/_icon.html" with name="upload" %}Arxiv faylidan tiklash</a>
   </section>
   {% endif %}
-  <div class="mt-section">{% homiylik_bar compact=True %}</div>
 </main>
 {% endblock %}

@@ -29,14 +29,16 @@ def homiylik_bar(context, compact=False):
     """The monthly bar with the latest donations, for the landing page and
     «Shajaralarim». Shows nothing until homiylik is switched on (staff see a
     preview on the landing page)."""
-    from ..homiylik import FOUNDER_SEATS, may_nudge, progress, visible_to
+    from ..homiylik import FOUNDER_SEATS, gave_this_month, progress, visible_to
     request = context.get("request")
     user = getattr(request, "user", None)
-    # Inside the app (compact) only when a nudge is welcome: not in the first
-    # week, not to someone who already gave this month, not once it is full.
-    if not (may_nudge(user) if compact else visible_to(user)):
+    if not visible_to(user):
         return {"show": False}
-    return {"show": True, "p": progress(), "compact": compact, "seats": FOUNDER_SEATS}
+    p = progress()
+    # Inside the app: always in sight, but once they gave this month (or the
+    # month is covered) only a slim line with the total, no ask.
+    slim = compact and (p["completed"] or gave_this_month(user, p))
+    return {"show": True, "p": p, "compact": compact, "slim": slim, "seats": FOUNDER_SEATS}
 
 
 @register.filter

@@ -351,8 +351,14 @@ def may_nudge(user, p=None):
     p = p or progress()
     if p["completed"]:
         return False
-    month = p["month"]
-    return not _paid_in(month, _next_month(month)).filter(user=user).exists()
+    return not gave_this_month(user, p)
+
+
+def gave_this_month(user, p=None):
+    if not getattr(user, "is_authenticated", False):
+        return False
+    month = (p or progress())["month"]
+    return _paid_in(month, _next_month(month)).filter(user=user).exists()
 
 
 def add_manual(admin, amount, display_name, region="", family_name="", is_anonymous=False, user=None, note="",

@@ -1,8 +1,15 @@
 {% load site assets %}{% if show %}
 <link rel="stylesheet" href="{% static_v 'css/homiylik.css' %}">
+{% if slim %}
+<a class="hy-card hy-slim" href="{% url 'homiylar' %}" aria-label="Homiylar: bu oy {{ p.total|som }} so'm yig'ildi">
+  <span class="hy-slim-text">💚 {% if p.completed %}{{ p.month_name|capfirst }} xarajati yopildi. Rahmat!{% else %}Rahmat, siz bu oy homiysiz{% endif %}</span>
+  <span class="hy-slim-bar" aria-hidden="true"><i class="{% if p.completed %}is-full{% endif %}" style="width: {{ p.percent }}%"></i></span>
+  <span class="hy-slim-nums"><b>{{ p.total|som }}</b> / {{ p.goal|som }} so'm</span>
+</a>
+{% else %}
 <section class="hy-card{% if compact %} hy-compact{% endif %}" aria-labelledby="hy-bar-title">
   <div class="hy-head">
-    <div>
+    <div class="hy-head-text">
       <p class="hy-eyebrow">Server xarajati: {{ p.goal|som }} so'm / oy</p>
       <h2 class="hy-title" id="hy-bar-title">{% if p.completed %}{{ p.month_name|capfirst }} oyining xarajati to'liq yopildi. Rahmat, homiylar!{% else %}Oilangiz xotirasi saqlanib qolishiga yordam bering{% endif %}</h2>
     </div>
@@ -17,6 +24,7 @@
     {% endfor %}
   </ul>
   {% endif %}
-  <p class="hy-foot">Shajara tuzish bepul va bepul qoladi. Birinchi {{ seats }} homiy «Asoschi homiy» unvonini oladi{% if p.founders_left %}: <b>{{ p.founders_left }} ta joy qoldi</b>{% else %}: hammasi band{% endif %}. <a href="{% url 'homiylar' %}">Homiylar →</a></p>
+  {% if not compact %}<p class="hy-foot">Shajara tuzish bepul va bepul qoladi. Birinchi {{ seats }} homiy «Asoschi homiy» unvonini oladi{% if p.founders_left %}: <b>{{ p.founders_left }} ta joy qoldi</b>{% else %}: hammasi band{% endif %}. <a href="{% url 'homiylar' %}">Homiylar →</a></p>{% endif %}
 </section>
+{% endif %}
 {% endif %}

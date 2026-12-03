@@ -3182,9 +3182,15 @@ class HomiylikTests(TestCase):
         self.assertIn("███████░░░ 180 000 / 250 000", self.texts(55)[-1])
         self.assertContains(self.client.get(reverse("landing")), "180 000")
         self.client.force_login(self.user)
-        self.assertNotContains(self.client.get(reverse("my_trees")), "Homiy bo'lish")     # first week
-        self.old_user()
-        self.assertContains(self.client.get(reverse("my_trees")), "Homiy bo'lish")
+        self.assertNotContains(self.client.get(reverse("my_trees")), "Homiy bo'lish")     # no tree yet: start first
+        Tree.objects.create(owner=self.user, root_person=person("Akmal"), name="Akmallar")
+        page = self.client.get(reverse("my_trees"))
+        self.assertContains(page, "Homiy bo'lish")                                       # always in sight
+        self.assertNotContains(page, "hy-slim")
+        homiylik.add_manual(self.admin, 5_000, "Akmal", user=self.user)
+        page = self.client.get(reverse("my_trees"))
+        self.assertContains(page, "Rahmat, siz bu oy homiysiz")                          # gave: slim line only
+        self.assertNotContains(page, "Homiy bo'lish")
 
     def old_user(self):
         import datetime

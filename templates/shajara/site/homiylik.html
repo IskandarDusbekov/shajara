@@ -22,14 +22,19 @@
           {% include "shajara/_homiylik_meter.html" %}
           {% if p.completed and p.closer %}<p class="hy-note">Oxirgi qismni <b>{{ p.closer.public_name }}</b> yopdi. 💚</p>{% endif %}
           {% if p.first %}<p class="hy-note">🌅 {{ p.month_name|capfirst }}ning ilk homiysi: <b>{{ p.first.public_name }}</b>{% if p.first.region_short and not p.first.is_anonymous %}, {{ p.first.region_short }}{% endif %}</p>{% endif %}
+        </section>
+
+        <section class="hy-card hy-feed-card" aria-labelledby="hy-recent">
+          <h2 class="hy-title" id="hy-recent">So'nggi homiylar</h2>
           {% if p.feed %}
-          <h3 class="hy-sub">So'nggi homiylar</h3>
           <ul class="hy-feed">
             {% for d in p.feed %}
             <li><span class="hy-feed-name">{{ d.public_name }}{% if d.region_short and not d.is_anonymous %}, {{ d.region_short }}{% endif %}{% if d.promo_url %}<a class="hy-promo" href="{{ d.promo_url }}" target="_blank" rel="noopener nofollow ugc">@{{ d.promo }}</a>{% endif %}</span>
               <span class="hy-feed-amt">{{ d.amount|som }} so'm</span><time class="hy-feed-time" datetime="{{ d.paid_at|date:'c' }}">{{ d.paid_at|qachon }}</time></li>
             {% endfor %}
           </ul>
+          {% else %}
+          <p class="hy-text">Bu oy hali hech kim yo'q. Birinchi bo'lib ismingiz shu yerda chiqsin.</p>
           {% endif %}
           <p class="hy-foot"><a href="{% url 'homiylar' %}">Barcha homiylar va Asoschi homiylar →</a></p>
         </section>
