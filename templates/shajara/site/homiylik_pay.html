@@ -1,0 +1,65 @@
+{% extends "shajara/site/_base.html" %}
+{% load site assets %}
+{% block title %}Homiylik to'lovi — e-Shajara{% endblock %}
+{% block robots %}noindex, nofollow{% endblock %}
+{% block head %}<link rel="stylesheet" href="{% static_v 'css/homiylik.css' %}">{% endblock %}
+{% block main %}
+<section class="section hy-page">
+  <div class="wrap hy-narrow">
+    <a class="hy-back" href="{% url 'homiylik' %}">← Homiylik</a>
+    <section class="hy-card">
+      {% if d.status == "pending" %}
+      <p class="hy-eyebrow">Homiylik · {{ d.amount|som }} so'm</p>
+      <h1 class="hy-title">Ikki qadam qoldi</h1>
+      <ol class="hy-steps">
+        <li>
+          <p class="hy-step-title">Shu kartaga <b>{{ d.amount|som }} so'm</b> o'tkazing</p>
+          {% if card %}
+          <div class="hy-cardbox">
+            <code class="hy-cardno" id="hy-card">{{ card }}</code>
+            <button class="hy-copy" type="button" data-copy="{{ card }}">Nusxalash</button>
+          </div>
+          {% if card_owner %}<p class="hy-small">Karta egasi: {{ card_owner }}</p>{% endif %}
+          {% else %}
+          <p class="hy-error">Karta raqami hali kiritilmagan. Birozdan keyin qayta urinib ko'ring.</p>
+          {% endif %}
+        </li>
+        <li>
+          <p class="hy-step-title">O'tkazgach, shu tugmani bosing</p>
+          <form method="post">{% csrf_token %}
+            <button class="btn btn-primary btn-block btn-lg" type="submit"{% if not card %} disabled{% endif %}>✅ To'ladim</button>
+          </form>
+        </li>
+      </ol>
+      <p class="hy-small">Pul tushgani tekshirilgach (odatda bir necha soat ichida), ismingiz homiylar ro'yxatida chiqadi va Telegram'ga xabar keladi. Click orqali to'lov tez orada qo'shiladi.</p>
+      <form method="post" action="{% url 'homiylik_cancel' d.pk %}" class="hy-cancel">{% csrf_token %}<button type="submit">Bekor qilish</button></form>
+      {% elif d.status == "claimed" %}
+      <p class="hy-eyebrow">Homiylik · {{ d.amount|som }} so'm</p>
+      <h1 class="hy-title">Rahmat! To'lovingiz tekshirilmoqda</h1>
+      <p class="hy-text">Kartaga tushgani ko'rilgach, donatingiz tasdiqlanadi: ismingiz homiylar ro'yxatida chiqadi va Telegram'ga rahmat xabari keladi.</p>
+      <a class="btn btn-outline btn-block" href="{% url 'homiylik' %}">Homiylik sahifasiga qaytish</a>
+      {% elif d.status == "paid" %}
+      <p class="hy-eyebrow">Homiylik · {{ d.amount|som }} so'm</p>
+      <h1 class="hy-title">💚 Rahmat, {{ d.public_name }}!</h1>
+      <p class="hy-text">Donatingiz qabul qilindi. Oilalar xotirasi saqlanib qolishiga hissa qo'shdingiz.</p>
+      {% if sponsor %}<p class="hy-badge">🏅 <b>{{ sponsor.badge }}</b> · jami {{ sponsor.total_amount|som }} so'm</p>{% endif %}
+      <a class="btn btn-primary btn-block" href="{% url 'homiylar' %}">Homiylar ro'yxati</a>
+      {% else %}
+      <h1 class="hy-title">To'lov topilmadi</h1>
+      <p class="hy-text">Bu donat tasdiqlanmadi ({{ d.get_status_display|lower }}). Xato bo'lgan deb o'ylasangiz, admin bilan bog'laning.</p>
+      <a class="btn btn-outline btn-block" href="{% url 'homiylik' %}">Homiylik sahifasi</a>
+      {% endif %}
+    </section>
+  </div>
+</section>
+{% endblock %}
+{% block scripts %}
+<script>
+document.querySelectorAll("[data-copy]").forEach(function (b) {
+  b.addEventListener("click", function () {
+    var done = function () { b.textContent = "Nusxalandi ✓"; setTimeout(function () { b.textContent = "Nusxalash"; }, 1800); };
+    if (navigator.clipboard) navigator.clipboard.writeText(b.dataset.copy.replace(/\s+/g, "")).then(done);
+  });
+});
+</script>
+{% endblock %}

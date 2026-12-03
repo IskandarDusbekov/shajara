@@ -2,6 +2,7 @@ from django.urls import path
 
 from . import admin_config as cf
 from . import admin_content as ct
+from . import admin_homiylik as hm
 from . import admin_messaging as m
 from . import admin_stats as st
 from . import admin_trees as tr
@@ -20,6 +21,8 @@ urlpatterns = [
     path("xabarlar/<int:pk>/", m.broadcast_detail, name="broadcast_detail"),
     path("eslatmalar/", m.reminders, name="reminders"),
     path("elonlar/", m.announcement_list, name="announcements"),
+    path("homiylik/", hm.donation_list, name="donations"),
+    path("homiylik/<int:pk>/", hm.donation_action, name="donation_action"),
     path("elonlar/yangi/", m.announcement_edit, name="announcement_new"),
     path("elonlar/<int:pk>/", m.announcement_edit, name="announcement_edit"),
     path("telegram/", v.telegram_users, name="telegram_users"),

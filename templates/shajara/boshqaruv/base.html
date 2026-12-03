@@ -60,6 +60,11 @@
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="14" rx="2"/><path d="M3 9h18M8 13h8"/></svg>
         <span>Saytdagi e'lonlar</span>
       </a>
+      <a class="adm-nav-item{% if section == 'donations' %} is-current{% endif %}" href="{% url 'boshqaruv:donations' %}">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 20.5l-1.3-1.2C6 15.1 3 12.4 3 9.1 3 6.5 5 4.5 7.5 4.5c1.6 0 3.2.8 4.5 2.2 1.3-1.4 2.9-2.2 4.5-2.2C19 4.5 21 6.5 21 9.1c0 3.3-3 6-7.7 10.2z"/></svg>
+        <span>Homiylik</span>
+        {% if adm_claimed_donations %}<span class="adm-nav-count">{{ adm_claimed_donations }}</span>{% endif %}
+      </a>
 
       <p class="adm-side-group">Tahlil</p>
       <a class="adm-nav-item{% if section == 'unified' %} is-current{% endif %}" href="{% url 'boshqaruv:unified' %}">

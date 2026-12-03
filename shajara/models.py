@@ -791,6 +791,8 @@ ACTIVITY_CHOICES = [
     ("admin_announcement", "Admin: saytdagi e'lonni o'zgartirdi"),
     ("admin_reminders", "Admin: eslatma sozlamalarini o'zgartirdi"),
     ("admin_config", "Admin: sayt sozlamalarini o'zgartirdi"),
+    ("donation_claim", "Donat: «to'ladim» dedi"),
+    ("admin_donation", "Admin: donatni tasdiqladi yoki o'zgartirdi"),
 ]
 
 
@@ -1424,3 +1426,91 @@ class ReminderLog(models.Model):
         ordering = ["-sent_at"]
         verbose_name = "Eslatma"
         verbose_name_plural = "Eslatmalar"
+
+
+# ------------------------------------------------------------- Homiylik --
+# shajara/homiylik.py: the monthly server cost covered openly by sponsors.
+
+DONATION_STATUS_CHOICES = [
+    ("pending", "To'lanmagan"),        # form filled, nothing paid yet
+    ("claimed", "Tekshirilmoqda"),     # the donor says they paid; admin checks
+    ("paid", "To'langan"),
+    ("rejected", "Rad etilgan"),       # no money arrived
+    ("refunded", "Qaytarilgan"),
+]
+
+
+class Donation(models.Model):
+    """One donation. Only «paid» ones count anywhere on the site; a fake
+    payment or a made-up name is never added."""
+
+    user = models.ForeignKey(settings.AUTH_USER_MODEL, null=True, blank=True, on_delete=models.SET_NULL,
+                             related_name="donations")
+    amount = models.PositiveIntegerField("Summa (so'm)")
+    display_name = models.CharField("Ism", max_length=100, blank=True)
+    region = models.CharField("Viloyat", max_length=60, blank=True, choices=REGION_CHOICES)
+    family_name = models.CharField("Oila", max_length=100, blank=True, help_text="Masalan: Toshmatovlar oilasi")
+    is_anonymous = models.BooleanField("Ismim ko'rsatilmasin", default=False)
+    status = models.CharField(max_length=10, choices=DONATION_STATUS_CHOICES, default="pending", db_index=True)
+    provider = models.CharField(max_length=20, default="karta")   # karta (manual) / click / admin
+    provider_txn_id = models.CharField(max_length=100, null=True, blank=True, unique=True)
+    note = models.CharField("Izoh (admin uchun)", max_length=300, blank=True)
+    created_at = models.DateTimeField(auto_now_add=True)
+    claimed_at = models.DateTimeField(null=True, blank=True)
+    paid_at = models.DateTimeField(null=True, blank=True, db_index=True)
+    confirmed_by = models.ForeignKey(settings.AUTH_USER_MODEL, null=True, blank=True, on_delete=models.SET_NULL,
+                                     related_name="+")
+
+    class Meta:
+        ordering = ["-created_at"]
+        verbose_name = "Donat"
+        verbose_name_plural = "Donatlar"
+
+    def __str__(self):
+        return f"{self.public_name} — {self.amount} so'm ({self.get_status_display()})"
+
+    def save(self, *args, **kwargs):
+        if not self.provider_txn_id:
+            self.provider_txn_id = None    # unique: many empty ones must be NULL, not ""
+        super().save(*args, **kwargs)
+
+    @property
+    def public_name(self):
+        """How the donor appears on the site."""
+        if self.is_anonymous:
+            return "Bir homiy"
+        return self.display_name or (self.user.first_name if self.user else "") or "Bir homiy"
+
+    @property
+    def region_short(self):
+        return (self.region or "").replace(" viloyati", "").replace(" Respublikasi", "")
+
+
+class Sponsor(models.Model):
+    """Everyone who has given: their total and, for the first fifty, the
+    founder number they keep for ever (it survives even the account being
+    deleted: user becomes NULL, the name stays)."""
+
+    user = models.OneToOneField(settings.AUTH_USER_MODEL, null=True, blank=True, on_delete=models.SET_NULL,
+                                related_name="sponsor")
+    name = models.CharField(max_length=100, blank=True)
+    founder_number = models.PositiveSmallIntegerField("Asoschi homiy raqami", null=True, blank=True, unique=True)
+    first_donation_at = models.DateTimeField()
+    total_amount = models.PositiveIntegerField(default=0)
+    is_anonymous = models.BooleanField(default=False)
+
+    class Meta:
+        ordering = ["founder_number", "first_donation_at"]
+        verbose_name = "Homiy"
+        verbose_name_plural = "Homiylar"
+
+    def __str__(self):
+        return f"{self.public_name}{f' (Asoschi #{self.founder_number})' if self.founder_number else ''}"
+
+    @property
+    def public_name(self):
+        return "Bir homiy" if self.is_anonymous else (self.name or "Bir homiy")
+
+    @property
+    def badge(self):
+        return f"Asoschi homiy #{self.founder_number}" if self.founder_number else "Homiy"

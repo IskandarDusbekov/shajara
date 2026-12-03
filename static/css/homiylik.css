@@ -1,0 +1,130 @@
+/* Homiylik: the monthly bar, the donate / pay / honour pages.
+   Used on the public site and inside the app («Shajaralarim»), so it brings
+   its own colours instead of relying on either stylesheet. */
+.hy-card, .hy-page {
+  --hy-ink: #0d3d26;
+  --hy-ink-2: #13502f;
+  --hy-text: #1c2a25;
+  --hy-muted: #5d6b65;
+  --hy-line: #dfe8d4;
+  --hy-paper: #f8fbf4;
+  --hy-gold: #c99a2e;
+  --hy-gold-bright: #e9c869;
+  --hy-gold-soft: #f6ecd0;
+  --hy-green: #2f8a55;
+  --hy-carry: #a9d2b6;
+  --hy-radius: 18px;
+}
+
+.hy-card { background: #fff; border: 1px solid var(--hy-line); border-radius: var(--hy-radius); padding: 24px;
+  box-shadow: 0 1px 2px rgba(13, 61, 38, .06), 0 10px 30px -18px rgba(13, 61, 38, .25); color: var(--hy-text); }
+.hy-card + .hy-card { margin-top: 18px; }
+.hy-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 16px; flex-wrap: wrap; }
+.hy-eyebrow { margin: 0 0 6px; font-size: .78rem; font-weight: 700; letter-spacing: .1em; text-transform: uppercase; color: var(--hy-gold); }
+.hy-title { margin: 0 0 14px; font-family: "Fraunces", Georgia, serif; font-weight: 600; font-size: 1.35rem; line-height: 1.25; color: var(--hy-ink); }
+.hy-head .hy-title { margin-bottom: 0; }
+.hy-sub { margin: 20px 0 8px; font-size: .95rem; font-weight: 700; color: var(--hy-ink); }
+.hy-text { margin: 0 0 14px; color: var(--hy-muted); line-height: 1.6; }
+.hy-note { margin: 10px 0 0; font-size: .93rem; color: var(--hy-text); }
+.hy-small { margin: 12px 0 0; font-size: .85rem; line-height: 1.55; color: var(--hy-muted); }
+.hy-muted { font-family: system-ui, sans-serif; font-size: .9rem; font-weight: 500; color: var(--hy-muted); }
+.hy-btn { display: inline-flex; align-items: center; padding: 11px 18px; border-radius: 999px; background: var(--hy-ink);
+  color: #fff !important; font-weight: 700; font-size: .92rem; text-decoration: none; white-space: nowrap;
+  box-shadow: 0 10px 24px -12px rgba(13, 61, 38, .7); }
+.hy-btn:hover { background: var(--hy-ink-2); }
+
+/* the bar */
+.hy-meter { margin-top: 16px; }
+.hy-bar { position: relative; height: 14px; border-radius: 999px; background: #eef3e8; overflow: hidden;
+  box-shadow: inset 0 1px 2px rgba(13, 61, 38, .08); }
+.hy-bar-fill, .hy-bar-carry { position: absolute; inset: 0 auto 0 0; border-radius: inherit; }
+.hy-bar-fill { background: linear-gradient(90deg, var(--hy-green), var(--hy-ink)); transition: width .6s ease; }
+.hy-bar-fill.is-full { background: linear-gradient(90deg, var(--hy-gold), var(--hy-gold-bright)); }
+.hy-bar-carry { background: var(--hy-carry); border-right: 2px solid #fff; }
+.hy-nums { display: flex; align-items: baseline; gap: 8px; margin: 10px 0 0; color: var(--hy-muted); font-size: .95rem; }
+.hy-nums b { font-size: 1.25rem; color: var(--hy-ink); font-variant-numeric: tabular-nums; }
+.hy-pct { margin-left: auto; font-weight: 700; color: var(--hy-ink); }
+.hy-carry-note { display: flex; align-items: center; gap: 8px; margin: 6px 0 0; font-size: .85rem; color: var(--hy-muted); }
+.hy-swatch { width: 12px; height: 12px; border-radius: 3px; background: var(--hy-carry); }
+
+/* feed */
+.hy-feed { list-style: none; margin: 16px 0 0; padding: 0; border-top: 1px solid var(--hy-line); }
+.hy-feed li { display: flex; align-items: baseline; gap: 10px; padding: 9px 0; border-bottom: 1px solid var(--hy-line); font-size: .93rem; }
+.hy-feed-name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 600; }
+.hy-feed-amt { font-weight: 700; color: var(--hy-ink); font-variant-numeric: tabular-nums; white-space: nowrap; }
+.hy-feed-time { min-width: 92px; text-align: right; font-size: .82rem; color: var(--hy-muted); white-space: nowrap; }
+.hy-foot { margin: 14px 0 0; font-size: .88rem; color: var(--hy-muted); }
+.hy-foot a, .hy-back { color: var(--hy-ink); font-weight: 700; text-decoration: none; }
+.hy-foot a:hover, .hy-back:hover { text-decoration: underline; }
+.hy-compact { padding: 18px 20px; }
+.hy-compact .hy-title { font-size: 1.1rem; }
+
+/* pages */
+.hy-page { padding-top: 120px; }
+.hy-preview { margin: 0 0 24px; padding: 12px 16px; border-radius: 12px; background: var(--hy-gold-soft); color: #6a4f12; font-weight: 600; font-size: .92rem; }
+.hy-grid { display: grid; grid-template-columns: minmax(0, 1.15fr) minmax(0, 1fr); gap: 24px; align-items: start; }
+.hy-narrow { max-width: 560px; }
+.hy-back { display: inline-block; margin-bottom: 14px; }
+.hy-seats { display: inline-block; padding: 8px 14px; border-radius: 999px; background: var(--hy-gold-soft); color: #6a4f12; font-size: .92rem; }
+.hy-badge { display: inline-block; margin: 0 0 14px; padding: 8px 14px; border-radius: 999px; background: var(--hy-gold-soft); color: #6a4f12; }
+.hy-list { margin: 0; padding-left: 18px; color: var(--hy-muted); line-height: 1.6; }
+.hy-list li + li { margin-top: 8px; }
+.hy-list b { color: var(--hy-text); }
+
+/* form */
+.hy-form { display: grid; gap: 14px; }
+.hy-amounts { display: flex; flex-wrap: wrap; gap: 8px; margin: 0; padding: 0; border: 0; }
+.hy-amounts legend { width: 100%; margin-bottom: 8px; font-size: .88rem; font-weight: 700; color: var(--hy-ink); }
+.hy-chip { position: relative; cursor: pointer; }
+.hy-chip input { position: absolute; opacity: 0; pointer-events: none; }
+.hy-chip span { display: inline-block; padding: 11px 16px; border-radius: 12px; border: 1.5px solid var(--hy-line); background: var(--hy-paper);
+  font-weight: 700; font-variant-numeric: tabular-nums; color: var(--hy-ink); transition: border-color .15s, background .15s; }
+.hy-chip:hover span { border-color: var(--hy-green); }
+.hy-chip input:checked + span { border-color: var(--hy-ink); background: var(--hy-ink); color: #fff; }
+.hy-chip input:focus-visible + span { outline: 3px solid var(--hy-gold-bright); outline-offset: 2px; }
+.hy-field[hidden] { display: none; }
+.hy-field { display: grid; gap: 6px; font-size: .88rem; font-weight: 700; color: var(--hy-ink); }
+.hy-field input, .hy-field select { width: 100%; padding: 12px 14px; border-radius: 12px; border: 1.5px solid var(--hy-line); background: #fff;
+  font: 500 1rem/1.3 inherit; font-family: inherit; color: var(--hy-text); }
+.hy-field input:focus, .hy-field select:focus { outline: none; border-color: var(--hy-green); box-shadow: 0 0 0 3px rgba(47, 138, 85, .15); }
+.hy-check { display: flex; align-items: flex-start; gap: 10px; font-size: .92rem; color: var(--hy-text); cursor: pointer; }
+.hy-check input { width: 18px; height: 18px; margin-top: 2px; accent-color: var(--hy-ink); }
+.hy-error { margin: 0; padding: 10px 14px; border-radius: 10px; background: #fbe9e5; color: #8a2f1c; font-size: .9rem; }
+
+/* pay */
+.hy-steps { margin: 6px 0 0; padding-left: 22px; display: grid; gap: 20px; }
+.hy-step-title { margin: 0 0 10px; font-weight: 600; }
+.hy-cardbox { display: flex; align-items: center; gap: 10px; padding: 14px 16px; border-radius: 14px; background: var(--hy-paper); border: 1.5px dashed var(--hy-line); }
+.hy-cardno { flex: 1; font: 700 1.25rem/1.2 ui-monospace, "SFMono-Regular", Menlo, monospace; letter-spacing: .06em; color: var(--hy-ink); }
+.hy-copy { padding: 9px 14px; border: 0; border-radius: 10px; background: var(--hy-ink); color: #fff; font-weight: 700; cursor: pointer; }
+.hy-cancel { margin-top: 14px; text-align: center; }
+.hy-cancel button { border: 0; background: none; color: var(--hy-muted); font-size: .88rem; text-decoration: underline; cursor: pointer; }
+
+/* honour roll */
+.hy-head-cta { margin-top: 20px; }
+.hy-section-title { display: flex; align-items: baseline; gap: 12px; flex-wrap: wrap; margin: 40px 0 16px; }
+.hy-founders { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(170px, 1fr)); gap: 10px; }
+.hy-founder { display: flex; flex-direction: column; gap: 2px; padding: 14px 16px; border-radius: 14px; background: #fff;
+  border: 1px solid var(--hy-line); box-shadow: 0 1px 2px rgba(13, 61, 38, .05); }
+.hy-founder-no { font-family: "Fraunces", Georgia, serif; font-weight: 700; font-size: 1.15rem; color: var(--hy-gold); }
+.hy-founder-name { font-weight: 600; color: var(--hy-ink); overflow-wrap: anywhere; }
+.hy-founder.is-empty { background: transparent; border-style: dashed; box-shadow: none; }
+.hy-founder.is-empty .hy-founder-no { color: #c9d3c1; }
+.hy-founder.is-empty .hy-founder-name { color: var(--hy-muted); font-weight: 500; }
+.hy-donors { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: 8px 18px; }
+.hy-donor { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; padding: 8px 0; border-bottom: 1px solid var(--hy-line); }
+.hy-donor-name { font-weight: 600; }
+.hy-tag { padding: 3px 9px; border-radius: 999px; background: var(--hy-gold-soft); color: #6a4f12; font-size: .78rem; font-weight: 700; }
+
+@media (max-width: 860px) {
+  .hy-grid { grid-template-columns: minmax(0, 1fr); gap: 16px; }
+  .hy-grid .hy-card { min-width: 0; }
+  /* One column: this month's bar, then the form, then the rest. */
+  .hy-col { display: contents; }
+  .hy-col .hy-card + .hy-card { margin-top: 0; }
+  .hy-form-card { order: 1; }
+  .hy-founders-card { order: 2; }
+  .hy-promise { order: 3; }
+  .hy-page { padding-top: 96px; }
+  .hy-card { padding: 20px; }
+}

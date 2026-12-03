@@ -1,0 +1,9 @@
+{% load site %}<div class="hy-meter">
+  <div class="hy-bar" role="progressbar" aria-label="Bu oy yig'ilgani" aria-valuemin="0" aria-valuemax="{{ p.goal }}" aria-valuenow="{{ p.total }}" aria-valuetext="{{ p.total|som }} so'm, {{ p.goal|som }} so'mdan">
+    <span class="hy-bar-fill{% if p.completed %} is-full{% endif %}" style="width: {{ p.percent }}%"></span>
+    {% if p.carried %}<span class="hy-bar-carry" style="width: {{ p.carried_percent }}%" title="O'tgan oydan o'tgan summa"></span>{% endif %}
+  </div>
+  <p class="hy-nums"><b>{{ p.total|som }}</b> / {{ p.goal|som }} so'm <span class="hy-pct">{{ p.percent }}%</span></p>
+  {% if p.carried %}<p class="hy-carry-note"><i class="hy-swatch" aria-hidden="true"></i>Shundan {{ p.carried|som }} so'm o'tgan oydan o'tgan</p>{% endif %}
+  {% if p.overflow %}<p class="hy-carry-note">Ortgan {{ p.overflow|som }} so'm keyingi oyga o'tadi.</p>{% endif %}
+</div>

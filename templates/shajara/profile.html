@@ -15,6 +15,7 @@
         <p class="pf-kicker">Profil</p>
         <h1 class="pf-h1">{{ request.user.get_full_name|default:request.user.username }}</h1>
         <p class="pf-help" style="margin:2px 0 0;">@{{ request.user.username }} · {{ request.user.date_joined|date:"d.m.Y" }} dan beri</p>
+        {% if sponsor %}<a href="{% url 'homiylar' %}" style="display:inline-block; margin-top:6px; padding:4px 11px; border-radius:999px; background:#f6ecd0; color:#6a4f12; font-size:13px; font-weight:700; text-decoration:none;">🏅 {{ sponsor.badge }}</a>{% endif %}
       </div>
     </div>
   </header>

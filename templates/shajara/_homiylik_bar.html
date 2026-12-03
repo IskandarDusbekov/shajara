@@ -1,0 +1,22 @@
+{% load site assets %}{% if show %}
+<link rel="stylesheet" href="{% static_v 'css/homiylik.css' %}">
+<section class="hy-card{% if compact %} hy-compact{% endif %}" aria-labelledby="hy-bar-title">
+  <div class="hy-head">
+    <div>
+      <p class="hy-eyebrow">Server xarajati: {{ p.goal|som }} so'm / oy</p>
+      <h2 class="hy-title" id="hy-bar-title">{% if p.completed %}{{ p.month_name|capfirst }} oyining xarajati to'liq yopildi. Rahmat, homiylar!{% else %}Oilangiz xotirasi saqlanib qolishiga yordam bering{% endif %}</h2>
+    </div>
+    <a class="hy-btn" href="{% url 'homiylik' %}">Homiy bo'lish</a>
+  </div>
+  {% include "shajara/_homiylik_meter.html" %}
+  {% if not compact and p.feed %}
+  <ul class="hy-feed" aria-label="So'nggi homiylar">
+    {% for d in p.feed|slice:":5" %}
+    <li><span class="hy-feed-name">{{ d.public_name }}{% if d.region_short and not d.is_anonymous %}, {{ d.region_short }}{% endif %}</span>
+      <span class="hy-feed-amt">{{ d.amount|som }} so'm</span><time class="hy-feed-time" datetime="{{ d.paid_at|date:'c' }}">{{ d.paid_at|qachon }}</time></li>
+    {% endfor %}
+  </ul>
+  {% endif %}
+  <p class="hy-foot">Shajara tuzish bepul va bepul qoladi. Birinchi {{ seats }} homiy «Asoschi homiy» unvonini oladi{% if p.founders_left %}: <b>{{ p.founders_left }} ta joy qoldi</b>{% else %}: hammasi band{% endif %}. <a href="{% url 'homiylar' %}">Homiylar →</a></p>
+</section>
+{% endif %}

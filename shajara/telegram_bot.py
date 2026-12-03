@@ -96,6 +96,7 @@ def connect():
                 call("setMyShortDescription", short_description="e-Shajara saytiga kirish va ro'yxatdan o'tish")
                 call("setMyCommands", commands=[
                     {"command": "eslatma", "description": "Yaqinlarni eslash: sozlamalar"},
+                    {"command": "homiylik", "description": "Server xarajati va homiylar"},
                 ])
                 ok, text = True, f"@{me['username']} ulandi"
     SiteSetting.objects.get_or_create(pk=1)
@@ -205,6 +206,11 @@ def handle_update(update):
     if text.startswith("/start"):
         _on_start(chat_id, sender, text[len("/start"):].strip())
         return
+    if text.split("@")[0] == "/homiylik":
+        from . import homiylik
+        if homiylik.is_open():
+            send(chat_id, homiylik.bot_progress_text())
+            return
     if text.split("@")[0] in ("/eslatma", "/yaqinlar"):
         from . import yaqinlar
         yaqinlar.on_command(chat_id, sender)

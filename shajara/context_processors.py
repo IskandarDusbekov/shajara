@@ -15,6 +15,8 @@ def pending_requests(request):
     if request.user.is_staff:
         from .models import MatchCandidate
         context["adm_pending_matches"] = MatchCandidate.objects.filter(status="pending").count()
+        from .models import Donation
+        context["adm_claimed_donations"] = Donation.objects.filter(status="claimed").count()
         match = getattr(request, "resolver_match", None)
         if match and match.namespace == "boshqaruv":
             from .models import UserProfile

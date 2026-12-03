@@ -1,0 +1,99 @@
+{% extends "shajara/boshqaruv/base.html" %}
+{% load site %}
+{% block adm_title %}Homiylik{% endblock %}
+{% block adm_crumb %}Homiylik{% endblock %}
+{% block adm_content %}
+<header class="adm-head">
+  <div>
+    <h1 class="adm-title">Homiylik</h1>
+    <p class="adm-sub">Kartaga tushgan pulni tekshiring va tasdiqlang. Faqat tasdiqlangan donatlar saytda, chiziqda va homiylar ro'yxatida ko'rinadi. Har bir tasdiq faollik jurnaliga yoziladi.</p>
+  </div>
+  <div class="head-actions">
+    <a class="btn" href="{% url 'homiylik' %}" target="_blank" rel="noopener">Sahifani ochish ↗</a>
+    <a class="btn" href="{% url 'boshqaruv:config' %}#homiylik">Sozlamalar</a>
+  </div>
+</header>
+
+{% if not is_open %}<div class="panel" style="margin-bottom:12px;"><b>Sahifa hali yopiq.</b> Saytda chiziq va homiylik sahifasini faqat adminlar ko'radi. Avval 3–5 ta haqiqiy donatni pastda qo'shing, keyin Sozlamalar → Homiylik'da yoqing.</div>{% endif %}
+{% if not card_set %}<div class="panel" style="margin-bottom:12px;"><b>Karta raqami kiritilmagan.</b> Usiz foydalanuvchilar donat qila olmaydi: Sozlamalar → Homiylik → Karta raqami.</div>{% endif %}
+
+<section class="kpi-grid" aria-label="Ko'rsatkichlar">
+  <div class="kpi"><span class="kpi-label">{{ p.month_name|capfirst }} oyi</span><span class="kpi-value">{{ p.percent }}%</span><span class="kpi-foot">{{ p.total|som }} / {{ p.goal|som }} so'm{% if p.carried %} (o'tgan oydan {{ p.carried|som }}){% endif %}</span></div>
+  <a class="kpi{% if kpi.claimed %} kpi-live{% endif %}" href="?holat=claimed"><span class="kpi-label">Tekshirish kutilmoqda</span><span class="kpi-value">{{ kpi.claimed }}</span><span class="kpi-foot">«to'ladim» deganlar</span></a>
+  <div class="kpi"><span class="kpi-label">Asoschi homiylar</span><span class="kpi-value">{{ p.founders_taken }} / {{ p.founder_seats }}</span><span class="kpi-foot">jami homiy: {{ kpi.sponsors }}</span></div>
+  <div class="kpi"><span class="kpi-label">Jami yig'ilgan</span><span class="kpi-value">{{ kpi.all_time|som }}</span><span class="kpi-foot">so'm, hamma vaqt</span></div>
+</section>
+
+<div class="adm-grid-2 adm-grid-wide-left">
+  <div>
+    <form class="filters" method="get">
+      <input class="f-input" type="search" name="q" value="{{ q }}" placeholder="Ism, username yoki izoh…">
+      <select class="f-select" name="holat" aria-label="Holat">
+        <option value="" {% if not status %}selected{% endif %}>To'langan va tekshiriladigan</option>
+        {% for key, label, n in statuses %}
+        <option value="{{ key }}" {% if status == key %}selected{% endif %}>{{ label }} ({{ n }})</option>
+        {% endfor %}
+      </select>
+      <button class="btn" type="submit">Qo'llash</button>
+    </form>
+
+    <div class="panel panel-flush">
+      <div class="table-wrap">
+        <table class="table">
+          <thead><tr><th>Homiy</th><th class="num">Summa</th><th>Holat</th><th>Vaqt</th><th></th></tr></thead>
+          <tbody>
+            {% for d in page %}
+            <tr>
+              <td>
+                <b>{{ d.display_name|default:"—" }}</b>{% if d.is_anonymous %} <span class="tag">ismsiz</span>{% endif %}
+                <small class="muted" style="display:block;">{% if d.user %}<a href="{% url 'boshqaruv:user_detail' d.user_id %}">@{{ d.user.username }}</a>{% else %}hisobsiz{% endif %}{% if d.region_short %} · {{ d.region_short }}{% endif %}{% if d.family_name %} · {{ d.family_name }}{% endif %} · {{ d.provider }}{% if d.note %} · {{ d.note }}{% endif %}</small>
+              </td>
+              <td class="num nowrap"><b>{{ d.amount|som }}</b></td>
+              <td class="nowrap">
+                {% if d.status == "paid" %}<span class="tag tag-good">To'langan</span>
+                {% elif d.status == "claimed" %}<span class="tag tag-admin">Tekshirilmoqda</span>
+                {% elif d.status == "pending" %}<span class="tag">To'lanmagan</span>
+                {% else %}<span class="tag tag-bad">{{ d.get_status_display }}</span>{% endif %}
+              </td>
+              <td class="nowrap muted">{% if d.paid_at %}{{ d.paid_at|date:"d.m.y H:i" }}{% elif d.claimed_at %}{{ d.claimed_at|date:"d.m.y H:i" }}{% else %}{{ d.created_at|date:"d.m.y H:i" }}{% endif %}{% if d.confirmed_by %}<small style="display:block;">@{{ d.confirmed_by.username }}</small>{% endif %}</td>
+              <td class="nowrap">
+                <form method="post" action="{% url 'boshqaruv:donation_action' d.pk %}" style="display:flex; gap:6px; justify-content:flex-end;">
+                  {% csrf_token %}<input type="hidden" name="next" value="{{ request.get_full_path }}">
+                  {% if d.status == "claimed" or d.status == "pending" %}
+                  <button class="btn btn-primary" name="action" value="confirm" onclick="return confirm('{{ d.amount|som }} so\'m kartaga tushganini tekshirdingizmi?');">Tasdiqlash</button>
+                  <button class="btn btn-danger" name="action" value="rejected" onclick="return confirm('Rad etasizmi? Pul tushmagan bo\'lsa.');">Rad etish</button>
+                  {% elif d.status == "paid" %}
+                  <button class="btn btn-ghost" name="action" value="refunded" onclick="return confirm('Pul qaytarildimi? Summa homiy jamidan ayriladi, Asoschi raqami qoladi.');">Qaytarildi</button>
+                  {% endif %}
+                </form>
+              </td>
+            </tr>
+            {% empty %}
+            <tr><td colspan="5" class="muted" style="padding:20px;">Hozircha donat yo'q.</td></tr>
+            {% endfor %}
+          </tbody>
+        </table>
+      </div>
+    </div>
+    {% include "shajara/boshqaruv/_pagination.html" %}
+  </div>
+
+  <div>
+    <section class="panel">
+      <header class="panel-head"><h2 class="panel-title">Qo'lda qo'shish</h2></header>
+      <p class="sf-help" style="margin:0 0 12px;">Pul formasiz kelgan bo'lsa (naqd, to'g'ridan-to'g'ri o'tkazma). Faqat haqiqatan kelgan pulni kiriting: u darhol «to'langan» bo'ladi.</p>
+      <form method="post" class="sf-form" novalidate>
+        {% csrf_token %}
+        {% include "shajara/boshqaruv/_field.html" with f=form.amount %}
+        {% include "shajara/boshqaruv/_field.html" with f=form.display_name %}
+        {% include "shajara/boshqaruv/_field.html" with f=form.username %}
+        {% include "shajara/boshqaruv/_field.html" with f=form.region %}
+        {% include "shajara/boshqaruv/_field.html" with f=form.family_name %}
+        {% include "shajara/boshqaruv/_field.html" with f=form.note %}
+        <label class="f-check" style="margin-bottom:14px;">{{ form.is_anonymous }} Ismi ko'rsatilmasin</label>
+        <button class="btn btn-primary" type="submit">Qo'shish va tasdiqlash</button>
+      </form>
+    </section>
+  </div>
+</div>
+{% endblock %}

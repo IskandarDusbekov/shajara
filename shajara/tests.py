@@ -3000,3 +3000,167 @@ class YaqinlarEslatmaTests(TestCase):
         self.hook({"update_id": 1, "message": {"message_id": 9, "chat": {"id": 777, "type": "private"},
                                                "from": {"id": 777}, "text": "/eslatma"}})
         self.assertIn("hali yaqin qarindoshlaringiz topilmadi", self.sent()[-1]["text"])
+
+
+@override_settings(TELEGRAM_BOT_TOKEN="123:abc", TELEGRAM_BOT_USERNAME="eshajara_test_bot",
+                   TELEGRAM_WEBHOOK_SECRET="s3cret", SITE_URL="https://e-shajara.uz")
+class HomiylikTests(TestCase):
+    """Donations: hidden until switched on, card → «to'ladim» → admin confirms,
+    founder numbers, the monthly bar with carry-over, thank-you messages."""
+
+    def setUp(self):
+        from unittest import mock
+        from django.core.cache import cache
+        from . import config, telegram_bot
+        from .models import SiteSetting, TelegramAccount
+        cache.clear()
+        self.calls = []
+        patcher = mock.patch.object(telegram_bot, "call_full",
+                                    side_effect=lambda m, **p: self.calls.append((m, p)) or ({"message_id": 1}, 200, "", 0))
+        patcher.start()
+        self.addCleanup(patcher.stop)
+        SiteSetting.objects.get_or_create(pk=1)
+        SiteSetting.objects.filter(pk=1).update(telegram_ok_bot="eshajara_test_bot")
+        config.save({"donat_on": True, "donat_card": "8600 1234 5678 9012", "donat_goal": 250_000,
+                     "donat_founder_min": 10_000})
+        self.user = User.objects.create_user("akmal", password="x", first_name="Akmal")
+        TelegramAccount.objects.create(user=self.user, telegram_id=101)
+        self.admin = User.objects.create_user("boss", password="x", is_staff=True)
+        TelegramAccount.objects.create(user=self.admin, telegram_id=1)
+
+    def texts(self, chat_id):
+        return [p["text"] for m, p in self.calls if m == "sendMessage" and p["chat_id"] == chat_id]
+
+    def test_hidden_until_switched_on(self):
+        from . import config
+        config.save({"donat_on": False})
+        self.assertEqual(self.client.get(reverse("homiylik")).status_code, 404)
+        self.assertNotContains(self.client.get(reverse("landing")), "Server xarajati")
+        self.client.force_login(self.admin)
+        self.assertContains(self.client.get(reverse("homiylik")), "faqat adminlar ko'rmoqda")
+
+    def test_donate_claim_confirm_flow(self):
+        from .models import Donation, Sponsor
+        self.assertContains(self.client.get(reverse("homiylik")), "Kirish va homiy bo'lish")
+        self.client.force_login(self.user)
+        r = self.client.post(reverse("homiylik"), {"preset": "10000", "display_name": "Akmal",
+                                                   "region": "Samarqand viloyati"})
+        d = Donation.objects.get()
+        self.assertRedirects(r, reverse("homiylik_pay", args=[d.pk]))
+        self.assertContains(self.client.get(r.url), "8600 1234 5678 9012")
+        self.assertEqual(d.status, "pending")
+        self.assertNotContains(self.client.get(reverse("homiylik")), "Akmal, Samarqand")   # not counted yet
+
+        self.client.post(reverse("homiylik_pay", args=[d.pk]))
+        d.refresh_from_db()
+        self.assertEqual(d.status, "claimed")
+        self.assertIn("Yangi donat", self.texts(1)[-1])            # staff told
+
+        self.client.force_login(self.admin)
+        self.client.post(reverse("boshqaruv:donation_action", args=[d.pk]), {"action": "confirm"})
+        d.refresh_from_db()
+        self.assertEqual(d.status, "paid")
+        self.assertEqual(Sponsor.objects.get(user=self.user).founder_number, 1)
+        thanks = self.texts(101)[-1]
+        self.assertIn("Asoschi homiysi #1", thanks)
+        self.assertIn("ilk homiysisiz", thanks)
+        page = self.client.get(reverse("homiylik"))
+        self.assertContains(page, "Akmal, Samarqand")
+        self.assertContains(page, "10 000")
+        self.assertContains(self.client.get(reverse("homiylar")), "#1")
+
+    def test_other_amount_validation_and_others_donation(self):
+        from .models import Donation
+        self.client.force_login(self.user)
+        r = self.client.post(reverse("homiylik"), {"preset": "other", "other": "500"})
+        self.assertEqual(r.status_code, 200)
+        self.assertEqual(Donation.objects.count(), 0)
+        self.client.post(reverse("homiylik"), {"preset": "other", "other": "70000"})
+        d = Donation.objects.get()
+        self.assertEqual(d.amount, 70_000)
+        other = User.objects.create_user("begona", password="x")
+        self.client.force_login(other)
+        self.assertEqual(self.client.get(reverse("homiylik_pay", args=[d.pk])).status_code, 404)
+
+    def test_founder_numbers_need_minimum_and_stop_at_fifty(self):
+        from . import homiylik
+        from .models import Sponsor
+        small = homiylik.add_manual(self.admin, 5_000, "Kichik", user=self.user)
+        self.assertIsNone(small.founder_number_given)
+        again = homiylik.add_manual(self.admin, 5_000, "Kichik", user=self.user)    # total reaches 10 000
+        self.assertEqual(again.founder_number_given, 1)
+        for i in range(60):
+            u = User.objects.create_user(f"h{i}", password="x")
+            homiylik.add_manual(self.admin, 10_000, f"H{i}", user=u, )
+        self.assertEqual(Sponsor.objects.exclude(founder_number=None).count(), 50)
+        self.assertEqual(Sponsor.objects.exclude(founder_number=None).order_by("-founder_number")[0].founder_number, 50)
+        self.assertEqual(Sponsor.objects.filter(founder_number=None).count(), 11)
+
+    def test_confirm_twice_counts_once(self):
+        from . import homiylik
+        from .models import Sponsor
+        d = homiylik.start(self.user, 25_000, "Akmal")
+        self.assertIsNotNone(homiylik.confirm(d.pk, self.admin))
+        self.assertIsNone(homiylik.confirm(d.pk, self.admin))
+        self.assertEqual(Sponsor.objects.get(user=self.user).total_amount, 25_000)
+
+    def test_month_closes_and_overflow_carries(self):
+        import datetime
+        from django.utils import timezone
+        from . import homiylik
+        from .models import Donation
+        homiylik.add_manual(self.admin, 200_000, "Birinchi", user=self.user)
+        closing = homiylik.add_manual(self.admin, 100_000, "Oxirgi")
+        self.assertTrue(closing.closed_month)
+        p = homiylik.progress()
+        self.assertTrue(p["completed"])
+        self.assertEqual(p["overflow"], 50_000)
+        self.assertEqual(p["closer"].pk, closing.pk)
+        self.assertIn("to'liq yopildi", self.texts(101)[-1])           # this month's donors thanked
+        # Next month starts with the 50 000 carried, shown apart.
+        today = timezone.localdate()
+        nxt = datetime.date(today.year + (today.month == 12), today.month % 12 + 1, 1)
+        p2 = homiylik.progress(nxt)
+        self.assertEqual((p2["carried"], p2["collected"], p2["total"]), (50_000, 0, 50_000))
+        self.assertEqual(p2["percent"], 20)
+
+    def test_refund_lowers_total_keeps_number(self):
+        from . import homiylik
+        from .models import Sponsor
+        d = homiylik.add_manual(self.admin, 10_000, "Akmal", user=self.user)
+        homiylik.reject(d, self.admin, "refunded")
+        s = Sponsor.objects.get(user=self.user)
+        self.assertEqual((s.total_amount, s.founder_number), (0, 1))
+        self.assertEqual(homiylik.progress()["total"], 0)
+
+    def test_anonymous_shows_as_bir_homiy(self):
+        from . import homiylik
+        homiylik.add_manual(self.admin, 10_000, "Yashirin Ism", region="Buxoro viloyati", is_anonymous=True)
+        page = self.client.get(reverse("homiylik"))
+        self.assertContains(page, "Bir homiy")
+        self.assertNotContains(page, "Yashirin Ism")
+        self.assertNotContains(page, "Buxoro")
+
+    def test_admin_page_and_manual_add(self):
+        from .models import Donation
+        self.client.force_login(self.admin)
+        self.assertEqual(self.client.get(reverse("boshqaruv:donations")).status_code, 200)
+        r = self.client.post(reverse("boshqaruv:donations"), {"amount": "25000", "display_name": "Toshmatov",
+                                                               "username": "akmal", "region": ""})
+        self.assertRedirects(r, reverse("boshqaruv:donations"))
+        d = Donation.objects.get()
+        self.assertEqual((d.status, d.user, d.provider), ("paid", self.user, "admin"))
+        self.client.force_login(self.user)
+        self.assertEqual(self.client.get(reverse("boshqaruv:donations")).status_code, 404)
+
+    def test_bot_command_and_bars(self):
+        from . import homiylik
+        homiylik.add_manual(self.admin, 180_000, "Akmal")
+        self.client.post(reverse("telegram_webhook", args=["s3cret"]), content_type="application/json",
+                         HTTP_X_TELEGRAM_BOT_API_SECRET_TOKEN="s3cret",
+                         data=json.dumps({"update_id": 1, "message": {"message_id": 1, "chat": {"id": 55, "type": "private"},
+                                                                      "from": {"id": 55}, "text": "/homiylik"}}))
+        self.assertIn("███████░░░ 180 000 / 250 000", self.texts(55)[-1])
+        self.assertContains(self.client.get(reverse("landing")), "180 000")
+        self.client.force_login(self.user)
+        self.assertContains(self.client.get(reverse("my_trees")), "Homiy bo'lish")

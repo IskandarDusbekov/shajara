@@ -1,4 +1,5 @@
 {% extends "shajara/site/_base.html" %}
+{% load site %}
 {% block title %}{{ page_seo.title|default:"e-Shajara — oila shajarasini birga tuzing, yetti avlodni saqlang" }}{% endblock %}
 {% block og_title %}{{ page_seo.title|default:"e-Shajara — yetti otangni bilasanmi?" }}{% endblock %}
 {% block robots %}{% if page_seo.noindex %}noindex, follow{% else %}index, follow, max-image-preview:large{% endif %}{% endblock %}
@@ -284,6 +285,10 @@
 </section>
 
 {# ================================================================= CTA #}
+{% homiylik_visible as hm_on %}{% if hm_on %}<section class="section section-tight hy-landing">
+  <div class="wrap" style="max-width: 860px;">{% homiylik_bar %}</div>
+</section>{% endif %}
+
 <section class="cta">
   <div class="wrap cta-inner" data-reveal>
     <h2 class="h2 h2-light">Buvingizga bugun qo'ng'iroq qiling</h2>

@@ -1,0 +1,43 @@
+{% extends "shajara/site/_base.html" %}
+{% load site assets %}
+{% block title %}Faxriy homiylar — e-Shajara{% endblock %}
+{% block robots %}index, follow{% endblock %}
+{% block head %}<link rel="stylesheet" href="{% static_v 'css/homiylik.css' %}">{% endblock %}
+{% block main %}
+<section class="section hy-page">
+  <div class="wrap">
+    <header class="section-head">
+      <p class="eyebrow">Faxriy homiylar</p>
+      <h1 class="h2">Oilalar xotirasini saqlayotganlar</h1>
+      <p class="lead">e-Shajara serveri shu insonlar yordamida ishlaydi. Rahmat har biringizga.</p>
+      <p class="hy-head-cta"><a class="btn btn-primary" href="{% url 'homiylik' %}">Homiy bo'lish</a></p>
+    </header>
+
+    <h2 class="h3 hy-section-title">Asoschi homiylar <span class="hy-muted">{{ founders|length }} / {{ p.founder_seats }}</span></h2>
+    <ol class="hy-founders">
+      {% for s in founders %}
+      <li class="hy-founder"><span class="hy-founder-no">#{{ s.founder_number }}</span><span class="hy-founder-name">{{ s.public_name }}</span></li>
+      {% endfor %}
+      {% for _ in empty_seats %}
+      <li class="hy-founder is-empty"><span class="hy-founder-no">#{{ founders|length|add:forloop.counter }}</span><span class="hy-founder-name">bo'sh joy</span></li>
+      {% endfor %}
+    </ol>
+
+    {% for m in months %}
+    <section class="hy-month">
+      <h2 class="h3 hy-section-title">{{ m.label }} <span class="hy-muted">{{ m.donations|length }} ta donat · {{ m.total|som }} so'm</span></h2>
+      <ul class="hy-donors">
+        {% for d in m.donations %}
+        <li class="hy-donor">
+          <span class="hy-donor-name">{{ d.public_name }}{% if not d.is_anonymous %}{% if d.family_name %} · {{ d.family_name }}{% endif %}{% if d.region_short %}, {{ d.region_short }}{% endif %}{% endif %}</span>
+          {% if d.pk == m.first.pk %}<span class="hy-tag">🌅 Oyning ilk homiysi</span>{% endif %}
+        </li>
+        {% endfor %}
+      </ul>
+    </section>
+    {% empty %}
+    <p class="hy-text">Hozircha homiylar yo'q. Birinchisi siz bo'ling!</p>
+    {% endfor %}
+  </div>
+</section>
+{% endblock %}

@@ -1,6 +1,6 @@
 from django.urls import include, path, re_path, register_converter
 
-from . import collab_views, export_views, maps_views, photos, public_views, quiz, telegram_views, views
+from . import collab_views, export_views, homiylik_views, maps_views, photos, public_views, quiz, telegram_views, views
 from .converters import TreeKeyConverter
 
 register_converter(TreeKeyConverter, "treekey")
@@ -24,6 +24,10 @@ urlpatterns = [
     path("maxfiylik/", public_views.legal_view, {"page": "maxfiylik"}, name="privacy"),
     path("shartnoma/", public_views.legal_view, {"page": "shartnoma"}, name="terms"),
     path("eng-katta-shajaralar/", public_views.top_trees_view, name="top_trees"),
+    path("homiylik/", homiylik_views.donate_view, name="homiylik"),
+    path("homiylik/<int:pk>/", homiylik_views.pay_view, name="homiylik_pay"),
+    path("homiylik/<int:pk>/bekor/", homiylik_views.cancel_view, name="homiylik_cancel"),
+    path("homiylar/", homiylik_views.honor_view, name="homiylar"),
     path("eng-katta-shajaralar/<treekey:tree_key>/rahmat/", views.toggle_gratitude_public_view, name="top_trees_gratitude"),
     path("kirish/", views.ShajaraLoginView.as_view(), name="login"),
     path("telegram/", telegram_views.start_view, name="telegram_start"),

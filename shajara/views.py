@@ -622,6 +622,7 @@ def profile_view(request):
     from .models import TelegramAccount
     return render(request, "shajara/profile.html", {
         "tg": TelegramAccount.objects.filter(user=request.user).first(),
+        "sponsor": getattr(request.user, "sponsor", None),
         "tg_bot": settings.TELEGRAM_BOT_USERNAME,
         "password_form": SetNewPasswordForm(),
         "region_form": region_form, "profile_region": profile.get_region_display() if profile.region else "",

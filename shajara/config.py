@@ -38,6 +38,7 @@ SECTIONS = [
     ("matching", "Moslik qidiruvi"),
     ("bot", "Bot matnlari"),
     ("yaqinlar", "Yaqinlarni eslash"),
+    ("homiylik", "Homiylik (donat)"),
     ("tech", "Texnik"),
 ]
 
@@ -82,6 +83,18 @@ SPECS = [
          "Yoqilsa, Telegram'i ulangan va shajarasida kamida 2 ta yaqin qarindoshi bor har bir odamga bot "
          "bir marta (soat 19:00 da, bir kunda ko'pi bilan 300 kishiga) «qarindoshlaringizni eslatib turaymi?» "
          "deb yozadi. O'chiq bo'lsa, faqat botga /eslatma yozganlar yoqadi."),
+    # --- Homiylik (shajara/homiylik.py)
+    Spec("donat_on", "homiylik", "Homiylik sahifasi ochiq", "bool", False,
+         "O'chiq bo'lsa, homiylik sahifasi va progress chizig'ini faqat adminlar ko'radi. Avval 3–5 ta "
+         "haqiqiy donatni admin paneldan kiriting, keyin yoqing: bo'sh chiziq odamlarni qaytaradi."),
+    Spec("donat_goal", "homiylik", "Oylik server xarajati", "int", 250_000, min=10_000, max=100_000_000, unit="so'm"),
+    Spec("donat_founder_min", "homiylik", "«Asoschi homiy» uchun eng kam jami summa", "int", 10_000,
+         min=1_000, max=10_000_000, unit="so'm",
+         help="Birinchi 50 homiy shu summaga yetganda raqam oladi (#1, #2…). Kamroq berganlar «Homiy» bo'ladi."),
+    Spec("donat_card", "homiylik", "Karta raqami", "text", "",
+         "Click ulanguncha shu kartaga o'tkaziladi. Bo'sh bo'lsa, donat formasi ishlamaydi.", required=False),
+    Spec("donat_card_owner", "homiylik", "Karta egasi", "text", "",
+         "Masalan: «Iskandar D. (YaTT)». To'lov sahifasida karta raqami ostida chiqadi.", required=False),
     # --- tech
     Spec("maintenance_on", "tech", "Texnik ishlar rejimi (sayt yopiq)", "bool", False,
          "Yoqilsa, saytni faqat adminlar ko'radi; qolganlarga quyidagi matn chiqadi. Bot va kirish sahifasi ishlaydi."),

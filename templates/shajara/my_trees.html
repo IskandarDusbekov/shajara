@@ -1,4 +1,5 @@
 {% extends "shajara/base.html" %}
+{% load site %}
 {% block title %}Shajaralarim — e-Shajara{% endblock %}
 {% block body %}
 {% include "shajara/_header.html" %}
@@ -207,5 +208,6 @@
     <a class="mt-restore" href="{% url 'tree_import_create' %}">{% include "shajara/_icon.html" with name="upload" %}Arxiv faylidan tiklash</a>
   </section>
   {% endif %}
+  <div class="mt-section">{% homiylik_bar compact=True %}</div>
 </main>
 {% endblock %}

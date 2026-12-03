@@ -1,0 +1,102 @@
+{% extends "shajara/site/_base.html" %}
+{% load site assets %}
+{% block title %}Homiylik — e-Shajara{% endblock %}
+{% block og_title %}e-Shajara homiylari: oilalar xotirasini birga saqlaymiz{% endblock %}
+{% block robots %}index, follow{% endblock %}
+{% block head %}<link rel="stylesheet" href="{% static_v 'css/homiylik.css' %}">{% endblock %}
+{% block main %}
+<section class="section hy-page">
+  <div class="wrap">
+    {% if is_preview %}<p class="hy-preview">Bu sahifa hali yopiq: uni faqat adminlar ko'rmoqda. Admin panel → Sozlamalar → Homiylik.</p>{% endif %}
+    <header class="section-head">
+      <p class="eyebrow">Homiylik</p>
+      <h1 class="h2">Oilalar xotirasini birga saqlaymiz</h1>
+      <p class="lead">e-Shajara'da shajara tuzish bepul va bepul qoladi. Saytning serveri esa har oy {{ p.goal|som }} so'm turadi. Shu xarajatni homiylar ochiq yopadi: kim, qachon, qancha berganini hamma ko'radi.</p>
+    </header>
+
+    <div class="hy-grid">
+      <div class="hy-col">
+        <section class="hy-card" aria-labelledby="hy-month">
+          <p class="hy-eyebrow">{{ p.month_name|capfirst }} oyi</p>
+          <h2 class="hy-title" id="hy-month">{% if p.completed %}Bu oyning xarajati to'liq yopildi! Rahmat{% if p.names %}: {{ p.names|slice:":12"|join:", " }}{% endif %}.{% elif p.total %}Yana {{ p.remaining|som }} so'm kerak{% else %}Bu oyning birinchi homiysi bo'ling{% endif %}</h2>
+          {% include "shajara/_homiylik_meter.html" %}
+          {% if p.completed and p.closer %}<p class="hy-note">Oxirgi qismni <b>{{ p.closer.public_name }}</b> yopdi. 💚</p>{% endif %}
+          {% if p.first %}<p class="hy-note">🌅 {{ p.month_name|capfirst }}ning ilk homiysi: <b>{{ p.first.public_name }}</b>{% if p.first.region_short and not p.first.is_anonymous %}, {{ p.first.region_short }}{% endif %}</p>{% endif %}
+          {% if p.feed %}
+          <h3 class="hy-sub">So'nggi homiylar</h3>
+          <ul class="hy-feed">
+            {% for d in p.feed %}
+            <li><span class="hy-feed-name">{{ d.public_name }}{% if d.region_short and not d.is_anonymous %}, {{ d.region_short }}{% endif %}</span>
+              <span class="hy-feed-amt">{{ d.amount|som }} so'm</span><time class="hy-feed-time" datetime="{{ d.paid_at|date:'c' }}">{{ d.paid_at|qachon }}</time></li>
+            {% endfor %}
+          </ul>
+          {% endif %}
+          <p class="hy-foot"><a href="{% url 'homiylar' %}">Barcha homiylar va Asoschi homiylar →</a></p>
+        </section>
+
+        <section class="hy-card hy-founders-card" aria-labelledby="hy-founders">
+          <h2 class="hy-title" id="hy-founders">«Asoschi homiy»: faqat birinchi {{ p.founder_seats }} kishi</h2>
+          <p class="hy-text">Jami homiylik summasi {{ founder_min|som }} so'mga yetgan birinchi {{ p.founder_seats }} kishi raqamli unvon oladi: <b>«Asoschi homiy #7»</b>. Raqam tartib bilan beriladi va hech qachon o'zgarmaydi.</p>
+          <div class="hy-seats" aria-label="Band joylar"><b>{{ p.founders_taken }}</b> / {{ p.founder_seats }} band · {{ p.founders_left }} ta joy qoldi</div>
+        </section>
+      </div>
+
+      <div class="hy-col">
+        <section class="hy-card hy-form-card" aria-labelledby="hy-give">
+          {% if sponsor %}<p class="hy-badge">🏅 Siz: <b>{{ sponsor.badge }}</b> · jami {{ sponsor.total_amount|som }} so'm</p>{% endif %}
+          <h2 class="hy-title" id="hy-give">Homiy bo'lish</h2>
+          {% if form %}
+          <form method="post" class="hy-form" novalidate>
+            {% csrf_token %}
+            {% for message in messages %}<p class="hy-error">{{ message }}</p>{% endfor %}
+            <fieldset class="hy-amounts">
+              <legend>Summa</legend>
+              {% for value in presets %}
+              <label class="hy-chip"><input type="radio" name="preset" value="{{ value }}"{% if form.preset.value|stringformat:"s" == value|stringformat:"s" %} checked{% endif %}><span>{{ value|som }} so'm</span></label>
+              {% endfor %}
+              <label class="hy-chip"><input type="radio" name="preset" value="other"{% if form.preset.value == "other" %} checked{% endif %}><span>Boshqa</span></label>
+            </fieldset>
+            <label class="hy-field hy-other" id="hy-other"><span>Summa (so'm)</span>{{ form.other }}</label>
+            {% if form.other.errors %}<p class="hy-error">{{ form.other.errors.0 }}</p>{% endif %}
+            <label class="hy-field"><span>Ismingiz</span>{{ form.display_name }}</label>
+            <label class="hy-field"><span>Viloyat</span>{{ form.region }}</label>
+            <label class="hy-field"><span>Oila (ixtiyoriy)</span>{{ form.family_name }}</label>
+            <label class="hy-check">{{ form.is_anonymous }}<span>Ismim ko'rsatilmasin («Bir homiy» deb chiqadi)</span></label>
+            <button class="btn btn-primary btn-block btn-lg" type="submit">Davom etish →</button>
+            <p class="hy-small">Keyingi qadamda karta raqami chiqadi. Pul tushgani tekshirilgach, ismingiz ro'yxatda paydo bo'ladi va Telegram'ga rahmat xabari keladi.</p>
+          </form>
+          {% else %}
+          <p class="hy-text">Homiylar ro'yxatida ismingiz chiqishi va «Asoschi homiy» raqamini olish uchun hisobingiz bilan kiring.</p>
+          <a class="btn btn-primary btn-block btn-lg" href="{% url 'login' %}?next={{ request.path|urlencode }}">Kirish va homiy bo'lish</a>
+          {% endif %}
+        </section>
+
+        <section class="hy-card hy-promise" aria-labelledby="hy-promise">
+          <h2 class="hy-title" id="hy-promise">Va'damiz</h2>
+          <ul class="hy-list">
+            <li><b>Bepul qoladi.</b> Homiylik hech qanday imkoniyatni ochmaydi yoki yopmaydi.</li>
+            <li><b>Ochiq.</b> Har bir tasdiqlangan donat ro'yxatda ko'rinadi (xohlasangiz, ismsiz).</li>
+            <li><b>Halol.</b> Soxta to'lov yoki o'ylab topilgan ism hech qachon qo'shilmaydi.</li>
+            <li><b>Ortiqchasi yo'qolmaydi.</b> Oydan ortgan summa keyingi oyga o'tadi va bu ochiq ko'rsatiladi.</li>
+          </ul>
+        </section>
+      </div>
+    </div>
+  </div>
+</section>
+{% endblock %}
+{% block scripts %}
+<script>
+(function () {
+  var other = document.getElementById("hy-other");
+  if (!other) return;
+  function sync() {
+    var on = document.querySelector('input[name="preset"][value="other"]').checked;
+    other.hidden = !on;
+    if (on) other.querySelector("input").focus();
+  }
+  document.querySelectorAll('input[name="preset"]').forEach(function (r) { r.addEventListener("change", sync); });
+  other.hidden = !document.querySelector('input[name="preset"][value="other"]').checked;
+})();
+</script>
+{% endblock %}
