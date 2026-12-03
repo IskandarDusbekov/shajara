@@ -45,9 +45,11 @@ as_app "DJANGO_DEBUG=0 venv/bin/python manage.py telegram_setup" || true
 
 # Avtomatik eslatmalar: har soatda tekshiradi, faqat Toshkent vaqti 11:00 da yuboradi
 # (admin panel → Avtomatik eslatmalar'da yoqilgan bo'lsa).
+# Yaqinlarni eslash: har soat boshida, kimga vaqti kelgan bo'lsa (shajara/yaqinlar.py).
 cat > /etc/cron.d/e-shajara <<CRON
 # e-Shajara (deploy/update.sh yozadi — qo'lda o'zgartirmang)
 5 * * * * $APP_USER cd $APP_DIR && DJANGO_DEBUG=0 venv/bin/python manage.py telegram_eslatmalar 2>&1 | logger -t e-shajara-eslatma
+1 * * * * $APP_USER cd $APP_DIR && DJANGO_DEBUG=0 venv/bin/python manage.py yaqinlar_eslatmasi 2>&1 | logger -t e-shajara-yaqinlar
 CRON
 chmod 644 /etc/cron.d/e-shajara
 

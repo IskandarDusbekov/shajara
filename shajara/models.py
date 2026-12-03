@@ -1343,3 +1343,84 @@ class ConfigValue(models.Model):
 
     def __str__(self):
         return self.key
+
+
+# ------------------------------------------------- «Yaqinlarni eslash» bot --
+# shajara/yaqinlar.py: the bot now and then reminds the user of a living
+# relative and gives a warm ready text for them to send themselves.
+
+class ReminderSettings(models.Model):
+    """One user's «Yaqinlarni eslash» choices. Off until they say yes."""
+
+    user = models.OneToOneField(settings.AUTH_USER_MODEL, on_delete=models.CASCADE, related_name="reminder_settings")
+    enabled = models.BooleanField("Yoqilgan", default=False)
+    per_week = models.PositiveSmallIntegerField("Haftasiga necha marta", default=1)
+    send_hour = models.PositiveSmallIntegerField("Soat (Toshkent)", default=19)
+    birthdays_enabled = models.BooleanField("Tug'ilgan kunlar", default=True)
+    # Reminders in a row the user pressed nothing on; three → fewer a week.
+    ignored_streak = models.PositiveSmallIntegerField(default=0)
+    invited_at = models.DateTimeField("Bot taklif qilgan", null=True, blank=True)
+    enabled_at = models.DateTimeField(null=True, blank=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        verbose_name = "Eslatma sozlamasi"
+        verbose_name_plural = "Eslatma sozlamalari"
+
+    def __str__(self):
+        state = "yoqilgan" if self.enabled else "o'chiq"
+        return f"{self.user} ({state})"
+
+
+RELATIVE_STATUS_CHOICES = [
+    ("", "So'ralmagan"),
+    ("alive", "Eslatilsin"),
+    ("deceased", "Vafot etgan"),
+    ("muted", "Eslatilmasin"),
+]
+
+
+class RelativeContact(models.Model):
+    """A relative from the user's tree the bot may remind them of. Nobody is
+    reminded of before the user says so (status «alive»): the tree alone
+    cannot tell a living person from one whose death was never written in."""
+
+    user = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.CASCADE, related_name="relative_contacts")
+    person = models.ForeignKey(Person, on_delete=models.CASCADE, related_name="+")
+    relation = models.CharField("Qarindoshligi", max_length=20)
+    status = models.CharField(max_length=10, choices=RELATIVE_STATUS_CHOICES, default="", blank=True)
+    last_sent_at = models.DateTimeField("Oxirgi «yubordim»", null=True, blank=True)
+    last_reminded_at = models.DateTimeField("Oxirgi eslatma", null=True, blank=True)
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        unique_together = ("user", "person")
+        verbose_name = "Eslatiladigan qarindosh"
+        verbose_name_plural = "Eslatiladigan qarindoshlar"
+
+    def __str__(self):
+        return f"{self.user} → {self.person} ({self.relation})"
+
+
+class ReminderLog(models.Model):
+    """One message the bot sent about a relative, and what the user pressed."""
+
+    KIND_CHOICES = [
+        ("ask", "So'rov: eslatib turaymi?"),
+        ("checkin", "Eslash"),
+        ("birthday_eve", "Ertaga tug'ilgan kun"),
+        ("birthday", "Tug'ilgan kun"),
+    ]
+    user = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.CASCADE, related_name="+")
+    contact = models.ForeignKey(RelativeContact, on_delete=models.CASCADE, related_name="logs")
+    kind = models.CharField(max_length=12, choices=KIND_CHOICES)
+    text_index = models.SmallIntegerField(null=True, blank=True)
+    message_id = models.BigIntegerField(null=True, blank=True)
+    action = models.CharField(max_length=10, blank=True)   # sent / later / muted / alive / deceased / another
+    sent_at = models.DateTimeField(default=timezone.now, db_index=True)
+    acted_at = models.DateTimeField(null=True, blank=True)
+
+    class Meta:
+        ordering = ["-sent_at"]
+        verbose_name = "Eslatma"
+        verbose_name_plural = "Eslatmalar"

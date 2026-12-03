@@ -37,6 +37,7 @@ SECTIONS = [
     ("limits", "Cheklovlar"),
     ("matching", "Moslik qidiruvi"),
     ("bot", "Bot matnlari"),
+    ("yaqinlar", "Yaqinlarni eslash"),
     ("tech", "Texnik"),
 ]
 
@@ -76,6 +77,11 @@ SPECS = [
          "✅ Tayyor! Endi brauzerga — e-Shajara sahifasiga qayting, u o'zi ochiladi."),
     Spec("bot_signup_closed", "bot", "Telegram orqali ro'yxat yopiq bo'lsa", "text",
          "Telegram orqali yangi ro'yxatdan o'tish hozircha yopiq. Keyinroq urinib ko'ring."),
+    # --- «Yaqinlarni eslash» (shajara/yaqinlar.py)
+    Spec("yaqinlar_invite_on", "yaqinlar", "Bot foydalanuvchilarga eslatmani taklif qilsin", "bool", False,
+         "Yoqilsa, Telegram'i ulangan va shajarasida kamida 2 ta yaqin qarindoshi bor har bir odamga bot "
+         "bir marta (soat 19:00 da, bir kunda ko'pi bilan 300 kishiga) «qarindoshlaringizni eslatib turaymi?» "
+         "deb yozadi. O'chiq bo'lsa, faqat botga /eslatma yozganlar yoqadi."),
     # --- tech
     Spec("maintenance_on", "tech", "Texnik ishlar rejimi (sayt yopiq)", "bool", False,
          "Yoqilsa, saytni faqat adminlar ko'radi; qolganlarga quyidagi matn chiqadi. Bot va kirish sahifasi ishlaydi."),

@@ -2802,3 +2802,201 @@ class AdminStoriesAndPhotosTests(TestCase):
         self.assertRedirects(r, reverse("boshqaruv:photos"), fetch_redirect_response=False)
         self.assertFalse(PersonPhoto.objects.exists())
         self.assertEqual(ActivityLog.objects.filter(action="admin_content").count(), 2)
+
+
+@override_settings(TELEGRAM_BOT_TOKEN="123:abc", TELEGRAM_BOT_USERNAME="eshajara_test_bot",
+                   TELEGRAM_WEBHOOK_SECRET="s3cret", SITE_URL="https://e-shajara.uz")
+class YaqinlarEslatmaTests(TestCase):
+    """«Yaqinlarni eslash»: relatives from the tree, opt-in, ask before the
+    first reminder, buttons, the hourly run, birthdays."""
+
+    def setUp(self):
+        import datetime
+        from unittest import mock
+        from django.core.cache import cache
+        from . import telegram_bot
+        from .models import SiteSetting, TelegramAccount
+
+        self.calls = []
+
+        def fake(method, **params):
+            self.calls.append((method, params))
+            return {"message_id": len(self.calls)}, 200, "", 0
+
+        patcher = mock.patch.object(telegram_bot, "call_full", side_effect=fake)
+        patcher.start()
+        self.addCleanup(patcher.stop)
+        SiteSetting.objects.get_or_create(pk=1)
+        SiteSetting.objects.filter(pk=1).update(telegram_ok_bot="eshajara_test_bot")
+        cache.delete("site-setting")
+
+        # bobo Abdulla (vafot etgan), buvi Zebo → ota Karim, amaki Rustam, amma Lola
+        # ona Malika, uning singlisi (xola) Nodira → xolavachcha Aziz
+        # men Sardor (1995), akam Bobur (1990), singlim Dilnoza (2000), jigar Jasur (yili yo'q)
+        self.bobo = person("Abdulla", death_year="2010")
+        self.buvi = person("Zebo", gender="ayol")
+        self.ota, self.amaki, self.amma = person("Karim"), person("Rustam"), person("Lola", gender="ayol")
+        family(self.bobo, self.buvi, [self.ota, self.amaki, self.amma])
+        self.ona, self.xola = person("Malika", gender="ayol"), person("Nodira", gender="ayol")
+        family(None, None, [self.ona, self.xola])
+        self.aziz = person("Aziz")
+        family(None, self.xola, [self.aziz])
+        self.me = person("Sardor", birth_date=datetime.date(1995, 5, 1))
+        self.aka = person("Bobur", birth_year="1990")
+        self.singil = person("Dilnoza", gender="ayol", birth_date=datetime.date(2000, 12, 4))
+        self.jigar = person("Jasur")
+        family(self.ota, self.ona, [self.me, self.aka, self.singil, self.jigar])
+        self.user = User.objects.create_user("sardor", password="x", first_name="Sardor")
+        Tree.objects.create(owner=self.user, root_person=self.me, name="Bizning oila")
+        TelegramAccount.objects.create(user=self.user, telegram_id=555)
+
+    def hook(self, update):
+        return self.client.post(reverse("telegram_webhook", args=["s3cret"]), data=json.dumps(update),
+                                content_type="application/json", HTTP_X_TELEGRAM_BOT_API_SECRET_TOKEN="s3cret")
+
+    def press(self, data, message_id=1):
+        return self.hook({"update_id": 2, "callback_query": {
+            "id": "q", "data": data, "from": {"id": 555},
+            "message": {"message_id": message_id, "chat": {"id": 555, "type": "private"}}}})
+
+    def sent(self, method="sendMessage"):
+        return [p for m, p in self.calls if m == method]
+
+    def test_relatives_from_the_tree(self):
+        from . import yaqinlar
+        found = {p.first_name: rel for p, rel in yaqinlar.find_relatives(self.user).values()}
+        self.assertEqual(found, {
+            "Karim": "ota", "Malika": "ona", "Zebo": "buvi", "Rustam": "amaki", "Lola": "amma",
+            "Nodira": "xola", "Aziz": "xolavachcha", "Bobur": "aka", "Dilnoza": "singil", "Jasur": "jigar",
+        })  # Abdulla bobo has a death year: never offered
+
+    def test_who_and_texts(self):
+        from . import yaqinlar
+        from .models import RelativeContact
+        yaqinlar.sync_contacts(self.user)
+        amaki = RelativeContact.objects.get(person=self.amaki)
+        self.assertEqual(yaqinlar.who(amaki), "Rustam amakingiz")
+        self.assertEqual(yaqinlar.who(RelativeContact.objects.get(person=self.ota)), "otangiz")
+        self.assertEqual(yaqinlar.who(RelativeContact.objects.get(person=self.singil)), "Dilnoza singlingiz")
+        self.assertIn("Amaki", yaqinlar.ready_text(amaki, "checkin", 0))
+        self.assertIn("Jasur", yaqinlar.ready_text(RelativeContact.objects.get(person=self.jigar), "checkin", 0))
+
+    def test_opt_in_asks_first_then_reminds(self):
+        from .models import RelativeContact, ReminderLog, ReminderSettings
+        self.hook({"update_id": 1, "message": {"message_id": 9, "chat": {"id": 555, "type": "private"},
+                                               "from": {"id": 555}, "text": "/eslatma"}})
+        self.assertIn("10</b> ta yaqin qarindosh", self.sent()[-1]["text"])
+        self.assertFalse(ReminderSettings.objects.get(user=self.user).enabled)
+
+        self.press("rs:on")
+        self.assertTrue(ReminderSettings.objects.get(user=self.user).enabled)
+        log = ReminderLog.objects.get()
+        self.assertEqual(log.kind, "ask")                       # nobody confirmed yet
+        self.assertEqual(log.contact.person, self.ota)          # closest relation first
+        self.assertIn("eslatib turing", json.dumps(self.sent()[-1]["reply_markup"], ensure_ascii=False))
+
+        self.press(f"rm:alive:{log.pk}", message_id=log.message_id)
+        log.refresh_from_db()
+        self.assertEqual((log.kind, log.contact.status), ("checkin", "alive"))
+        edit = self.sent("editMessageText")[-1]
+        self.assertIn("<blockquote>Otajon", edit["text"])
+        self.assertIn("copy_text", json.dumps(edit["reply_markup"]))
+
+        self.press(f"rm:sent:{log.pk}", message_id=log.message_id)
+        self.assertIsNotNone(RelativeContact.objects.get(person=self.ota).last_sent_at)
+        self.assertIn("Barakalla", self.sent("editMessageText")[-1]["text"])
+
+    def test_deceased_and_muted_never_come_again(self):
+        from . import yaqinlar
+        from .models import RelativeContact, ReminderLog, ReminderSettings
+        ReminderSettings.objects.create(user=self.user, enabled=True)
+        log = yaqinlar.send_checkin(self.user, force=True)
+        self.press(f"rm:dead:{log.pk}", message_id=log.message_id)
+        self.assertEqual(RelativeContact.objects.get(person=self.ota).status, "deceased")
+        self.assertIn("rahmatiga", self.sent("editMessageText")[-1]["text"])
+        nxt = yaqinlar.send_checkin(self.user, force=True)
+        self.press(f"rm:mute:{nxt.pk}", message_id=nxt.message_id)
+        for _ in range(12):
+            yaqinlar.send_checkin(self.user, force=True)
+        chosen = set(ReminderLog.objects.exclude(pk__in=[log.pk, nxt.pk]).values_list("contact__person", flat=True))
+        self.assertNotIn(self.ota.pk, chosen)
+        self.assertNotIn(nxt.contact.person_id, chosen)
+
+    def test_another_text_and_someone_elses_button(self):
+        from . import yaqinlar
+        from .models import RelativeContact
+        yaqinlar.sync_contacts(self.user)
+        RelativeContact.objects.filter(user=self.user).update(status="alive")
+        log = yaqinlar.send_checkin(self.user, force=True)
+        self.assertEqual(log.kind, "checkin")
+        before = log.text_index
+        self.press(f"rm:another:{log.pk}", message_id=log.message_id)
+        log.refresh_from_db()
+        self.assertNotEqual(log.text_index, before)
+        # Another Telegram user can't press this user's buttons.
+        self.hook({"update_id": 3, "callback_query": {"id": "q", "data": f"rm:sent:{log.pk}", "from": {"id": 999},
+                                                      "message": {"message_id": 1, "chat": {"id": 999}}}})
+        log.refresh_from_db()
+        self.assertEqual(log.action, "another")
+
+    def _at(self, y, m, d, hour):
+        import datetime
+        from django.utils import timezone
+        return timezone.make_aware(datetime.datetime(y, m, d, hour, 0))
+
+    def test_hourly_run_sends_on_the_day_and_hour_once(self):
+        from . import yaqinlar
+        from .models import ReminderLog, ReminderSettings
+        ReminderSettings.objects.create(user=self.user, enabled=True, per_week=1, send_hour=19,
+                                        birthdays_enabled=False)
+        self.assertEqual(yaqinlar.run(self._at(2026, 12, 3, 19))["checkin"], 0)   # Thursday
+        self.assertEqual(yaqinlar.run(self._at(2026, 12, 4, 18))["checkin"], 0)   # Friday, wrong hour
+        self.assertEqual(yaqinlar.run(self._at(2026, 12, 4, 19))["checkin"], 1)
+        self.assertEqual(yaqinlar.run(self._at(2026, 12, 4, 19))["checkin"], 0)   # not twice
+        self.assertEqual(ReminderLog.objects.count(), 1)
+
+    def test_three_ignored_means_fewer_a_week(self):
+        from . import yaqinlar
+        from .models import ReminderSettings
+        s = ReminderSettings.objects.create(user=self.user, enabled=True, per_week=3)
+        for _ in range(4):
+            yaqinlar.send_checkin(self.user, force=True)
+        s.refresh_from_db()
+        self.assertEqual(s.per_week, 2)
+
+    def test_birthdays_only_for_confirmed(self):
+        import datetime
+        from . import yaqinlar
+        from .models import RelativeContact, ReminderLog, ReminderSettings
+        ReminderSettings.objects.create(user=self.user, enabled=True, send_hour=19, per_week=1)
+        yaqinlar.sync_contacts(self.user)
+        # Dilnoza: 4 December. Not confirmed yet → nothing.
+        self.assertEqual(yaqinlar.send_birthdays(self.user, "birthday_eve", datetime.date(2026, 12, 3)), 0)
+        RelativeContact.objects.filter(person=self.singil).update(status="alive")
+        self.assertEqual(yaqinlar.run(self._at(2026, 12, 3, 19))["birthday_eve"], 1)
+        self.assertIn("Ertaga <b>Dilnoza singlingiz</b>ning", self.sent()[-1]["text"])
+        self.assertEqual(yaqinlar.run(self._at(2026, 12, 4, 9))["birthday"], 1)
+        text = self.sent()[-1]["text"]
+        self.assertIn("(26 yosh)", text)
+        self.assertIn("<blockquote>Singiljon", text)
+        self.assertEqual(yaqinlar.run(self._at(2026, 12, 4, 9))["birthday"], 0)
+        self.assertEqual(ReminderLog.objects.filter(kind__startswith="birthday").count(), 2)
+
+    def test_blocked_bot_turns_it_off(self):
+        from . import telegram_bot, yaqinlar
+        from unittest import mock
+        from .models import ReminderLog, ReminderSettings, TelegramAccount
+        ReminderSettings.objects.create(user=self.user, enabled=True)
+        with mock.patch.object(telegram_bot, "call_full", return_value=(None, 403, "blocked", 0)):
+            self.assertIsNone(yaqinlar.send_checkin(self.user, force=True))
+        self.assertFalse(ReminderSettings.objects.get(user=self.user).enabled)
+        self.assertIsNotNone(TelegramAccount.objects.get(user=self.user).blocked_at)
+        self.assertEqual(ReminderLog.objects.count(), 0)
+
+    def test_no_card_in_tree_explains(self):
+        other = User.objects.create_user("bosh", password="x")
+        from .models import TelegramAccount
+        TelegramAccount.objects.create(user=other, telegram_id=777)
+        self.hook({"update_id": 1, "message": {"message_id": 9, "chat": {"id": 777, "type": "private"},
+                                               "from": {"id": 777}, "text": "/eslatma"}})
+        self.assertIn("hali yaqin qarindoshlaringiz topilmadi", self.sent()[-1]["text"])

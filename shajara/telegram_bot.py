@@ -94,6 +94,9 @@ def connect():
                     "e-Shajara — oila shajarasini birga tuzing, yetti avlodni saqlang. "
                     "Saytga ro'yxatdan o'tish va kirish shu bot orqali."))
                 call("setMyShortDescription", short_description="e-Shajara saytiga kirish va ro'yxatdan o'tish")
+                call("setMyCommands", commands=[
+                    {"command": "eslatma", "description": "Yaqinlarni eslash: sozlamalar"},
+                ])
                 ok, text = True, f"@{me['username']} ulandi"
     SiteSetting.objects.get_or_create(pk=1)
     SiteSetting.objects.filter(pk=1).update(
@@ -180,6 +183,10 @@ def _site():
 def handle_update(update):
     """Entry point for one webhook update."""
     if "callback_query" in update:
+        if (update["callback_query"].get("data") or "").startswith(("rm:", "rs:")):
+            from . import yaqinlar
+            yaqinlar.on_callback(update["callback_query"])
+            return
         _on_callback(update["callback_query"])
         return
     message = update.get("message")
@@ -198,6 +205,10 @@ def handle_update(update):
     if text.startswith("/start"):
         _on_start(chat_id, sender, text[len("/start"):].strip())
         return
+    if text.split("@")[0] in ("/eslatma", "/yaqinlar"):
+        from . import yaqinlar
+        yaqinlar.on_command(chat_id, sender)
+        return
     send(chat_id, "Saytga kirish yoki ro'yxatdan o'tish uchun "
                   f"<a href=\"{_site()}/royxatdan-otish/\">e-shajara.uz</a> sahifasidagi "
                   "«Telegram orqali» tugmasini bosing.")
@@ -213,7 +224,8 @@ def _open_request(token):
 
 def _on_start(chat_id, sender, token):
     if not token:
-        send(chat_id, admin_text("bot_welcome") + f"\n\n<a href=\"{_site()}/royxatdan-otish/\">{_site_host()}</a>")
+        send(chat_id, admin_text("bot_welcome") + f"\n\n<a href=\"{_site()}/royxatdan-otish/\">{_site_host()}</a>"
+                      "\n\n🌿 Qarindoshlaringizni eslatib turishimni xohlasangiz: /eslatma")
         return
     req = _open_request(token)
     if req is None:
