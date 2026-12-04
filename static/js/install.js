@@ -92,7 +92,47 @@
     }
   }
 
-  if (standalone) return;
+  // ---- telling the admin panel: installed, and opened as an app ----
+  function deviceId() {
+    try {
+      var id = localStorage.getItem("shajara_device");
+      if (!id) {
+        id = "";
+        var bytes = new Uint8Array(12);
+        crypto.getRandomValues(bytes);
+        bytes.forEach(function (b) { id += ("0" + b.toString(16)).slice(-2); });
+        localStorage.setItem("shajara_device", id);
+      }
+      return id;
+    } catch (e) { return ""; }
+  }
+  function platform() {
+    if (isIOS) return "ios";
+    if (/Android/.test(ua)) return "android";
+    if (/Windows|Macintosh|Linux|CrOS/.test(ua)) return "desktop";
+    return "other";
+  }
+  function report(event) {
+    var id = deviceId();
+    if (!id) return;
+    var body = new URLSearchParams({ event: event, device: id, platform: platform() });
+    try {
+      if (!(navigator.sendBeacon && navigator.sendBeacon("/ilova/hodisa/", body))) {
+        fetch("/ilova/hodisa/", { method: "POST", body: body, credentials: "same-origin", keepalive: true });
+      }
+    } catch (e) { /* not essential */ }
+  }
+
+  if (standalone) {
+    // once per launch, not on every page of it
+    try {
+      if (!sessionStorage.getItem("shajara_app_open")) {
+        sessionStorage.setItem("shajara_app_open", "1");
+        report("open");
+      }
+    } catch (e) { /* ignore */ }
+    return;
+  }
 
   window.addEventListener("beforeinstallprompt", function (e) {
     e.preventDefault();
@@ -101,6 +141,7 @@
     offerSoon("prompt");
   });
   window.addEventListener("appinstalled", function () {
+    report("install");
     saveState({ installed: true });
     hide();
     if (menuItem) menuItem.hidden = true;

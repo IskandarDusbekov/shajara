@@ -595,6 +595,12 @@ body.map-page .content.is-rearranging .lines-svg { opacity: 0; }
   .pp-grab { display: flex; align-items: center; justify-content: center; width: 100%; height: 26px;
     margin: 0; padding: 0; border: 0; background: transparent; cursor: grab; flex-shrink: 0; }
   .pp-grab span { width: 44px; height: 5px; border-radius: 5px; background: rgba(255,255,255,0.28); }
+  /* Until someone has opened the sheet once, say what the handle does. */
+  .pp-grab-hint { display: none; font: 600 11.5px/1.2 system-ui, sans-serif; color: #e9c869; letter-spacing: 0.01em; }
+  .person-panel.is-peek:not(.sheet-known) .pp-grab { flex-direction: column; gap: 5px; height: auto; padding: 8px 0 4px; }
+  .person-panel.is-peek:not(.sheet-known) .pp-grab-hint { display: block; }
+  .person-panel.is-peek:not(.sheet-known) .pp-grab span { animation: pp-grab-nudge 1.6s ease-in-out 0.4s 3; }
+  @keyframes pp-grab-nudge { 0%, 100% { transform: translateY(0); } 40% { transform: translateY(-5px); } }
   .pp-more { display: inline-flex; flex: 0 0 auto; }
   .pp-more svg { transition: transform 0.2s; }
   .person-panel.is-full .pp-more svg { transform: rotate(180deg); }
@@ -1222,3 +1228,61 @@ html:not(.app-light) .jw-card { background: #16291d; color: #e7f0e9; }
 html:not(.app-light) .jw-title { color: #f1e6c4; }
 html:not(.app-light) .jw-lead, html:not(.app-light) .jw-foot { color: #b7cbbd; }
 html:not(.app-light) .jw-later { background: transparent; color: #e7f0e9; border-color: rgba(201,162,39,.35); }
+
+/* ---------- «Animatsiya»: the tree comes alive (tree-film.js) ---------- */
+.map-btn-film { color: #ffe9a8; }
+/* While it plays nothing but the tree is on screen — made for screen recording. */
+body.film-on .app-header, body.film-on .tabbar, body.film-on .map-hud, body.film-on .map-legend-btn,
+body.film-on .map-legend, body.film-on .next-card, body.film-on .nc-pill, body.film-on .person-panel,
+body.film-on .map-hint, body.film-on .map-toasts, body.film-on .layout-bar, body.film-on .install-card,
+body.film-on .export-menu, body.film-on .ann-stack, body.film-on .jw-backdrop, body.film-on .qa-backdrop { display: none !important; }
+body.film-on .map-shell { cursor: default; }
+.map-shell.film-dark { background-color: #08130d !important;
+  background-image: radial-gradient(ellipse at 50% 30%, rgba(201,162,39,0.10), transparent 60%),
+                    radial-gradient(rgba(143,181,157,0.10) 1px, transparent 1px) !important;
+  background-size: 100% 100%, 26px 26px !important; }
+.film-dark .lines-svg:not(.film-svg) { opacity: 0.13; transition: opacity 0.6s; }
+.film-dark .leaf-node { opacity: 0.2; filter: saturate(0.3) brightness(0.8);
+  transition: opacity 0.5s ease, filter 0.5s ease, box-shadow 0.6s ease; }
+.film-dark .leaf-node.film-lit { opacity: 1; filter: none;
+  box-shadow: 0 0 0 1.5px #ffe9a8, 0 0 26px 5px rgba(255,214,110,0.5); animation: film-pop 0.75s ease-out; }
+.film-dark .leaf-node.film-path { box-shadow: 0 0 0 2px #fff3c4, 0 0 34px 9px rgba(255,214,110,0.7); animation: film-pop 0.6s ease-out; }
+.film-dark .leaf-node.film-target { box-shadow: 0 0 0 3px #fff6d6, 0 0 60px 18px rgba(255,214,110,0.85);
+  animation: film-pop 0.9s ease-out, film-breathe 2.4s ease-in-out 0.9s infinite; }
+@keyframes film-pop { 0% { scale: 0.9; } 45% { scale: 1.14; } 100% { scale: 1; } }
+@keyframes film-breathe { 0%, 100% { scale: 1; } 50% { scale: 1.05; } }
+.film-svg { z-index: 0; }
+.film-trail { fill: none; stroke: #ffd76e; stroke-width: 3; stroke-linecap: round;
+  filter: drop-shadow(0 0 5px rgba(255,215,110,0.95)); }
+.film-trail-gold { stroke: #fff3c4; stroke-width: 4.6; filter: drop-shadow(0 0 8px rgba(255,225,140,1)) drop-shadow(0 0 18px rgba(255,190,40,0.8)); }
+.film-dot { fill: #fffdf2; }
+.film-halo { fill: rgba(255,215,110,0.45); filter: blur(4px); }
+
+.film-intro { position: absolute; inset: 0; z-index: 40; display: flex; align-items: center; justify-content: center;
+  padding: 16px; background: rgba(6,14,10,0.72); backdrop-filter: blur(4px); }
+.film-intro[hidden], .film-end[hidden], .film-end-actions[hidden] { display: none; }
+.film-intro-card { width: min(420px, 100%); border-radius: 22px; padding: 22px 22px 18px; font-family: system-ui, sans-serif;
+  background: linear-gradient(180deg, #1f3a2b, #142a1e); color: #f1ead9; border: 1px solid rgba(233,200,105,0.4);
+  box-shadow: 0 24px 60px rgba(0,0,0,0.55); }
+.film-intro-kicker { margin: 0 0 6px; font-size: 12px; font-weight: 700; letter-spacing: 0.06em; color: #e9c869; text-transform: uppercase; }
+.film-intro-title { margin: 0 0 8px; font: 700 22px/1.25 Georgia, serif; color: #ffe9a8; }
+.film-intro-lead { margin: 0 0 12px; font-size: 14px; line-height: 1.5; color: #cfe0d4; }
+.film-intro-steps { margin: 0 0 16px; padding-left: 20px; font-size: 13.5px; line-height: 1.6; color: #cfe0d4; }
+.film-intro-actions, .film-end-actions { display: flex; gap: 10px; flex-wrap: wrap; }
+.film-go { flex: 1; font: 800 15px/1 system-ui, sans-serif; padding: 14px 18px; border-radius: 14px; border: 0; cursor: pointer;
+  color: #14261c; background: linear-gradient(180deg, #ffe39a, #c9a227); box-shadow: 0 6px 20px rgba(201,162,39,0.35); }
+.film-cancel { font: 600 14px/1 system-ui, sans-serif; padding: 14px 16px; border-radius: 14px; cursor: pointer;
+  color: #cfe0d4; background: transparent; border: 1px solid rgba(255,255,255,0.18); }
+.film-intro-note { margin: 12px 0 0; font-size: 12px; color: #8fa99a; text-align: center; }
+
+.film-end { position: absolute; left: 0; right: 0; bottom: 0; z-index: 40; display: flex; flex-direction: column; align-items: center;
+  gap: 14px; padding: 60px 16px calc(28px + env(safe-area-inset-bottom, 0px));
+  background: linear-gradient(180deg, transparent, rgba(6,14,10,0.92) 55%); pointer-events: none;
+  opacity: 0; transform: translateY(20px); transition: opacity 0.9s ease, transform 0.9s ease; }
+.film-end.is-in { opacity: 1; transform: none; }
+.film-end-card { text-align: center; font-family: system-ui, sans-serif; }
+.film-end-card .logo-mark { width: 52px; height: 52px; border-radius: 14px; box-shadow: 0 0 30px rgba(255,214,110,0.35); }
+.film-end-name { margin: 10px 0 4px; font: 700 26px/1.2 Georgia, serif; color: #ffe9a8; text-shadow: 0 0 24px rgba(255,214,110,0.45); }
+.film-end-stats { margin: 0 0 6px; font-size: 15px; font-weight: 600; color: #f1ead9; letter-spacing: 0.02em; }
+.film-end-site { margin: 0; font-size: 12.5px; color: #9fb8a6; letter-spacing: 0.04em; }
+.film-end-actions { pointer-events: auto; width: min(360px, 100%); }

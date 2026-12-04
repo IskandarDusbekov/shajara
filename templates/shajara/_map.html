@@ -265,6 +265,11 @@ because a caption would stay behind when a card is dragged away from it.
       <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M12 4v11"/><path d="m7 10 5 5 5-5"/><path d="M5 20h14"/></svg>
     </button>
     {% endif %}
+    {% if tree %}
+    <button type="button" class="map-btn map-btn-film" id="film-btn" aria-label="Shajara animatsiyasi" title="Animatsiya: shajarani jonlantirish">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3v3M12 18v3M3 12h3M18 12h3M5.6 5.6l2.1 2.1M16.3 16.3l2.1 2.1M5.6 18.4l2.1-2.1M16.3 7.7l2.1-2.1"/><circle cx="12" cy="12" r="2.6" fill="currentColor"/></svg>
+    </button>
+    {% endif %}
     <button type="button" class="map-btn map-btn-accent" data-map-action="root" aria-label="Bosh shaxsga qaytish" title="Bosh shaxsga qaytish">
       <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 18h16"/><path d="m3 8 4.5 3.5L12 5l4.5 6.5L21 8l-1.6 7.5H4.6z"/></svg>
     </button>
@@ -275,6 +280,38 @@ because a caption would stay behind when a card is dragged away from it.
   </div>
 
   {% if tree %}
+  {% comment %}«Animatsiya»: a light runs down the branches and every card lights up
+  as it arrives — made to be screen-recorded, so all buttons hide while it plays.{% endcomment %}
+  <div class="film-intro" id="film-intro" role="dialog" aria-modal="true" aria-labelledby="film-intro-title" hidden>
+    <div class="film-intro-card">
+      <p class="film-intro-kicker">✨ Shajara animatsiyasi</p>
+      <h2 class="film-intro-title" id="film-intro-title">Shajarangiz jonlanadi</h2>
+      <p class="film-intro-lead">Eng tepadagi avloddan boshlab yorug' nur shoxlar bo'ylab tarqaladi, har bir inson kartasi yonadi va oxirida sizgacha yetib keladi.</p>
+      <ol class="film-intro-steps">
+        <li>Telefoningizda <b>ekranni yozib olish</b>ni yoqing</li>
+        <li><b>Boshlash</b>ni bosing — barcha tugmalar yashirinadi</li>
+        <li>Videoni Instagram, Telegram yoki TikTok'ga joylang</li>
+      </ol>
+      <div class="film-intro-actions">
+        <button type="button" class="film-go" id="film-go">▶ Boshlash</button>
+        <button type="button" class="film-cancel" id="film-cancel">Bekor qilish</button>
+      </div>
+      <p class="film-intro-note">To'xtatish uchun ekranga bir marta bosing.</p>
+    </div>
+  </div>
+  <div class="film-end" id="film-end" hidden>
+    <div class="film-end-card">
+      {% include "shajara/_logo.html" %}
+      <p class="film-end-name">{{ tree.name }}</p>
+      <p class="film-end-stats" id="film-end-stats"></p>
+      <p class="film-end-site">e-Shajara · <span id="film-end-host"></span></p>
+    </div>
+    <div class="film-end-actions" id="film-end-actions" hidden>
+      <button type="button" class="film-go" id="film-again">↻ Qayta ko'rish</button>
+      <button type="button" class="film-cancel" id="film-exit">Chiqish</button>
+    </div>
+  </div>
+
   <div class="export-menu" id="export-menu" role="dialog" aria-label="Yuklab olish" hidden>
     <p class="export-title">Yuklab olish</p>
     <p class="export-label" id="export-themes-label">Uslub — kitob va rasm uchun</p>
@@ -402,7 +439,7 @@ because a caption would stay behind when a card is dragged away from it.
   links, so it always matches what the board shows.
   {% endcomment %}
   <aside class="person-panel" id="person-panel" aria-labelledby="pp-name" hidden>
-    <button type="button" class="pp-grab" id="pp-grab" aria-label="Batafsil ma'lumot" aria-expanded="false"><span></span></button>
+    <button type="button" class="pp-grab" id="pp-grab" aria-label="Batafsil ma'lumot" aria-expanded="false"><span></span><small class="pp-grab-hint">↑ Batafsil ko'rish uchun tepaga torting</small></button>
     <header class="pp-head">
       <span class="pp-avatar" id="pp-avatar" aria-hidden="true"></span>
       <div class="pp-title">

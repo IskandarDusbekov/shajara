@@ -1,0 +1,63 @@
+{% extends "shajara/boshqaruv/base.html" %}
+{% block adm_title %}Ilova o'rnatganlar{% endblock %}
+{% block adm_crumb %}Ilova{% endblock %}
+{% block adm_content %}
+<header class="adm-head">
+  <div>
+    <h1 class="adm-title">Ilova o'rnatganlar</h1>
+    <p class="adm-sub">e-Shajarani telefon yoki kompyuterga ilova qilib o'rnatganlar: kim, qaysi qurilmada, qachon va necha marta ochgan.</p>
+  </div>
+  <div class="head-actions"><span class="adm-count">{{ stats.total }} ta qurilma</span></div>
+</header>
+
+<section class="kpi-grid kpi-grid-6" aria-label="Ko'rsatkichlar">
+  <div class="kpi kpi-accent"><span class="kpi-label">Jami o'rnatilgan</span><span class="kpi-value">{{ stats.total }}</span><span class="kpi-foot">{{ stats.users }} ta foydalanuvchi</span></div>
+  <div class="kpi"><span class="kpi-label">7 kunda</span><span class="kpi-value">{{ stats.week }}</span><span class="kpi-foot">yangi o'rnatilgan</span></div>
+  <div class="kpi kpi-live"><span class="kpi-label">Faol</span><span class="kpi-value">{{ stats.active }}</span><span class="kpi-foot">7 kunda ilovani ochgan</span></div>
+  <div class="kpi"><span class="kpi-label">Ochilishlar</span><span class="kpi-value">{{ stats.opens }}</span><span class="kpi-foot">jami marta</span></div>
+  <div class="kpi"><span class="kpi-label">Android</span><span class="kpi-value">{{ stats.android }}</span><span class="kpi-foot">iPhone: {{ stats.ios }}</span></div>
+  <div class="kpi"><span class="kpi-label">Kompyuter</span><span class="kpi-value">{{ stats.desktop }}</span><span class="kpi-foot">Chrome / Edge</span></div>
+</section>
+
+<form class="filters" method="get">
+  <select class="f-select" name="platform" aria-label="Platforma">
+    <option value="all" {% if platform == 'all' %}selected{% endif %}>Barcha qurilmalar</option>
+    <option value="android" {% if platform == 'android' %}selected{% endif %}>Android</option>
+    <option value="ios" {% if platform == 'ios' %}selected{% endif %}>iPhone / iPad</option>
+    <option value="desktop" {% if platform == 'desktop' %}selected{% endif %}>Kompyuter</option>
+  </select>
+  <button class="btn" type="submit">Qo'llash</button>
+</form>
+
+<div class="panel panel-flush">
+  <div class="table-wrap">
+    <table class="table">
+      <thead>
+        <tr><th>Foydalanuvchi</th><th>Qurilma</th><th>O'rnatilgan</th><th>Oxirgi ochilgan</th><th class="num">Ochilgan</th></tr>
+      </thead>
+      <tbody>
+        {% for a in page %}
+        <tr>
+          <td>
+            {% if a.user %}
+            <a class="user-cell" href="{% url 'boshqaruv:user_detail' a.user.pk %}">
+              <span class="avatar">{{ a.user.first_name|first|upper|default:a.user.username|first|upper }}</span>
+              <span><b>{{ a.user.get_full_name|default:a.user.username }}</b><small>@{{ a.user.username }}</small></span>
+            </a>
+            {% else %}<span class="muted">Mehmon (kirmagan)</span>{% endif %}
+          </td>
+          <td class="nowrap" title="{{ a.user_agent }}">{{ a.get_platform_display }}</td>
+          <td class="nowrap muted">{{ a.installed_at|date:"d.m.y H:i" }}</td>
+          <td class="nowrap">{% if a.last_opened_at %}{{ a.last_opened_at|date:"d.m.y H:i" }}{% else %}<span class="muted">hali ochilmagan</span>{% endif %}</td>
+          <td class="num">{{ a.open_count }}</td>
+        </tr>
+        {% empty %}
+        <tr><td colspan="5" class="empty-line">{% if platform != 'all' %}Bu qurilmada hech kim o'rnatmagan.{% else %}Hali hech kim ilovani o'rnatmagan.{% endif %}</td></tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</div>
+{% include "shajara/boshqaruv/_pagination.html" %}
+<p class="panel-foot">iPhone o'rnatilganini o'zi bildirmaydi: u ilova birinchi marta bosh ekrandan ochilganda hisobga olinadi. Bitta odam telefon va kompyuterga o'rnatsa, ikkita qurilma bo'lib ko'rinadi.</p>
+{% endblock %}

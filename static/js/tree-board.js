@@ -602,7 +602,7 @@
 
         var couple = f.father_id + "," + f.mother_id;
         knots +=
-          '<line class="tree-line marriage-link" data-people="' + couple + '" ' +
+          '<line class="tree-line marriage-link" data-fam="' + f.id + '" data-people="' + couple + '" ' +
           'x1="' + a.x + '" y1="' + a.y + '" x2="' + b.x + '" y2="' + b.y + '"/>' +
           '<g class="tree-line marriage-knot" data-people="' + couple + '">' +
           '<circle class="knot-bg" cx="' + hub.x + '" cy="' + hub.y + '" r="11"/>' +
@@ -626,7 +626,7 @@
         var pull = (to.y - from.y) * 0.45;
         if (Math.abs(pull) < 26) pull = pull < 0 ? -26 : 26;
         branches +=
-          '<path class="tree-line branch-line" data-people="' + people + '" fill="none" d="' +
+          '<path class="tree-line branch-line" data-fam="' + f.id + '" data-child="' + cid + '" data-people="' + people + '" fill="none" d="' +
           "M " + from.x + " " + from.y +
           " C " + from.x + " " + (from.y + pull) + ", " + to.x + " " + (to.y - pull) +
           ", " + to.x + " " + to.y + '"/>' +
@@ -984,8 +984,20 @@
     panel.querySelectorAll(".pp-actions, .pp-relations").forEach(function (el) {
       bottom = Math.max(bottom, el.getBoundingClientRect().bottom);
     });
-    return Math.round(bottom - top + 10);
+    return Math.round(bottom - top + 10 + coveredBelow());
   }
+
+  /* Some phones (an installed app, a browser with a sliding toolbar) report a
+     page taller than the screen; the tab bar then sits over the bottom of the
+     board. Whatever it covers is added to the sheet so its buttons stay in view. */
+  function coveredBelow() {
+    var bar = document.getElementById("tabbar");
+    if (!bar || !bar.offsetHeight) return 0;
+    return Math.max(0, Math.round(shell.getBoundingClientRect().bottom - bar.getBoundingClientRect().top));
+  }
+
+  var SHEET_KNOWN = "shajara_sheet_known";
+  try { if (localStorage.getItem(SHEET_KNOWN)) panel && panel.classList.add("sheet-known"); } catch (e) { /* ignore */ }
 
   function placeSheet(y, animate) {
     sheetY = Math.max(0, y);
@@ -999,14 +1011,20 @@
       panel.classList.remove("is-peek", "is-full", "is-dragging");
       return;
     }
+    // the state's classes first: the compact sheet shows the «pull up» hint,
+    // and it must be measured with it
+    panel.classList.toggle("is-peek", state === "peek");
+    panel.classList.toggle("is-full", state === "full");
+    if (state === "full" && !panel.classList.contains("sheet-known")) {
+      panel.classList.add("sheet-known");     // they found it: no more hint
+      try { localStorage.setItem(SHEET_KNOWN, "1"); } catch (e) { /* ignore */ }
+    }
     var height = panel.offsetHeight;
     if (!animate && state !== "closed") placeSheet(height, false);   // start below the edge
     if (!animate) panel.offsetHeight;                                 // commit that position
     sheetState = state;
     var y = state === "full" ? 0 : state === "peek" ? height - peekHeight() : height + 20;
     placeSheet(y, true);
-    panel.classList.toggle("is-peek", state === "peek");
-    panel.classList.toggle("is-full", state === "full");
     if (state !== "full") panel.scrollTop = 0;
     var hud = shell.querySelector(".map-hud");
     var room = viewport.getBoundingClientRect().height - peekHeight();
@@ -1404,6 +1422,13 @@
   }
 
   layout();
+
+  // For tree-film.js (the «Animatsiya» button): what it needs of the board.
+  window.TreeBoard = {
+    shell: shell, viewport: viewport, content: content, svg: svg, map: map,
+    families: families, nodes: nodes, nodeById: nodeById, rootNode: rootNode,
+    renderLines: renderLines, deselect: deselect
+  };
 
   // Someone was just added from the map: open their card, so «Surat qo'shish»
   // and «Xotira yozish» are right there.

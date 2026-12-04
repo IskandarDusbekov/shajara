@@ -1214,3 +1214,32 @@ def _pop_login_link(request, member):
         request.session.pop("adm_login_link", None)
         return data["url"]
     return ""
+
+
+@staff_required
+def app_installs(request):
+    """Who has e-Shajara installed as an app, on what, and how often they open it."""
+    from .models import AppInstall
+
+    now = timezone.now()
+    week = now - timedelta(days=7)
+    every = AppInstall.objects.all()
+    by_platform = dict(every.values_list("platform").annotate(n=Count("id")).values_list("platform", "n"))
+    stats = {
+        "total": every.count(),
+        "users": every.exclude(user=None).values("user").distinct().count(),
+        "week": every.filter(installed_at__gte=week).count(),
+        "active": every.filter(last_opened_at__gte=week).count(),
+        "opens": sum(every.values_list("open_count", flat=True)),
+        "android": by_platform.get("android", 0),
+        "ios": by_platform.get("ios", 0),
+        "desktop": by_platform.get("desktop", 0) + by_platform.get("other", 0),
+    }
+    platform = request.GET.get("platform", "all")
+    qs = every.select_related("user")
+    if platform in ("android", "ios", "desktop"):
+        qs = qs.filter(platform=platform)
+    return render(request, "shajara/boshqaruv/ilova.html", {
+        "section": "app", "stats": stats, "platform": platform,
+        "page": _page(request, qs, 40), "qs": _querystring(request),
+    })

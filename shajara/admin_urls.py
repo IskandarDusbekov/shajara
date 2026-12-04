@@ -29,6 +29,7 @@ urlpatterns = [
     path("elonlar/yangi/", m.announcement_edit, name="announcement_new"),
     path("elonlar/<int:pk>/", m.announcement_edit, name="announcement_edit"),
     path("telegram/", v.telegram_users, name="telegram_users"),
+    path("ilova/", v.app_installs, name="app_installs"),
     path("telegram/rasmlar/", v.telegram_photos_refresh, name="telegram_photos_refresh"),
     path("telegram/<int:pk>/rasm.jpg", v.telegram_photo, name="telegram_photo"),
     path("shajaralar/", tr.tree_list, name="trees"),

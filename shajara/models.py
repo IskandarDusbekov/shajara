@@ -1624,3 +1624,28 @@ class CashEntry(models.Model):
     def __str__(self):
         sign = "−" if self.kind == "out" else "+"
         return f"{sign}{self.amount} — {self.title}"
+
+
+class AppInstall(models.Model):
+    """One phone or computer that has e-Shajara installed as an app. The page
+    tells us when the browser installs it, and every time it is opened from
+    the home screen (iPhone never reports the install itself, so its first
+    opening counts as one). `device` is a random id the browser keeps."""
+
+    PLATFORM_CHOICES = [("android", "Android"), ("ios", "iPhone / iPad"), ("desktop", "Kompyuter"), ("other", "Boshqa")]
+    device = models.CharField(max_length=40, unique=True)
+    user = models.ForeignKey(settings.AUTH_USER_MODEL, null=True, blank=True, on_delete=models.SET_NULL,
+                             related_name="app_installs")
+    platform = models.CharField("Platforma", max_length=10, choices=PLATFORM_CHOICES, default="other")
+    user_agent = models.CharField(max_length=300, blank=True)
+    installed_at = models.DateTimeField("O'rnatilgan", auto_now_add=True)
+    last_opened_at = models.DateTimeField("Oxirgi ochilgan", null=True, blank=True)
+    open_count = models.PositiveIntegerField("Necha marta ochilgan", default=0)
+
+    class Meta:
+        ordering = ["-installed_at"]
+        verbose_name = "Ilova o'rnatilishi"
+        verbose_name_plural = "Ilova o'rnatilishlari"
+
+    def __str__(self):
+        return f"{self.get_platform_display()} — {self.user or 'mehmon'}"

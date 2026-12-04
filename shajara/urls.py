@@ -20,6 +20,7 @@ urlpatterns = [
     path("robots.txt", public_views.robots_view, name="robots"),
     path("manifest.webmanifest", pwa.manifest_view, name="manifest"),
     path("sw.js", pwa.service_worker_view, name="service_worker"),
+    path("ilova/hodisa/", pwa.app_event_view, name="app_event"),
     path("shajaralarim/", views.my_trees_view, name="my_trees"),
     path("royxatdan-otish/", views.register_view, name="register"),
     path("royxatdan-otish/username/", views.username_suggest_view, name="username_suggest"),

@@ -321,6 +321,7 @@ html.app-light .pp-person:hover { background: var(--l-soft); border-color: var(-
 html.app-light .pp-person-year { color: #7a9a86; }
 html.app-light .pp-bio { color: #3d5646; }
 html.app-light .pp-grab span { background: #c6dccf; }
+html.app-light .pp-grab-hint { color: var(--l-green); }
 
 /* ---------- centred content pages on light ---------- */
 html.app-light .page-head-ic { color: #fff; background: linear-gradient(160deg, #2f9a62, #1a7a46);
@@ -376,3 +377,4 @@ html.app-light .menu-item-admin .menu-ic { color: var(--l-gold); }
 }html.app-light .verify-banner-tg { background: linear-gradient(180deg, #e8f4fb, #dcEEF8); border-color: #9fd0ea; }
 html.app-light .verify-banner-tg svg, html.app-light .verify-banner-tg .verify-banner-cta { color: #1c8cc2; }
 html.app-light .verify-banner-tg .verify-banner-text b { color: #10577a; }
+html.app-light .map-btn-film { color: #b07d0e; }

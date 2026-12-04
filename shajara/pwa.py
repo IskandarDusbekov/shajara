@@ -10,7 +10,10 @@ import json
 from django.http import HttpResponse
 from django.templatetags.static import static
 from django.urls import reverse
+from django.utils import timezone
 from django.views.decorators.cache import cache_control
+from django.views.decorators.csrf import csrf_exempt
+from django.views.decorators.http import require_POST
 
 THEME = "#1a7a46"
 
@@ -61,6 +64,41 @@ self.addEventListener("fetch", (e) => {
     new Response(OFFLINE, {headers: {"Content-Type": "text/html; charset=utf-8"}})));
 });
 """ % json.dumps(OFFLINE_PAGE)
+
+
+PLATFORMS = {"android", "ios", "desktop", "other"}
+
+
+# Only counters, and anyone could post them directly anyway: no CSRF token is
+# needed, so the landing page (no form, no token) can report too.
+@csrf_exempt
+@require_POST
+def app_event_view(request):
+    """install.js reports «install» (the browser installed the app) and «open»
+    (the app was opened from the home screen, once per launch). One row per
+    device; the admin panel counts them (Boshqaruv → Ilova)."""
+    from .models import AppInstall
+
+    event = request.POST.get("event")
+    device = (request.POST.get("device") or "").strip()
+    if event not in ("install", "open") or not device.isalnum() or not 8 <= len(device) <= 40:
+        return HttpResponse(status=400)
+    platform = request.POST.get("platform")
+    row, _ = AppInstall.objects.get_or_create(device=device, defaults={
+        "platform": platform if platform in PLATFORMS else "other",
+        "user_agent": request.META.get("HTTP_USER_AGENT", "")[:300],
+    })
+    fields = []
+    if request.user.is_authenticated and row.user_id != request.user.id:
+        row.user = request.user
+        fields.append("user")
+    if event == "open":
+        row.open_count += 1
+        row.last_opened_at = timezone.now()
+        fields += ["open_count", "last_opened_at"]
+    if fields:
+        row.save(update_fields=fields)
+    return HttpResponse(status=204)
 
 
 def service_worker_view(request):

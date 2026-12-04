@@ -3680,3 +3680,36 @@ class HomiylikTests(TestCase):
         with mock.patch.object(homiylik, "_download_file") as dl:
             hook({"photo": [{"file_id": "x"}]})
             dl.assert_not_called()
+
+
+class AppInstallTests(TestCase):
+    """«Ilova»: the app reports installs and launches; the admin panel lists them."""
+
+    def test_install_then_open_counts_one_device(self):
+        from .models import AppInstall
+
+        user = User.objects.create_user("ilovachi", password="x")
+        self.client.force_login(user)
+        url = reverse("app_event")
+        self.assertEqual(self.client.post(url, {"event": "install", "device": "abc123def456", "platform": "android"}).status_code, 204)
+        self.client.post(url, {"event": "open", "device": "abc123def456", "platform": "android"})
+        self.client.post(url, {"event": "open", "device": "abc123def456", "platform": "android"})
+        row = AppInstall.objects.get()
+        self.assertEqual((row.user, row.platform, row.open_count), (user, "android", 2))
+        self.assertIsNotNone(row.last_opened_at)
+        # junk is refused and stores nothing
+        self.assertEqual(self.client.post(url, {"event": "hack", "device": "abc123def456"}).status_code, 400)
+        self.assertEqual(self.client.post(url, {"event": "open", "device": "../x"}).status_code, 400)
+        self.assertEqual(AppInstall.objects.count(), 1)
+
+    def test_admin_page_lists_installs(self):
+        from .models import AppInstall
+
+        user = User.objects.create_user("ilovachi", password="x")
+        AppInstall.objects.create(device="d1d1d1d1d1", user=user, platform="ios", open_count=3)
+        self.assertEqual(self.client.get(reverse("boshqaruv:app_installs")).status_code, 302)
+        self.client.force_login(User.objects.create_user("boss2", password="x", is_staff=True))
+        page = self.client.get(reverse("boshqaruv:app_installs"))
+        self.assertContains(page, "ilovachi")
+        self.assertContains(page, "iPhone / iPad")
+        self.assertEqual(page.context["stats"]["ios"], 1)
