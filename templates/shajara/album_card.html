@@ -4,7 +4,11 @@
 {% block extra_head %}<link rel="stylesheet" href="{% static_v 'css/album.css' %}">{% endblock %}
 {% block body %}
 {% include "shajara/_header.html" %}
-<main class="pf-shell pf-shell-narrow al-shell al-cardpage">
+<main class="pf-shell pf-shell-narrow al-shell al-cardpage{% if staff_view %} is-readonly{% endif %}">
+  {% if staff_view %}
+  <div class="al-staffbar">{% include "shajara/_icon.html" with name="eye" %}<span><b>Admin sifatida ko'ryapsiz</b> — faqat ko'rish; bu ko'rish faollik jurnaliga yozildi.</span><a href="{% url 'boshqaruv:albums' %}">← Panel</a></div>
+  {% endif %}
+
   {% for message in messages %}
   <div class="pf-alert{% if message.tags == 'success' %} pf-alert-good{% elif message.tags == 'error' %} pf-alert-bad{% endif %}">{{ message }}</div>
   {% endfor %}

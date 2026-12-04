@@ -1243,3 +1243,71 @@ def app_installs(request):
         "section": "app", "stats": stats, "platform": platform,
         "page": _page(request, qs, 40), "qs": _querystring(request),
     })
+
+
+# ------------------------------------------------------- sinfdoshlar albomlari --
+
+def _album_pictures(album):
+    """Every picture of an album, in the order a visitor meets them."""
+    from django.urls import reverse as rev
+    pics = []
+    if album.cover:
+        pics.append({"url": rev("album_picture", args=[album.key, "cover", 0]), "label": "Sinf surati", "kind": "cover"})
+    for c in album.cards.order_by("is_teacher", "name"):
+        for kind, field, word in (("then", c.then_photo, "o'shanda"), ("now", c.now_photo, "hozir")):
+            if field:
+                pics.append({"url": rev("album_picture", args=[album.key, kind, c.pk]) + f"?v={field.name[-12:]}",
+                             "label": f"{c.name} — {word}", "kind": kind, "card": c.pk})
+    for m in album.memories.exclude(photo=""):
+        pics.append({"url": rev("album_picture", args=[album.key, "memory", m.pk]),
+                     "label": f"Xotira: {m.title or m.text[:40]}", "kind": "memory"})
+    return pics
+
+
+@staff_required
+def album_list(request):
+    """Every class album on the site: who made it, how full it is, its pictures."""
+    from django.db.models import Q
+    from .models import Album, AlbumMember, AlbumMemory, Reunion
+
+    q = (request.GET.get("q") or "").strip()
+    qs = Album.objects.select_related("owner").annotate(
+        n_cards=Count("cards", distinct=True),
+        n_joined=Count("cards", filter=Q(cards__user__isnull=False), distinct=True),
+        n_memories=Count("memories", distinct=True),
+    ).order_by("-created_at")
+    if q:
+        qs = qs.filter(Q(school__icontains=q) | Q(class_name__icontains=q) | Q(city__icontains=q)
+                       | Q(owner__username__icontains=q) | Q(cards__name__icontains=q)).distinct()
+    cards = AlbumMember.objects.all()
+    stats = {
+        "albums": Album.objects.count(),
+        "cards": cards.count(),
+        "joined": cards.exclude(user=None).count(),
+        "photos": cards.exclude(then_photo="").count() + cards.exclude(now_photo="").count()
+                  + Album.objects.exclude(cover="").count() + AlbumMemory.objects.exclude(photo="").count(),
+        "memories": AlbumMemory.objects.count(),
+        "reunions": Reunion.objects.count(),
+        "week": Album.objects.filter(created_at__gte=timezone.now() - timedelta(days=7)).count(),
+    }
+    page = _page(request, qs, 20)
+    for a in page:
+        a.pictures = _album_pictures(a)
+    return render(request, "shajara/boshqaruv/albomlar.html", {
+        "section": "albums", "stats": stats, "page": page, "q": q, "qs": _querystring(request),
+    })
+
+
+@staff_required
+def album_detail(request, pk):
+    """One album's every picture, large, with whose it is."""
+    from .models import Album
+
+    album = get_object_or_404(Album.objects.select_related("owner"), pk=pk)
+    log_activity(request, "admin_view_private", detail=f"Albom (panel): {album.title}"[:300])
+    cards = list(album.cards.select_related("user").order_by("is_teacher", "name"))
+    return render(request, "shajara/boshqaruv/albom.html", {
+        "section": "albums", "album": album, "cards": cards, "pictures": _album_pictures(album),
+        "joined": sum(1 for c in cards if c.user_id), "memories": album.memories.count(),
+        "reunions": album.reunions.count(),
+    })

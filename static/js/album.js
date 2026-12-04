@@ -364,3 +364,158 @@
     form.querySelector('input[name="' + b.dataset.pick + '"]').click();
   });
 })();
+
+/* «Tezkor qo'shish»: many pictures at once. Each is shrunk on the phone first
+   (big camera files upload slowly) and sent on its own, so one bad file or a
+   size limit never loses the rest. */
+(function () {
+  "use strict";
+  var box = document.getElementById("al-quick");
+  var input = document.getElementById("al-quick-input");
+  if (!box || !input) return;
+  var bar = box.querySelector(".al-quick-progress");
+  var fill = bar.querySelector("i");
+  var label = bar.querySelector("span");
+  var when = document.getElementById("al-quick-when");
+
+  function csrf() {
+    var el = document.querySelector("[name=csrfmiddlewaretoken]");
+    return el ? el.value : "";
+  }
+
+  function shrink(file) {
+    return new Promise(function (resolve) {
+      if (file.size < 900 * 1024 && /jpe?g$/i.test(file.type)) return resolve(file);
+      var url = URL.createObjectURL(file);
+      var img = new Image();
+      img.onload = function () {
+        var max = 2000, w = img.naturalWidth, h = img.naturalHeight, k = Math.min(1, max / Math.max(w, h));
+        var c = document.createElement("canvas");
+        c.width = Math.round(w * k); c.height = Math.round(h * k);
+        c.getContext("2d").drawImage(img, 0, 0, c.width, c.height);
+        URL.revokeObjectURL(url);
+        c.toBlob(function (b) { resolve(b || file); }, "image/jpeg", 0.86);
+      };
+      img.onerror = function () { URL.revokeObjectURL(url); resolve(file); };
+      img.src = url;
+    });
+  }
+
+  input.addEventListener("change", function () {
+    var files = Array.prototype.slice.call(input.files || []);
+    if (!files.length) return;
+    var done = 0, bad = 0, i = 0;
+    box.classList.add("is-busy");
+    bar.hidden = false;
+    function step() {
+      fill.style.width = Math.round(100 * (done + bad) / files.length) + "%";
+      label.textContent = (done + bad) + " / " + files.length + " yuklandi" + (bad ? " · " + bad + " tasi rasm emas" : "");
+      if (i >= files.length) {
+        label.textContent = done + " ta surat qo'shildi" + (bad ? " · " + bad + " tasi o'tmadi" : "") + " ✓";
+        setTimeout(function () { location.hash = "#xotiralar"; location.reload(); }, 700);
+        return;
+      }
+      var f = files[i++];
+      shrink(f).then(function (blob) {
+        var fd = new FormData();
+        fd.append("photo", blob, (f.name || "surat").replace(/\.[^.]+$/, "") + ".jpg");
+        fd.append("when", when ? when.value : "");
+        if (i === files.length) fd.append("last", "1");
+        return fetch(box.dataset.url, { method: "POST", body: fd, credentials: "same-origin", headers: { "X-CSRFToken": csrf() } });
+      }).then(function (r) { if (r.ok) done++; else bad++; })
+        .catch(function () { bad++; })
+        .then(step);
+    }
+    step();
+  });
+})();
+
+/* The gallery's big view: swipe or arrows, «Esimda!», delete for whoever may. */
+(function () {
+  "use strict";
+  var lb = document.getElementById("al-lightbox");
+  var dataEl = document.getElementById("al-gallery-data");
+  if (!lb || !dataEl) return;
+  var items = JSON.parse(dataEl.textContent);
+  if (!items.length) return;
+  var img = lb.querySelector("img"), cap = lb.querySelector(".al-lb-cap"), meta = lb.querySelector(".al-lb-meta");
+  var count = lb.querySelector(".al-lb-count"), rem = lb.querySelector(".al-remember"), del = lb.querySelector(".al-lb-del");
+  var at = 0, startX = null;
+
+  function csrf() {
+    var el = document.querySelector("[name=csrfmiddlewaretoken]");
+    return el ? el.value : "";
+  }
+  function paint() {
+    var it = items[at];
+    img.src = it.url;
+    cap.textContent = it.caption || "";
+    meta.textContent = [it.author, it.when !== it.caption && it.when].filter(Boolean).join(" · ");
+    count.textContent = (at + 1) + " / " + items.length;
+    rem.classList.toggle("is-on", it.mine);
+    rem.querySelector("b").textContent = it.n;
+    del.hidden = !it.delete;
+    if (it.delete) del.action = it.delete;
+  }
+  function open(i) { at = i; paint(); lb.hidden = false; document.body.style.overflow = "hidden"; }
+  function close() { lb.hidden = true; document.body.style.overflow = ""; }
+  function go(d) { at = (at + d + items.length) % items.length; paint(); }
+
+  document.addEventListener("click", function (e) {
+    var it = e.target.closest(".al-gal-item");
+    if (it) open(+it.dataset.i);
+  });
+  lb.querySelector(".al-lb-close").addEventListener("click", close);
+  lb.querySelector(".is-prev").addEventListener("click", function () { go(-1); });
+  lb.querySelector(".is-next").addEventListener("click", function () { go(1); });
+  lb.addEventListener("click", function (e) { if (e.target === lb) close(); });
+  document.addEventListener("keydown", function (e) {
+    if (lb.hidden) return;
+    if (e.key === "Escape") close();
+    if (e.key === "ArrowLeft") go(-1);
+    if (e.key === "ArrowRight") go(1);
+  });
+  lb.addEventListener("touchstart", function (e) { startX = e.touches[0].clientX; }, { passive: true });
+  lb.addEventListener("touchend", function (e) {
+    if (startX === null) return;
+    var dx = e.changedTouches[0].clientX - startX;
+    if (Math.abs(dx) > 50) go(dx < 0 ? 1 : -1);
+    startX = null;
+  });
+  rem.addEventListener("click", function (e) {
+    e.stopPropagation();
+    var it = items[at];
+    fetch(it.remember, { method: "POST", credentials: "same-origin", headers: { "X-CSRFToken": csrf() } })
+      .then(function (r) { return r.json(); })
+      .then(function (d) {
+        it.mine = d.on; it.n = d.count; paint();
+        if (d.on) { rem.classList.remove("is-pop"); void rem.offsetWidth; rem.classList.add("is-pop"); }
+      });
+  });
+})();
+
+/* The first-steps guide: hide it for good, and tick «film» once it has been watched. */
+(function () {
+  "use strict";
+  var box = document.getElementById("al-steps");
+  if (!box) return;
+  var key = box.dataset.key;
+  try {
+    if (localStorage.getItem("al_steps_hidden_" + key)) { box.remove(); return; }
+    if (localStorage.getItem("al_film_seen_" + key)) {
+      var li = box.querySelector('[data-step="film"]');
+      if (li && !li.classList.contains("is-done")) {
+        li.classList.add("is-done"); li.classList.remove("is-next");
+        li.querySelector(".al-step-ic").textContent = "✓";
+        var link = li.querySelector(".al-step-link"); if (link) link.remove();
+        var n = box.querySelector(".al-steps-done");
+        n.textContent = +n.textContent + 1;
+        if (!box.querySelector(".al-step:not(.is-done)")) box.remove();
+      }
+    }
+  } catch (e) { /* private mode: the guide just stays */ }
+  box.querySelector(".al-steps-close").addEventListener("click", function () {
+    try { localStorage.setItem("al_steps_hidden_" + key, "1"); } catch (e) {}
+    box.remove();
+  });
+})();

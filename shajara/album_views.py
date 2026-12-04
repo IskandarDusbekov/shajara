@@ -36,6 +36,7 @@ from .photos import _private_file, clean_image
 MAX_CARDS = 120            # a class with its teachers, with room to spare
 MAX_NAMES_AT_ONCE = 60
 MAX_REUNION_DATES = 4
+MAX_MEMORIES = 1500
 REGIONS = {k for k, _ in REGION_CHOICES if k}
 
 
@@ -47,8 +48,13 @@ def my_card(album, user):
     return album.cards.filter(user=user).first()
 
 
-def can_view(album, user):
+def is_member(album, user):
     return user.is_authenticated and (album.owner_id == user.id or album.cards.filter(user=user).exists())
+
+
+def can_view(album, user):
+    """Members, and staff (to look over what is on the site — read only, each look logged)."""
+    return is_member(album, user) or (user.is_authenticated and user.is_staff)
 
 
 def can_edit_card(card, user):
@@ -56,11 +62,18 @@ def can_edit_card(card, user):
     return card.user_id == user.id or card.album.owner_id == user.id or card.user_id is None
 
 
-def _album_for(request, key):
+def _album_for(request, key, read_only=False):
+    """The album, if the visitor may be here: anything that changes it is for
+    its members only; staff may look (read_only) and each look is logged."""
     album = get_object_or_404(Album.objects.select_related("owner"), key=key)
-    if not can_view(album, request.user):
-        raise Http404
-    return album
+    if is_member(album, request.user):
+        album.staff_view = False
+        return album
+    if read_only and request.method == "GET" and can_view(album, request.user):
+        album.staff_view = True
+        log_activity(request, "admin_view_private", detail=f"Albom: {album.title} — {request.path}"[:300])
+        return album
+    raise Http404
 
 
 def _save_picture(field_file, upload):
@@ -124,7 +137,7 @@ def album_create_view(request):
 
 @login_required
 def album_view(request, key):
-    album = _album_for(request, key)
+    album = _album_for(request, key, read_only=True)
     me = my_card(album, request.user)
     cards = list(album.cards.select_related("user").annotate(n_thanks=Count("thanks")))
     teachers = [c for c in cards if c.is_teacher]
@@ -143,7 +156,7 @@ def album_view(request, key):
 
     base = request.build_absolute_uri("/")[:-1]
     for c in cards:
-        if not c.user_id:
+        if not c.user_id and not album.staff_view:       # staff look, they don't get the way in
             url = base + reverse("album_invite", args=[c.invite_token])
             text = (f"{c.first_name}, sizni {album.class_name} sinfdoshlaringiz kutmoqda! "
                     f"{joined} kishi allaqachon shu yerda — {album.school}, {album.grad_year}-yil.")
@@ -155,10 +168,23 @@ def album_view(request, key):
     tags = {t.card_id: t for t in FaceTag.objects.filter(card__album=album)}
     face_tags = [{"id": c.pk, "name": c.name, "short": c.first_name, "x": tags[c.pk].x, "y": tags[c.pk].y}
                  for c in cards if c.pk in tags]
+
+    # «Sinf suratxonasi»: every picture of a memory, newest first; the feed keeps the written ones
+    gallery = [m for m in memories if m.photo]
+    gallery_data = [{
+        "id": m.pk, "url": reverse("album_picture", args=[album.key, "memory", m.pk]) + f"?v={m.photo.name[-12:]}",
+        "caption": m.caption, "when": m.when,
+        "author": (m.author_card.name if m.author_card else (m.author.get_full_name() if m.author else "")),
+        "n": m.n_remember, "mine": bool(m.mine),
+        "remember": reverse("album_remember", args=[album.key, m.pk]),
+        "delete": reverse("album_memory_delete", args=[album.key, m.pk])
+        if not album.staff_view and (m.author_id == request.user.id or album.owner_id == request.user.id) else "",
+    } for m in gallery]
+    stories = [m for m in memories if m.text]
     face_cards = [{"id": c.pk, "name": c.name, "teacher": c.is_teacher} for c in cards]
 
     return _private(render(request, "shajara/album.html", {
-        "album": album, "me": me, "is_owner": album.owner_id == request.user.id,
+        "album": album, "me": me, "is_owner": album.owner_id == request.user.id, "staff_view": album.staff_view,
         "face_data": {"tags": face_tags, "cards": face_cards,
                       "url": reverse("album_face_tag", args=[album.key])},
         "n_tagged": len(face_tags),
@@ -166,10 +192,43 @@ def album_view(request, key):
         "reunion": _reunion_context(request, album, base),
         "regions": REGION_CHOICES[1:],
         "teachers": teachers, "classmates": classmates, "joined": joined, "memories": memories,
+        "gallery": gallery, "gallery_data": gallery_data, "stories": stories,
+        "steps": None if album.staff_view else _first_steps(album, me, classmates, memories, joined, request.user),
         "class_url": class_url,
         "class_tg": f"https://t.me/share/url?url={quote(class_url, safe='')}&text={quote(class_text, safe='')}",
         "can_add": len(cards) < MAX_CARDS,
     }))
+
+
+def _first_steps(album, me, classmates, memories, joined, user):
+    """What to do next, in order — shown on top of the album until it is all done."""
+    steps = []
+    if album.owner_id == user.id:
+        steps.append({"key": "cover", "done": bool(album.cover), "icon": "🏫",
+                      "title": "Sinf suratini qo'ying", "text": "Bitiruv yoki sinf surati — albomning muqovasi bo'ladi.",
+                      "href": reverse("album_settings", args=[album.key]), "button": "Surat tanlash"})
+    if me:
+        steps.append({"key": "me", "done": bool(me.then_photo and me.now_photo), "icon": "🙋",
+                      "title": "O'zingizning «o'shanda» va «hozir» suratingiz",
+                      "text": "Ikkala surat bo'lsa, kartochkangiz aylanib almashadi — filmda ham chiqasiz.",
+                      "href": reverse("album_card", args=[album.key, me.pk]), "button": "Suratlarimni qo'yish"})
+    steps.append({"key": "photos", "done": any(m.author_id == user.id for m in memories), "icon": "📷",
+                  "title": "Maktab suratlari va xotiralar",
+                  "text": "Telefoningizdagi eski suratlarni birdaniga tanlang — hammasi sinf suratxonasiga tushadi.",
+                  "href": "#xotiralar", "button": "Suratlarni qo'shish"})
+    steps.append({"key": "names", "done": len(classmates) >= 5, "icon": "📝",
+                  "title": "Sinfdoshlar ro'yxati", "text": "Jurnaldagidek, har qatorga bitta ism — keyin har biriga shaxsiy havola.",
+                  "href": "#sinfdoshlar", "button": "Ismlarni yozish"})
+    steps.append({"key": "invite", "done": joined >= 2, "icon": "💌",
+                  "title": "Sinfdoshlarni chaqiring", "text": "Sinf guruhiga bitta havola tashlang — har kim o'zi qo'shiladi.",
+                  "href": "#sinfdoshlar", "button": "Taklif qilish"})
+    steps.append({"key": "film", "done": False, "icon": "🎬",
+                  "title": "Filmni ko'ring va ulashing", "text": "«O'shanda → hozir» filmi musiqa bilan — ekrandan yozib, Instagram yoki Telegramga.",
+                  "href": reverse("album_film", args=[album.key]), "button": "Filmni ochish"})
+    nxt = next((st for st in steps if not st["done"]), None)
+    if nxt:
+        nxt["next"] = True
+    return {"items": steps, "done": sum(st["done"] for st in steps), "total": len(steps)}
 
 
 @login_required
@@ -211,9 +270,9 @@ def album_add_view(request, key):
 @login_required
 def album_card_view(request, key, pk):
     """One card: its pictures and words, and (not joined yet) its invite."""
-    album = _album_for(request, key)
+    album = _album_for(request, key, read_only=True)
     card = get_object_or_404(AlbumMember, pk=pk, album=album)
-    editable = can_edit_card(card, request.user)
+    editable = not album.staff_view and can_edit_card(card, request.user)
     if request.method == "POST":
         if not editable:
             return HttpResponseForbidden("Bu kartochkani faqat egasi o'zgartira oladi.")
@@ -263,8 +322,9 @@ def album_card_view(request, key, pk):
         return redirect(reverse("album", args=[album.key]) + f"#karta-{card.pk}")
 
     context = {"album": album, "card": card, "editable": editable, "regions": REGION_CHOICES[1:],
+               "staff_view": album.staff_view,
                "is_owner": album.owner_id == request.user.id}
-    if not card.user_id:
+    if not card.user_id and not album.staff_view:
         url = request.build_absolute_uri(reverse("album_invite", args=[card.invite_token]))
         joined = album.cards.filter(user__isnull=False, is_teacher=False).count()
         text = (f"{card.first_name}, sizni {album.class_name} sinfdoshlaringiz kutmoqda! "
@@ -325,8 +385,8 @@ def album_settings_view(request, key):
 def memory_add_view(request, key):
     album = _album_for(request, key)
     text = (request.POST.get("text") or "").strip()
-    if not text:
-        messages.error(request, "Xotirani yozing.")
+    if not text and not request.FILES.get("photo"):
+        messages.error(request, "Xotirani yozing yoki surat tanlang.")
         return redirect(reverse("album", args=[album.key]) + "#xotiralar")
     memory = AlbumMemory(album=album, author=request.user, text=text[:5000],
                          title=(request.POST.get("title") or "").strip()[:120],
@@ -339,6 +399,27 @@ def memory_add_view(request, key):
     log_activity(request, "album_memory", detail=album.title)
     messages.success(request, "Xotira saqlandi — sinfdoshlaringiz ham «Esimda!» deyishi mumkin.")
     return redirect(reverse("album", args=[album.key]) + f"#xotira-{memory.pk}")
+
+
+@login_required
+@require_POST
+def memory_quick_view(request, key):
+    """«Tezkor qo'shish»: one picture per request (the page sends a whole
+    batch one after another), each becomes a memory in the class gallery."""
+    album = _album_for(request, key)
+    if album.memories.count() >= MAX_MEMORIES:
+        return JsonResponse({"error": f"Albomda {MAX_MEMORIES} tagacha xotira bo'ladi."}, status=400)
+    upload = request.FILES.get("photo")
+    if not upload:
+        return JsonResponse({"error": "Surat tanlanmadi."}, status=400)
+    memory = AlbumMemory(album=album, author=request.user, when=(request.POST.get("when") or "").strip()[:60])
+    if not _save_picture(memory.photo, upload):
+        return JsonResponse({"error": "Bu fayl rasm emas yoki ochilmadi."}, status=400)
+    memory.save()
+    if request.POST.get("last") == "1":
+        log_activity(request, "album_memory", detail=f"{album.title}: suratlar")
+    return JsonResponse({"ok": True, "id": memory.pk,
+                         "url": reverse("album_picture", args=[album.key, "memory", memory.pk])})
 
 
 @login_required
@@ -515,10 +596,20 @@ def reunion_pick_view(request, key, pk):
 
 # ------------------------------------------------------ film and the book --
 
+FILM_MEMORIES = 14
+FILM_CLOSINGS = (
+    "Yillar o'tdi — biz hamon o'sha sinfmiz.",
+    "Qo'ng'iroq chalindi, lekin do'stligimiz tugamadi.",
+    "Partalar qoldi, xotiralar biz bilan ketdi.",
+    "Qayerda bo'lmaylik — bitta sinfning bolalarimiz.",
+    "Eng yaxshi yillarimiz shu suratlarda.",
+)
+
+
 @login_required
 def album_film_view(request, key):
     """Then and now, one classmate after another — to record off the screen."""
-    album = _album_for(request, key)
+    album = _album_for(request, key, read_only=True)
     slides = []
     for c in album.cards.order_by("is_teacher", "name"):
         if not (c.then_photo or c.now_photo):
@@ -529,11 +620,26 @@ def album_film_view(request, key):
             "now": reverse("album_picture", args=[album.key, "now", c.pk]) + f"?v={c.now_photo.name[-12:]}" if c.now_photo else "",
         })
     teachers_first = [s for s in slides if s["teacher"]] + [s for s in slides if not s["teacher"]]
+    # the class gallery: the most remembered first, then shown in time order
+    photos = list(album.memories.exclude(photo="").annotate(n=Count("remembers")).order_by("-n", "-created_at")[:FILM_MEMORIES])
+    photos.sort(key=lambda m: m.created_at)
+    memories = [{"url": reverse("album_picture", args=[album.key, "memory", m.pk]) + f"?v={m.photo.name[-12:]}",
+                 "caption": m.title or m.text[:70], "when": m.when} for m in photos]
+    classmates = album.cards.filter(is_teacher=False).count()
+    base = request.build_absolute_uri("/").rstrip("/")
+    class_url = base + reverse("album_join", args=[album.join_token])
+    share_text = f"{album.title} — {album.grad_year}. Filmimizni ko'ring va albomga qo'shiling!"
     data = {"school": album.school, "class_name": album.class_name, "year": album.grad_year,
-            "years": album.years_since, "city": album.city, "slides": teachers_first,
+            "years": album.years_since, "city": album.city, "slides": teachers_first, "memories": memories,
             "cover": reverse("album_picture", args=[album.key, "cover", 0]) + f"?v={album.cover.name[-12:]}" if album.cover else "",
             "joined": album.cards.filter(user__isnull=False, is_teacher=False).count(),
-            "back": reverse("album", args=[album.key])}
+            "classmates": classmates, "memory_count": album.memories.count(),
+            "closing": FILM_CLOSINGS[album.pk % len(FILM_CLOSINGS)],
+            "made": request.get_host().split(":")[0].removeprefix("www."),
+            "made_on": timezone.localdate().strftime("%d.%m.%Y"),
+            "key": album.key, "back": reverse("album", args=[album.key]),
+            "share_tg": "" if album.staff_view else
+            f"https://t.me/share/url?url={quote(class_url, safe='')}&text={quote(share_text, safe='')}"}
     return _private(render(request, "shajara/album_film.html", {"album": album, "film": data}))
 
 
@@ -542,7 +648,7 @@ def album_pdf_view(request, key):
     from django.utils.text import slugify
     from .album_book import build_album_book
 
-    album = _album_for(request, key)
+    album = _album_for(request, key, read_only=True)
     pdf = build_album_book(album)
     response = HttpResponse(pdf, content_type="application/pdf")
     name = slugify(f"{album.school}-{album.class_name}-{album.grad_year}") or "albom"

@@ -1759,7 +1759,7 @@ class AlbumMemory(models.Model):
     author = models.ForeignKey(settings.AUTH_USER_MODEL, null=True, on_delete=models.SET_NULL, related_name="+")
     title = models.CharField("Sarlavha", max_length=120, blank=True)
     when = models.CharField("Qachon", max_length=60, blank=True)
-    text = models.TextField("Xotira")
+    text = models.TextField("Xotira", blank=True)      # a picture alone is a memory too (quick add)
     photo = models.ImageField("Surat", upload_to=album_picture_to, blank=True)
     tagged = models.ManyToManyField(AlbumMember, blank=True, related_name="memories_in")
     created_at = models.DateTimeField(auto_now_add=True)
@@ -1770,7 +1770,11 @@ class AlbumMemory(models.Model):
         verbose_name_plural = "Sinf xotiralari"
 
     def __str__(self):
-        return self.title or self.text[:40]
+        return self.title or self.text[:40] or "Surat"
+
+    @property
+    def caption(self):
+        return self.title or (self.text[:80] + ("…" if len(self.text) > 80 else "")) or self.when
 
 
 class MemoryRemember(models.Model):

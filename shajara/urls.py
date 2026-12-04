@@ -33,6 +33,7 @@ urlpatterns = [
     path("albom/<str:key>/karta/<int:pk>/", album_views.album_card_view, name="album_card"),
     path("albom/<str:key>/karta/<int:pk>/rahmat/", album_views.thanks_add_view, name="album_thanks"),
     path("albom/<str:key>/xotira/", album_views.memory_add_view, name="album_memory_add"),
+    path("albom/<str:key>/xotira/tezkor/", album_views.memory_quick_view, name="album_memory_quick"),
     path("albom/<str:key>/xotira/<int:pk>/esimda/", album_views.memory_remember_view, name="album_remember"),
     path("albom/<str:key>/xotira/<int:pk>/ochirish/", album_views.memory_delete_view, name="album_memory_delete"),
     path("albom/<str:key>/rasm/<str:kind>/<int:pk>.jpg", album_views.picture_view, name="album_picture"),

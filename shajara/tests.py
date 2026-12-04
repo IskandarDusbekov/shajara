@@ -3946,6 +3946,42 @@ class ClassAlbumTests(TestCase):
         self.assertEqual(self.client.get(reverse("album_pdf", args=[album.key])).status_code, 404)
         self.assertEqual(self.client.get(reverse("album_film", args=[album.key])).status_code, 404)
 
+    def test_quick_photos_gallery_steps_and_film(self):
+        from .models import AlbumMemory
+        album = self.make_album()
+        quick = reverse("album_memory_quick", args=[album.key])
+        for i in range(3):
+            r = self.client.post(quick, {"photo": self.picture(), "when": "2007, bahor", "last": "1" if i == 2 else ""})
+            self.assertEqual(r.status_code, 200)
+            self.assertTrue(r.json()["ok"])
+        self.assertEqual(AlbumMemory.objects.filter(album=album, text="").count(), 3)
+        self.assertEqual(self.client.post(quick, {}).status_code, 400)
+        from django.core.files.uploadedfile import SimpleUploadedFile
+        bad = SimpleUploadedFile("x.jpg", b"not an image", content_type="image/jpeg")
+        self.assertEqual(self.client.post(quick, {"photo": bad}).status_code, 400)
+        # a picture alone is a memory through the normal form too; nothing at all is not
+        self.client.post(reverse("album_memory_add", args=[album.key]), {"photo": self.picture()})
+        self.client.post(reverse("album_memory_add", args=[album.key]), {"title": "", "text": ""})
+        self.assertEqual(album.memories.count(), 4)
+
+        page = self.client.get(reverse("album", args=[album.key]))
+        self.assertEqual(len(page.context["gallery"]), 4)
+        self.assertEqual(page.context["stories"], [])
+        steps = page.context["steps"]
+        keys = {s["key"]: s for s in steps["items"]}
+        self.assertTrue(keys["cover"]["done"] and keys["photos"]["done"])
+        self.assertFalse(keys["film"]["done"])
+        self.assertEqual(sum(1 for s in steps["items"] if s.get("next")), 1)
+
+        film = self.client.get(reverse("album_film", args=[album.key])).context["film"]
+        self.assertEqual(len(film["memories"]), 4)
+        self.assertIn(film["closing"], __import__("shajara.album_views", fromlist=["x"]).FILM_CLOSINGS)
+        self.assertTrue(film["share_tg"].startswith("https://t.me/share/url"))
+
+        # members only: a stranger can't add pictures
+        self.client.force_login(self.stranger)
+        self.assertEqual(self.client.post(quick, {"photo": self.picture()}).status_code, 404)
+
     def test_photo_tap_upload_keeps_details(self):
         album = self.make_album()
         me = album.cards.get()
@@ -3960,3 +3996,36 @@ class ClassAlbumTests(TestCase):
         me.refresh_from_db()
         self.assertFalse(me.now_photo)
         self.assertContains(self.client.get(url), 'name="then_photo"')
+
+    def test_staff_see_albums_read_only(self):
+        from .models import ActivityLog
+        album = self.make_album()
+        me = album.cards.get()
+        self.client.post(reverse("album_card", args=[album.key, me.pk]), {"action": "photo", "then_photo": self.picture()})
+        self.client.post(reverse("album_add", args=[album.key]), {"names": "Karimova Dilnoza"})
+        dilnoza = album.cards.get(name="Karimova Dilnoza")
+        admin = User.objects.create_user("albom_admin", password="pw-12345678", is_staff=True)
+
+        # an ordinary user still sees nothing of the panel
+        self.client.force_login(self.stranger)
+        self.assertEqual(self.client.get(reverse("boshqaruv:albums")).status_code, 404)
+
+        self.client.force_login(admin)
+        r = self.client.get(reverse("boshqaruv:albums"))
+        self.assertContains(r, "21-maktab · 11-B")
+        self.assertContains(r, reverse("album_picture", args=[album.key, "cover", 0]))
+        r = self.client.get(reverse("boshqaruv:album_detail", args=[album.pk]))
+        self.assertContains(r, "Aliyev Jasur — o&#x27;shanda")
+        self.assertEqual(self.client.get(reverse("album_picture", args=[album.key, "then", me.pk])).status_code, 200)
+
+        # the album itself, as its members see it — but read only, logged, and without invite links
+        r = self.client.get(reverse("album", args=[album.key]))
+        self.assertContains(r, "Admin sifatida ko")
+        self.assertNotContains(r, dilnoza.invite_token)
+        self.assertTrue(ActivityLog.objects.filter(action="admin_view_private", user=admin).exists())
+        self.assertEqual(self.client.get(reverse("album_card", args=[album.key, dilnoza.pk])).status_code, 200)
+        self.assertEqual(self.client.post(reverse("album_card", args=[album.key, dilnoza.pk]),
+                                          {"name": "Boshqa"}).status_code, 404)
+        self.assertEqual(self.client.post(reverse("album_add", args=[album.key]), {"names": "Yot"}).status_code, 404)
+        self.assertEqual(self.client.post(reverse("album_memory_add", args=[album.key]), {"text": "x"}).status_code, 404)
+        self.assertEqual(self.client.get(reverse("album_pdf", args=[album.key])).status_code, 200)

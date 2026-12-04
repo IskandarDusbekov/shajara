@@ -738,3 +738,21 @@ html.app-light .leaf-node[data-merged]::after { color: #fff; background: #b9875c
 .ct-del-link { background: none; border: 0; padding: 0; font: inherit; font-size: 12px; color: var(--a-bad, #c0392b); cursor: pointer; }
 .ct-del-link:hover { text-decoration: underline; }
 @media (max-width: 560px) { .ct-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; } .ct-story-head { flex-direction: column; } }
+
+/* ===== Sinfdoshlar albomlari ===== */
+.adm-albums { display: flex; flex-direction: column; gap: 14px; }
+.adm-album { display: flex; flex-direction: column; gap: 10px; }
+.adm-album-head { display: flex; gap: 12px; align-items: flex-start; justify-content: space-between; flex-wrap: wrap; }
+.adm-album-head h2 { margin: 0; font-size: 17px; }
+.adm-album-head h2 a { color: inherit; text-decoration: none; }
+.adm-album-head h2 a:hover { color: var(--a-accent); }
+.adm-album-head p { margin: 3px 0 0; font-size: 13px; }
+.adm-album-btns { display: flex; gap: 8px; flex-wrap: wrap; }
+.adm-album-nums { margin: 0; display: flex; gap: 16px; flex-wrap: wrap; font-size: 13px; color: var(--a-muted, #777); }
+.adm-album-nums b { color: var(--a-ink, inherit); font-size: 15px; }
+.adm-album-strip { display: flex; gap: 6px; overflow-x: auto; padding-bottom: 4px; }
+.adm-album-strip a { flex: 0 0 auto; }
+.adm-album-strip img { display: block; width: 72px; height: 72px; object-fit: cover; border-radius: 8px; }
+.adm-album-more { width: 72px; height: 72px; border-radius: 8px; display: grid; place-items: center; text-decoration: none;
+  font-weight: 700; background: color-mix(in srgb, var(--a-accent) 14%, transparent); color: var(--a-accent); }
+.adm-albums-h2 { margin: 22px 0 10px; font-size: 17px; }

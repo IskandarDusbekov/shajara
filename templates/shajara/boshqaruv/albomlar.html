@@ -1,0 +1,64 @@
+{% extends "shajara/boshqaruv/base.html" %}
+{% block adm_title %}Sinfdoshlar albomlari{% endblock %}
+{% block adm_crumb %}Albomlar{% endblock %}
+{% block adm_content %}
+<header class="adm-head">
+  <div>
+    <h1 class="adm-title">Sinfdoshlar albomlari</h1>
+    <p class="adm-sub">Har bir sinf albomi: kim ochgan, nechta sinfdosh qo'shilgan va barcha suratlari. «Ochish» — albomni a'zolar ko'rgandek ko'rasiz (faqat ko'rish). Bu shaxsiy ma'lumot: har bir ochish faollik jurnaliga yoziladi.</p>
+  </div>
+  <div class="head-actions"><span class="adm-count">{{ page.paginator.count }} ta albom</span></div>
+</header>
+
+<section class="kpi-grid kpi-grid-6" aria-label="Ko'rsatkichlar">
+  <div class="kpi kpi-accent"><span class="kpi-label">Albomlar</span><span class="kpi-value">{{ stats.albums }}</span><span class="kpi-foot">7 kunda +{{ stats.week }}</span></div>
+  <div class="kpi"><span class="kpi-label">Kartochkalar</span><span class="kpi-value">{{ stats.cards }}</span><span class="kpi-foot">sinfdosh va ustoz</span></div>
+  <div class="kpi kpi-live"><span class="kpi-label">Qo'shilganlar</span><span class="kpi-value">{{ stats.joined }}</span><span class="kpi-foot">havola orqali kelgan</span></div>
+  <div class="kpi"><span class="kpi-label">Suratlar</span><span class="kpi-value">{{ stats.photos }}</span><span class="kpi-foot">muqova, o'shanda, hozir, xotira</span></div>
+  <div class="kpi"><span class="kpi-label">Xotiralar</span><span class="kpi-value">{{ stats.memories }}</span><span class="kpi-foot">«Esingizdami...?»</span></div>
+  <div class="kpi"><span class="kpi-label">Uchrashuvlar</span><span class="kpi-value">{{ stats.reunions }}</span><span class="kpi-foot">e'lon qilingan</span></div>
+</section>
+
+<form class="filters" method="get">
+  <input class="f-input" type="search" name="q" value="{{ q }}" placeholder="Maktab, sinf, shahar, ism yoki @login…">
+  <button class="btn" type="submit">Qidirish</button>
+  {% if q %}<a class="btn" href="?">Tozalash</a>{% endif %}
+</form>
+
+<div class="adm-albums">
+  {% for a in page %}
+  <article class="panel adm-album">
+    <header class="adm-album-head">
+      <div>
+        <h2><a href="{% url 'boshqaruv:album_detail' a.pk %}">{{ a.school }} · {{ a.class_name }}</a></h2>
+        <p class="muted">{{ a.grad_year }}-yil bitiruvchilari{% if a.city %} · {{ a.city }}{% endif %} · ochgan:
+          <a href="{% url 'boshqaruv:user_detail' a.owner.pk %}">@{{ a.owner.username }}</a> · {{ a.created_at|date:"d.m.Y" }}</p>
+      </div>
+      <div class="adm-album-btns">
+        <a class="btn" href="{% url 'boshqaruv:album_detail' a.pk %}">Barcha suratlar</a>
+        <a class="btn btn-primary" href="{% url 'album' a.key %}" target="_blank" rel="noopener">Ochish ↗</a>
+      </div>
+    </header>
+    <p class="adm-album-nums">
+      <span><b>{{ a.n_cards }}</b> kartochka</span>
+      <span><b>{{ a.n_joined }}</b> qo'shilgan</span>
+      <span><b>{{ a.pictures|length }}</b> surat</span>
+      <span><b>{{ a.n_memories }}</b> xotira</span>
+    </p>
+    {% if a.pictures %}
+    <div class="adm-album-strip">
+      {% for p in a.pictures|slice:":12" %}
+      <a href="{% url 'boshqaruv:album_detail' a.pk %}" title="{{ p.label }}"><img src="{{ p.url }}" alt="{{ p.label }}" loading="lazy"></a>
+      {% endfor %}
+      {% if a.pictures|length > 12 %}<a class="adm-album-more" href="{% url 'boshqaruv:album_detail' a.pk %}">+{{ a.pictures|length|add:"-12" }}</a>{% endif %}
+    </div>
+    {% else %}
+    <p class="muted" style="margin:0;">Hali surat yo'q.</p>
+    {% endif %}
+  </article>
+  {% empty %}
+  <div class="panel"><p class="empty-line">{% if q %}Bu so'rov bo'yicha albom topilmadi.{% else %}Hali hech kim sinf albomi ochmagan.{% endif %}</p></div>
+  {% endfor %}
+</div>
+{% include "shajara/boshqaruv/_pagination.html" %}
+{% endblock %}

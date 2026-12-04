@@ -1,0 +1,56 @@
+{% extends "shajara/boshqaruv/base.html" %}
+{% block adm_title %}{{ album.title }} — albom{% endblock %}
+{% block adm_crumb %}Albomlar{% endblock %}
+{% block adm_content %}
+<header class="adm-head">
+  <div>
+    <p class="muted" style="margin:0 0 4px;"><a href="{% url 'boshqaruv:albums' %}">← Barcha albomlar</a></p>
+    <h1 class="adm-title">{{ album.school }} · {{ album.class_name }}</h1>
+    <p class="adm-sub">{{ album.grad_year }}-yil bitiruvchilari{% if album.city %} · {{ album.city }}{% endif %} · ochgan:
+      <a href="{% url 'boshqaruv:user_detail' album.owner.pk %}">@{{ album.owner.username }}</a> · {{ album.created_at|date:"d.m.Y H:i" }}</p>
+  </div>
+  <div class="head-actions">
+    <a class="btn btn-primary" href="{% url 'album' album.key %}" target="_blank" rel="noopener">A'zolar ko'rgandek ochish ↗</a>
+  </div>
+</header>
+
+<section class="kpi-grid" aria-label="Ko'rsatkichlar">
+  <div class="kpi kpi-accent"><span class="kpi-label">Kartochkalar</span><span class="kpi-value">{{ cards|length }}</span><span class="kpi-foot">{{ joined }} tasi qo'shilgan</span></div>
+  <div class="kpi"><span class="kpi-label">Suratlar</span><span class="kpi-value">{{ pictures|length }}</span><span class="kpi-foot">hammasi pastda</span></div>
+  <div class="kpi"><span class="kpi-label">Xotiralar</span><span class="kpi-value">{{ memories }}</span><span class="kpi-foot">uchrashuv: {{ reunions }}</span></div>
+</section>
+
+<h2 class="adm-albums-h2">Suratlar</h2>
+{% if pictures %}
+<div class="ct-grid">
+  {% for p in pictures %}
+  <figure class="ct-photo">
+    <a class="ct-photo-img" href="{{ p.url }}" target="_blank" rel="noopener"><img src="{{ p.url }}" alt="{{ p.label }}" loading="lazy"></a>
+    <figcaption><b>{{ p.label }}</b></figcaption>
+  </figure>
+  {% endfor %}
+</div>
+{% else %}
+<div class="panel"><p class="empty-line">Bu albomda hali surat yo'q.</p></div>
+{% endif %}
+
+<h2 class="adm-albums-h2">Kartochkalar</h2>
+<div class="panel panel-flush">
+  <div class="table-wrap">
+    <table class="table">
+      <thead><tr><th>Ism</th><th>Kim</th><th>Hisob</th><th>Yashaydi</th><th>Suratlar</th></tr></thead>
+      <tbody>
+        {% for c in cards %}
+        <tr>
+          <td><b>{{ c.name }}</b>{% if c.about %}<br><small class="muted">{{ c.about }}</small>{% endif %}</td>
+          <td>{% if c.is_teacher %}Ustoz{% if c.subject %} · {{ c.subject }}{% endif %}{% else %}Sinfdosh{% endif %}</td>
+          <td>{% if c.user %}<a href="{% url 'boshqaruv:user_detail' c.user.pk %}">@{{ c.user.username }}</a>{% else %}<span class="muted">hali kelmagan</span>{% endif %}</td>
+          <td class="muted">{{ c.region|default:"—" }}{% if c.place %} · {{ c.place }}{% endif %}</td>
+          <td>{% if c.then_photo %}<span class="tag">o'shanda</span> {% endif %}{% if c.now_photo %}<span class="tag">hozir</span>{% endif %}{% if not c.then_photo and not c.now_photo %}<span class="muted">—</span>{% endif %}</td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</div>
+{% endblock %}

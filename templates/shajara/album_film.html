@@ -7,19 +7,27 @@
 <main class="af" id="af">
   <div class="af-stage" id="af-stage" aria-live="polite"></div>
 
+  <div class="af-mark" id="af-mark" hidden>e-Shajara</div>
+
   <div class="af-intro" id="af-intro">
     <p class="pf-kicker">Sinfdoshlar albomi · film</p>
-    <h1>O'shanda → Hozir</h1>
-    <p>{{ film.slides|length }} ta kartochka suratlari bilan. Ekranni yozib olishni yoqing, keyin «Boshlash»ni bosing — tugmalar yashirinadi. To'xtatish uchun ekranga bosing.</p>
-    {% if not film.slides %}<p class="af-warn">Hali hech kimning surati yo'q — avval «o'shanda» va «hozir» suratlarini qo'ying.</p>{% endif %}
+    <h1>Bizning sinf</h1>
+    <ul class="af-intro-list">
+      <li><b>{{ film.memories|length }}</b> ta xotira surati</li>
+      <li><b>{{ film.slides|length }}</b> ta «o'shanda → hozir»</li>
+    </ul>
+    <p>Telefonda ekranni yozib olishni yoqing, keyin «Boshlash»ni bosing — tugmalar yashirinadi, film musiqa bilan o'zi yuradi. To'xtatish uchun ekranga bosing.</p>
+    {% if not film.slides and not film.memories %}<p class="af-warn">Hali surat yo'q — avval suratxonaga suratlar va kartochkalarga «o'shanda / hozir» suratlarini qo'ying.</p>{% endif %}
     <div class="af-intro-btns">
-      <button class="pf-btn pf-btn-primary pf-btn-lg" type="button" id="af-go"{% if not film.slides %} disabled{% endif %}>▶ Boshlash</button>
-      <a class="pf-btn" href="{{ film.back }}">Albomga qaytish</a>
+      <button class="pf-btn pf-btn-primary pf-btn-lg" type="button" id="af-go"{% if not film.slides and not film.memories %} disabled{% endif %}>▶ Boshlash</button>
+      <button class="pf-btn af-music-btn" type="button" id="af-music" aria-pressed="true">♪ Musiqa bilan</button>
     </div>
+    <a class="af-back-link" href="{{ film.back }}">← Albomga qaytish</a>
   </div>
 
   <div class="af-end-btns" id="af-end" hidden>
-    <button class="pf-btn pf-btn-primary" type="button" id="af-again">↻ Yana</button>
+    {% if film.share_tg %}<a class="pf-btn pf-btn-primary" href="{{ film.share_tg }}" target="_blank" rel="noopener">{% include "shajara/_tg_icon.html" %}Sinfdoshlarga yuborish</a>{% endif %}
+    <button class="pf-btn" type="button" id="af-again">↻ Yana ko'rish</button>
     <a class="pf-btn" href="{{ film.back }}">Albomga qaytish</a>
   </div>
 </main>
