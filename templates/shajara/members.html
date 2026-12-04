@@ -23,6 +23,36 @@
   <div class="pf-alert{% if message.tags == 'success' %} pf-alert-good{% elif message.tags == 'error' %} pf-alert-bad{% endif %}">{{ message }}</div>
   {% endfor %}
 
+  {% if waiting %}
+  <section class="pf-card" id="kutilmoqda" style="margin-bottom:18px;">
+    <h2 class="pf-h2">{% include "shajara/_icon.html" with name="users" %}Kim hali kelmadi <small>{{ waiting|length }}</small></h2>
+    <p class="pf-help" style="margin:0 0 12px;">Shajarada <b>{{ joined_count }}</b> kishi o'zi bor. Quyidagilar o'z oilasini — farzandlar, nevaralarni o'zlari to'ldira oladi{% if can_invite %}: taklif qiling, havola faqat shu odam uchun bo'ladi{% endif %}.</p>
+    <ul class="pf-list">
+      {% for w in waiting %}
+      <li class="pf-member">
+        <span class="pf-avatar">{{ w.person.first_name|first|upper }}</span>
+        <span class="pf-member-main">
+          <a class="pf-member-name" href="{% url 'person_detail' tree.url_key w.person.id %}">{{ w.person.full_name }}</a>
+          <span class="pf-member-sub">{{ w.reason }}{% if w.invite %} · taklif yuborilgan, {{ w.invite.created_at|date:"d.m.Y" }}{% endif %}</span>
+        </span>
+        {% if can_invite %}
+        <span class="pf-member-tools">
+          {% if w.invite %}
+          <a class="pf-btn pf-btn-sm" href="{% url 'person_invite' tree.url_key w.person.id %}">Qayta yuborish</a>
+          {% else %}
+          <form method="post" action="{% url 'person_invite' tree.url_key w.person.id %}">
+            {% csrf_token %}
+            <button class="pf-btn pf-btn-sm pf-btn-edu" type="submit">{% include "shajara/_icon.html" with name="telegram" %}Taklif qilish</button>
+          </form>
+          {% endif %}
+        </span>
+        {% endif %}
+      </li>
+      {% endfor %}
+    </ul>
+  </section>
+  {% endif %}
+
   <div class="pf-split">
     <section class="pf-card">
       <h2 class="pf-h2">{% include "shajara/_icon.html" with name="users" %}A'zolar <small>{{ members|length|add:1 }}</small></h2>
@@ -119,6 +149,7 @@
         <div class="pf-invite{% if just_created == inv.pk|stringformat:'d' %} is-new{% endif %}">
           <div class="pf-invite-head">
             <span class="pf-role pf-role-{{ inv.role }}">{{ inv.get_role_display }}</span>
+            {% if inv.person %}<span>· <b>{{ inv.person.first_name }}</b> uchun</span>{% endif %}
             <span>{% if inv.expires_at %}{{ inv.expires_at|date:"d.m.Y H:i" }} gacha{% else %}muddatsiz{% endif %}</span>
             <span>· {{ inv.uses }} kishi qo'shildi</span>
           </div>

@@ -1221,3 +1221,13 @@ html:not(.app-light) .pd-when { color: #e9c869; border-color: rgba(201,162,39,.3
   .pr-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .pr-tile-vis { display: none; }
 }
+
+/* Personal invite from a person's card */
+.pd-joined { grid-column: 1 / -1; margin: 10px 0 0; font-size: .9rem; font-weight: 600; color: var(--pf-green, #2f7d4f); }
+.pd-invite { border-color: #2aabee; color: #1683bd; }
+.pd-invite:hover { background: #e8f6fd; }
+.pd-actions .pd-invite svg { width: 16px; height: 16px; }
+.pi-text { width: 100%; min-height: 190px; font: inherit; line-height: 1.5; padding: 12px 14px; border: 1.5px solid var(--pf-line); border-radius: 12px; resize: vertical; box-sizing: border-box; }
+.pi-link { display: flex; gap: 8px; margin-top: 10px; }
+.pi-link input { flex: 1; min-width: 0; font: inherit; padding: 9px 12px; border: 1.5px solid var(--pf-line); border-radius: 10px; }
+.pi-steps { margin: 14px 0 0; padding-left: 20px; color: var(--pf-muted, #666); font-size: .92rem; line-height: 1.6; }

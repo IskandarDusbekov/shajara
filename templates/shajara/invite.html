@@ -31,13 +31,14 @@
       <div style="margin-top:10px;">
         <span class="pf-kind pf-kind-{{ tree.kind }}">{% if tree.is_learning %}{% include "shajara/_icon.html" with name="edu" %}Ta'limiy shajara{% else %}{% include "shajara/_icon.html" with name="fam" %}Oilaviy shajara{% endif %}</span>
       </div>
-      <p class="pf-help" style="margin:0 0 4px;">@{{ invite.created_by.username|default:tree.owner.username }} sizni taklif qilmoqda</p>
+      <p class="pf-help" style="margin:0 0 4px;">{% if card %}{{ card.first_name }}, {% endif %}@{{ invite.created_by.username|default:tree.owner.username }} sizni taklif qilmoqda</p>
       <h1 class="pf-h1">{{ tree.name }}</h1>
       {% if tree.subject or tree.era %}<p class="pf-tree-subject" style="margin:6px 0 0;">{{ tree.subject }}{% if tree.subject and tree.era %} · {% endif %}{{ tree.era }}</p>{% endif %}
 
       {% if tree.preview_image %}
       <img class="invite-preview" src="{{ preview_url }}" alt="{{ tree.name }} shajarasi rasmi" width="1200" height="630" loading="lazy">
       {% endif %}
+      {% if card %}<p class="pf-lead" style="margin:10px auto 0;">Siz shajarada <b>{{ card.full_name }}</b> sifatida qo'shilasiz va darhol o'z oilangizni — farzandlar, nevaralarni qo'sha boshlaysiz.</p>{% endif %}
       <p class="invite-facts">{{ people_count }} shaxs · {{ generations }} avlod · {{ member_count }} kishi quryapti · {{ tree.created_at|date:"Y" }}-yildan beri</p>
 
       <div class="pf-role-box">

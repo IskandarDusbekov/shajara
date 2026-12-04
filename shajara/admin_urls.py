@@ -52,6 +52,7 @@ urlpatterns = [
     path("suratlar/", ct.photo_list, name="photos"),
     path("suratlar/<int:pk>.jpg", ct.photo_file, name="photo_file"),
     path("suratlar/<int:pk>/ochirish/", ct.photo_delete, name="photo_delete"),
+    path("suratlar/<int:pk>/tiklash/", ct.photo_restore, name="photo_restore"),
     path("suratlar/profil/<int:pk>.jpg", ct.profile_photo_file, name="profile_photo_file"),
     path("suratlar/profil/<int:pk>/ochirish/", ct.profile_photo_delete, name="profile_photo_delete"),
     path("sozlamalar/", cf.settings_page, name="config"),

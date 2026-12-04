@@ -1,0 +1,67 @@
+{% extends "shajara/base.html" %}
+{% block title %}{{ person.first_name }}ni taklif qilish — e-Shajara{% endblock %}
+{% block body %}
+{% include "shajara/_header.html" %}
+<main class="pf-shell pd-shell">
+  <a class="back-link" href="{% url 'person_detail' tree.url_key person.id %}">← {{ person.full_name }}</a>
+
+  <section class="pf-card pd-section" style="margin-top:14px;">
+    {% if holder %}
+      <h1 class="pd-h2">{{ person.first_name }} allaqachon shajarada</h1>
+      <p class="pf-lead">Bu kartochka @{{ holder.username }} ga tegishli: u o'z oilasini o'zi to'ldira oladi.</p>
+      <a class="pf-btn pf-btn-primary" href="{% url 'person_detail' tree.url_key person.id %}">Orqaga</a>
+    {% elif deceased %}
+      <h1 class="pd-h2">{{ person.first_name }} vafot etgan</h1>
+      <p class="pf-lead">Uning farzandlari yoki nevaralaridan birini taklif qiling: ular shu shoxni davom ettiradi.</p>
+      <a class="pf-btn pf-btn-primary" href="{% url 'person_detail' tree.url_key person.id %}">Orqaga</a>
+    {% elif not invite %}
+      <h1 class="pd-h2">{{ person.first_name }}ni taklif qilish</h1>
+      <p class="pf-lead">{{ person.first_name }} uchun shaxsiy havola yaratiladi: u orqali kirgan odam darhol o'z kartasidan boshlaydi.</p>
+      <form method="post">{% csrf_token %}<button class="pf-btn pf-btn-primary" type="submit">Havola yaratish</button></form>
+    {% else %}
+      <p class="pf-kicker">Shaxsiy taklif · {{ tree.name }}</p>
+      <h1 class="pd-h2">{{ person.first_name }}ga yuboring</h1>
+      <p class="pf-help" style="margin:0 0 12px;">Matnni o'zgartirishingiz mumkin. Keyin Telegram'da yuboring yoki nusxa olib istalgan joyga tashlang.</p>
+
+      <textarea class="pi-text" id="pi-text" aria-label="Taklif matni">{{ text }}</textarea>
+      <div class="pi-link">
+        <input type="text" id="pi-url" value="{{ url }}" readonly aria-label="Taklif havolasi" onclick="this.select()">
+      </div>
+
+      <div class="pd-actions" style="border-top:0; padding-top:12px;">
+        <a class="pf-btn pf-btn-primary" id="pi-tg" target="_blank" rel="noopener" href="{{ telegram }}">{% include "shajara/_icon.html" with name="telegram" %}Telegram'da yuborish</a>
+        <button type="button" class="pf-btn" id="pi-copy">{% include "shajara/_icon.html" with name="copy" %}<span>Matn va havolani nusxalash</span></button>
+      </div>
+
+      <ol class="pi-steps">
+        <li>{{ person.first_name }} havolani ochadi va Telegram bilan kiradi.</li>
+        <li>Darhol o'z kartasida bo'ladi va farzandlari, nevaralarini qo'sha boshlaydi.</li>
+        <li>Qo'shilganda sizga Telegram'da xabar keladi.</li>
+      </ol>
+      <p class="pf-help">Havola {{ invite.expires_at|date:"d.m.Y" }} gacha ishlaydi va faqat {{ person.first_name }} uchun. Uni «A'zolar» sahifasida bekor qilish mumkin.</p>
+    {% endif %}
+  </section>
+</main>
+{% if url %}
+<script>
+(function () {
+  var text = document.getElementById("pi-text"), url = document.getElementById("pi-url").value;
+  var tg = document.getElementById("pi-tg"), copy = document.getElementById("pi-copy");
+  function sync() {
+    tg.href = "https://t.me/share/url?url=" + encodeURIComponent(url) + "&text=" + encodeURIComponent(text.value);
+  }
+  text.addEventListener("input", sync);
+  copy.addEventListener("click", function () {
+    var all = text.value + "\n\n" + url, label = copy.querySelector("span");
+    function done() { label.textContent = "Nusxalandi ✓"; setTimeout(function () { label.textContent = "Matn va havolani nusxalash"; }, 2000); }
+    if (navigator.clipboard && window.isSecureContext) {
+      navigator.clipboard.writeText(all).then(done, function () {});
+    } else {
+      var t = document.createElement("textarea"); t.value = all; document.body.appendChild(t); t.select();
+      try { document.execCommand("copy"); done(); } catch (e) {} document.body.removeChild(t);
+    }
+  });
+})();
+</script>
+{% endif %}
+{% endblock %}

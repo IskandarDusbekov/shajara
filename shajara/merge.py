@@ -104,7 +104,7 @@ class Merger:
         moved = PersonStory.objects.filter(person_id=drop_id).update(person_id=keep_id)
         if moved:
             self.note("story", f"{moved} ta hikoya ko'chirildi")
-        moved = PersonPhoto.objects.filter(person_id=drop_id).update(person_id=keep_id)
+        moved = PersonPhoto.all_objects.filter(person_id=drop_id).update(person_id=keep_id)
         if moved:
             self.note("story", f"{moved} ta surat ko'chirildi")
         for tree in Tree.objects.filter(root_person_id=drop_id):
@@ -133,6 +133,10 @@ class Merger:
             fam.save()
         self.dedupe_marriages(keep_id, depth)
 
+        # The dropped person's portrait, if it did not become keep's, stays as a deleted picture.
+        drop_photo = Person.objects.filter(pk=drop_id).values_list("photo", flat=True).first()
+        if drop_photo and drop_photo != (keep.photo.name if keep.photo else ""):
+            PersonPhoto.keep_profile_file(keep, drop_photo)
         Person.objects.filter(pk=drop_id).delete()
 
     # ------------------------------------------------------------- families

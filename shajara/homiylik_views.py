@@ -23,11 +23,18 @@ class DonateForm(forms.Form):
                                                                "step": "1000"}))
     display_name = forms.CharField(label="Ismingiz", max_length=100, required=False)
     region = forms.ChoiceField(label="Viloyat", choices=REGION_CHOICES, required=False)
-    family_name = forms.CharField(label="Oila (ixtiyoriy)", max_length=100, required=False,
+    family_tree = forms.ChoiceField(label="Qaysi oila nomidan?", required=False, widget=forms.RadioSelect)
+    family_name = forms.CharField(label="Oila nomi", max_length=100, required=False,
                                   widget=forms.TextInput(attrs={"placeholder": "Masalan: Toshmatovlar oilasi"}))
     is_anonymous = forms.BooleanField(label="Ismim ko'rsatilmasin («Bir homiy» deb chiqadi)", required=False)
     promo = forms.CharField(label="Telegram username yoki kanal (ixtiyoriy)", max_length=60, required=False,
                             widget=forms.TextInput(attrs={"placeholder": "@kanalingiz", "autocapitalize": "off"}))
+
+    def __init__(self, *args, user=None, **kwargs):
+        super().__init__(*args, **kwargs)
+        self.trees = {str(t.pk): t for t in homiylik.family_choices(user)} if user else {}
+        self.fields["family_tree"].choices = ([(pk, t.name) for pk, t in self.trees.items()]
+                                              + [("other", "Boshqa nom yozaman"), ("", "Oila nomisiz")])
 
     def clean_promo(self):
         value = homiylik.clean_promo(self.cleaned_data.get("promo"))
@@ -44,6 +51,12 @@ class DonateForm(forms.Form):
             data["amount"] = data.get("other")
         elif data.get("preset"):
             data["amount"] = int(data["preset"])
+        choice = data.get("family_tree") or ""
+        data["tree"] = self.trees.get(choice)
+        if choice == "other" and not (data.get("family_name") or "").strip():
+            self.add_error("family_name", "Oila nomini yozing, masalan: Toshmatovlar oilasi.")
+        if choice != "other":
+            data["family_name"] = ""
         return data
 
 
@@ -57,14 +70,14 @@ def donate_view(request):
     form = known = None
     if request.user.is_authenticated:
         known = homiylik.remembered(request.user)
-        form = DonateForm(request.POST or None, initial=known)
+        form = DonateForm(request.POST or None, initial=known, user=request.user)
         if request.method == "POST" and form.is_valid():
             if not config.get("donat_card"):
                 messages.error(request, "To'lov hozircha sozlanmagan. Birozdan keyin urinib ko'ring.")
                 return redirect("homiylik")
             cd = form.cleaned_data
             d = homiylik.start(request.user, cd["amount"], cd["display_name"] or known["display_name"],
-                               cd["region"], cd["family_name"], cd["is_anonymous"], cd["promo"])
+                               cd["region"], cd["family_name"], cd["is_anonymous"], cd["promo"], tree=cd["tree"])
             return redirect("homiylik_pay", pk=d.pk)
     sponsor = Sponsor.objects.filter(user=request.user).first() if request.user.is_authenticated else None
     return render(request, "shajara/site/homiylik.html", {
@@ -107,14 +120,15 @@ def honor_view(request):
     _guard(request)
     founders = list(Sponsor.objects.exclude(founder_number=None).order_by("founder_number"))
     months = OrderedDict()
-    for d in Donation.objects.filter(status="paid").select_related("user").order_by("-paid_at"):
+    paid = list(Donation.objects.filter(status="paid").select_related("user", "tree").order_by("-paid_at"))
+    for d in paid:
         key = timezone.localtime(d.paid_at).date().replace(day=1) if d.paid_at else None
         months.setdefault(key, []).append(d)
     month_rows = [{"label": f"{homiylik.month_name(k).capitalize()} {k.year}", "donations": v,
                    "first": v[-1], "total": sum(x.amount for x in v)} for k, v in months.items() if k]
     return render(request, "shajara/site/homiylar.html", {
         "founders": founders, "empty_seats": range(max(0, homiylik.FOUNDER_SEATS - len(founders))),
-        "months": month_rows, "p": homiylik.progress(),
+        "months": month_rows, "p": homiylik.progress(), "families": homiylik.family_ranking(paid, limit=20),
     })
 
 

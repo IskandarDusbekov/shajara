@@ -5,7 +5,7 @@
 <header class="adm-head">
   <div>
     <h1 class="adm-title">Suratlar</h1>
-    <p class="adm-sub">Oilalar yuklagan suratlar — eng yangisi tepada. Suratni bosing — to'liq o'lchamda ochiladi. Bu shaxsiy ma'lumot: bo'limni ochganingiz faollik jurnaliga yoziladi.</p>
+    <p class="adm-sub">Oilalar yuklagan suratlar va profil rasmlari — eng yangisi tepada. Suratni bosing — to'liq o'lchamda ochiladi. O'chirilgan suratlar bazada qoladi: «O'chirilganlar»da ko'rinadi va tiklanadi. Bu shaxsiy ma'lumot: bo'limni ochganingiz faollik jurnaliga yoziladi.</p>
   </div>
   <span class="adm-count">{{ page.paginator.count }} ta</span>
 </header>
@@ -13,7 +13,7 @@
 <section class="kpi-grid" aria-label="Ko'rsatkichlar">
   <a class="kpi" href="?"><span class="kpi-label">Jami surat</span><span class="kpi-value">{{ kpi.all }}</span><span class="kpi-foot">shundan {{ kpi.profiles }} ta profil rasmi</span></a>
   <a class="kpi kpi-live" href="?period=7"><span class="kpi-label">7 kunda</span><span class="kpi-value">{{ kpi.week }}</span><span class="kpi-foot">yangi yuklangan</span></a>
-  <div class="kpi"><span class="kpi-label">Yuklaganlar</span><span class="kpi-value">{{ kpi.uploaders }}</span><span class="kpi-foot">foydalanuvchi</span></div>
+  <a class="kpi" href="?joyi=deleted"><span class="kpi-label">O'chirilganlar</span><span class="kpi-value">{{ kpi.deleted }}</span><span class="kpi-foot">bazada saqlanmoqda</span></a>
   <div class="kpi"><span class="kpi-label">Suratli shaxslar</span><span class="kpi-value">{{ kpi.people }}</span><span class="kpi-foot">kamida bitta surati bor</span></div>
 </section>
 
@@ -24,6 +24,7 @@
     <option value="profile" {% if where == 'profile' %}selected{% endif %}>Profil rasmlari</option>
     <option value="story" {% if where == 'story' %}selected{% endif %}>Hikoyadagi</option>
     <option value="gallery" {% if where == 'gallery' %}selected{% endif %}>Galereyadagi</option>
+    <option value="deleted" {% if where == 'deleted' %}selected{% endif %}>O'chirilganlar</option>
   </select>
   <select class="f-select" name="period" aria-label="Davr">
     <option value="all" {% if period == 'all' %}selected{% endif %}>Hammasi</option>
@@ -38,7 +39,7 @@
 <div class="ct-grid">
   {% for p in page %}
   {% if p.is_profile %}{% url 'boshqaruv:profile_photo_file' p.pk as img_url %}{% url 'boshqaruv:profile_photo_delete' p.pk as del_url %}{% else %}{% url 'boshqaruv:photo_file' p.pk as img_url %}{% url 'boshqaruv:photo_delete' p.pk as del_url %}{% endif %}
-  <figure class="ct-photo">
+  <figure class="ct-photo"{% if p.deleted_at %} style="opacity:.75"{% endif %}>
     <a class="ct-photo-img" href="{{ img_url }}" target="_blank" rel="noopener"><img src="{{ img_url }}" alt="{{ p.caption|default:p.person.full_name }}" loading="lazy"></a>
     <figcaption>
       <b>{{ p.person.full_name }}</b>{% if p.when %} <span class="muted">· {{ p.when }}</span>{% endif %}
@@ -46,18 +47,25 @@
       <span class="ct-meta">
         {% if p.uploaded_by %}<a href="{% url 'boshqaruv:user_detail' p.uploaded_by_id %}">@{{ p.uploaded_by.username }}</a>{% else %}—{% endif %}
         {% if p.tree %}· <a href="{% url 'boshqaruv:tree_detail' p.tree.pk %}">«{{ p.tree.name|truncatechars:28 }}»</a>{% endif %}
-        · {{ p.created_at|date:"d.m.Y" }}{% if p.is_profile %} · <span class="tag">profil</span>{% elif p.story %} · <span class="tag">hikoyada</span>{% endif %}
+        · {{ p.created_at|date:"d.m.Y" }}{% if p.is_profile %} · <span class="tag">profil</span>{% elif p.was_profile %} · <span class="tag">eski profil rasmi</span>{% elif p.story %} · <span class="tag">hikoyada</span>{% endif %}
       </span>
-      <form method="post" action="{{ del_url }}" onsubmit="return confirm('Suratni o\'chirasizmi? Qaytarib bo\'lmaydi.');">
+      {% if p.deleted_at %}<span class="ct-meta"><span class="tag">o'chirilgan</span> {{ p.deleted_at|date:"d.m.Y H:i" }}{% if p.deleted_by %} · <a href="{% url 'boshqaruv:user_detail' p.deleted_by.pk %}">@{{ p.deleted_by.username }}</a>{% endif %}</span>
+      <form method="post" action="{% url 'boshqaruv:photo_restore' p.pk %}">
+        {% csrf_token %}<input type="hidden" name="next" value="{{ request.get_full_path }}">
+        <button class="ct-del-link" type="submit">Tiklash</button>
+      </form>
+      {% else %}
+      <form method="post" action="{{ del_url }}" onsubmit="return confirm('Suratni o\'chirasizmi? Oilalarga ko\'rinmaydi, lekin bazada qoladi.');">
         {% csrf_token %}<input type="hidden" name="next" value="{{ request.get_full_path }}">
         <button class="ct-del-link" type="submit">O'chirish</button>
       </form>
+      {% endif %}
     </figcaption>
   </figure>
   {% endfor %}
 </div>
 {% include "shajara/boshqaruv/_pagination.html" %}
 {% else %}
-<div class="panel"><p class="empty-line">{% if q or period != 'all' or where != 'all' %}Bu filtr bo'yicha surat topilmadi.{% else %}Hali hech kim surat yuklamagan.{% endif %}</p></div>
+<div class="panel"><p class="empty-line">{% if where == 'deleted' and not q and period == 'all' %}O'chirilgan surat yo'q.{% elif q or period != 'all' or where != 'all' %}Bu filtr bo'yicha surat topilmadi.{% else %}Hali hech kim surat yuklamagan.{% endif %}</p></div>
 {% endif %}
 {% endblock %}

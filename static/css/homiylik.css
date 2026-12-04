@@ -194,3 +194,9 @@
   .hy-copy { width: 100%; padding: 11px; }
   .hy-btn:not(.hy-compact .hy-btn) { white-space: normal; justify-content: center; text-align: center; }
 }
+
+/* «Qaysi oila nomidan?» and «Oilalar bellashuvi» */
+.hy-families { margin-top: 14px; }
+.hy-families legend .hy-hint { display: block; margin-top: 2px; }
+.hy-rank li { padding: 10px 0; }
+.hy-rank .hy-feed-name { font-weight: 700; }

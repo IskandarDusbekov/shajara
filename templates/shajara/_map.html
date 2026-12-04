@@ -135,11 +135,12 @@ because a caption would stay behind when a card is dragged away from it.
     <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="8" r="3.5"/><path d="M5 20a7 7 0 0 1 14 0"/></svg>
     Siz kimsiz?
   </button>
-  {% elif can_edit and next_steps %}
-  <aside class="next-card" id="next-card" data-key="{{ tree.url_key }}" data-people="{{ next_progress.people }}" aria-label="Keyingi qadam">
+  {% elif can_edit and next_steps or can_edit and waiting %}
+  <aside class="next-card" id="next-card" data-key="{{ tree.url_key }}" data-people="{{ next_progress.people|default:0 }}" aria-label="Keyingi qadam">
     <button type="button" class="nc-min" id="nc-min" aria-label="Kichraytirish" title="Keyinroq">
       <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M6 12h12"/></svg>
     </button>
+    {% if next_steps %}
     <p class="nc-kicker">{{ next_intro.kicker }}</p>
     <h2 class="nc-title">{{ next_intro.title }}</h2>
     <p class="nc-lead">{{ next_intro.lead }}</p>
@@ -160,6 +161,23 @@ because a caption would stay behind when a card is dragged away from it.
       <span class="nc-dots">{% for on in next_progress.dots %}<i{% if on %} class="on"{% endif %}></i>{% endfor %}</span>
       {{ next_progress.people }} kishi · {{ next_progress.generations }}/{{ next_progress.goal }} avlod
     </p>
+    {% else %}
+    <p class="nc-kicker">Birga to'ldiramiz</p>
+    <h2 class="nc-title">Har kim o'z oilasini qo'shsin</h2>
+    {% endif %}
+    {% if waiting %}
+    <div class="nc-invite" id="kutilmoqda-map">
+      <p class="nc-inv-title">Ular o'z shoxini o'zi to'ldira oladi</p>
+      {% for w in waiting %}
+      <form class="nc-inv-row" method="post" action="{% url 'person_invite' tree.url_key w.person.id %}">
+        {% csrf_token %}
+        <span class="nc-txt"><b>{{ w.person.full_name }}</b><small>{{ w.reason }}</small></span>
+        <button class="nc-inv-btn" type="submit" aria-label="{{ w.person.first_name }}ni taklif qilish">Taklif qilish</button>
+      </form>
+      {% endfor %}
+      {% if waiting_count > 3 %}<a class="nc-inv-more" href="{% url 'tree_members' tree.url_key %}#kutilmoqda">Yana {{ waiting_count|add:"-3" }} kishi taklif kutmoqda →</a>{% endif %}
+    </div>
+    {% endif %}
   </aside>
   <button type="button" class="nc-pill" id="nc-pill" hidden>
     <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M12 5v14M5 12h14"/></svg>

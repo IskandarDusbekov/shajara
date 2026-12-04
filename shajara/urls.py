@@ -89,6 +89,7 @@ urlpatterns = [
          name="photo_delete"),
 
     path("taklif/<str:token>/", collab_views.invite_accept_view, name="invite_accept"),
+    path("shajara/<treekey:tree_key>/shaxs/<int:pk>/taklif/", collab_views.person_invite_view, name="person_invite"),
     path("taklif/<str:token>/rasm.png", export_views.invite_preview_view, name="invite_preview"),
     path("tekshirish/<str:code>/", views.verify_export_view, name="verify_export"),
 

@@ -1445,11 +1445,11 @@
     row.querySelector(".nc-skip").addEventListener("click", function () {
       skipped.push(row.getAttribute("data-step"));
       write(skipKey, skipped.join(","));
-      if (!relayout()) { card.hidden = true; pill.hidden = true; }
+      if (!relayout() && !card.querySelector(".nc-invite")) { card.hidden = true; pill.hidden = true; }
     });
   });
 
-  var left = rows.length ? relayout() : 1;
+  var left = rows.length ? relayout() || (card.querySelector(".nc-invite") ? 1 : 0) : 1;
   if (!left) { card.hidden = true; pill.hidden = true; }
   else show(read(key) !== "min");
   min.addEventListener("click", function () { write(key, "min"); show(false); });

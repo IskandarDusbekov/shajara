@@ -486,6 +486,103 @@ class SharedTreeTests(TestCase):
         self.assertContains(self.client.get(reverse("my_trees")), reverse("index", args=[self.key]))
         self.assertContains(self.client.get(reverse("profile")), "Menga ulashilganlar")
 
+    def test_personal_invite_from_a_card_binds_the_new_member_to_it(self):
+        from unittest import mock
+        from .models import Person, TelegramAccount, TreeInvite, TreeMember
+        dad = Person.objects.create(first_name="Sobir", last_name="Aliyev", gender="erkak",
+                                    child_family=self.me.child_family, added_by=self.owner)
+        TelegramAccount.objects.create(user=self.owner, telegram_id=555)
+        person_url = reverse("person_detail", args=[self.key, dad.id])
+        invite_page = reverse("person_invite", args=[self.key, dad.id])
+
+        # strangers and viewers can't invite; the button is on the card for the owner
+        self.client.force_login(self.stranger)
+        self.assertEqual(self.client.post(invite_page).status_code, 403)
+        self.client.force_login(self.owner)
+        self.assertContains(self.client.get(person_url), "Sobirni taklif qilish")
+        self.assertNotContains(self.client.get(reverse("person_detail", args=[self.key, self.me.id])),
+                               reverse("person_invite", args=[self.key, self.me.id]))   # the root person is the owner
+        self.client.post(invite_page)
+        self.client.post(invite_page)                                   # pressing again reuses the link
+        invite = TreeInvite.objects.get(tree=self.tree)
+        self.assertEqual(invite.person, dad)
+        page = self.client.get(invite_page)
+        self.assertContains(page, "Assalomu alaykum, Sobir!")
+        self.assertContains(page, "https://t.me/share/url?url=")
+        self.assertContains(page, invite.token)
+        # personal links don't use up the owner's limit of general links
+        self.assertContains(self.client.get(reverse("tree_members", args=[self.key])), "<b>Sobir</b> uchun")
+
+        accept = reverse("invite_accept", args=[invite.token])
+        self.client.force_login(self.relative)
+        self.assertContains(self.client.get(accept), "Sobir Aliyev</b> sifatida qo'shilasiz")
+        with mock.patch("shajara.messaging.send_one", return_value=("sent", "")) as sent:
+            r = self.client.post(accept)
+        self.assertRedirects(r, person_url, fetch_redirect_response=False)
+        member = TreeMember.objects.get(tree=self.tree, user=self.relative)
+        self.assertEqual(member.person, dad)
+        self.assertEqual(member.role, "muharrir")
+        self.assertEqual(sent.call_args.args[0], 555)
+        self.assertIn("Sobir Aliyev", sent.call_args.args[1])
+        # now the card is taken: no more invite button, it says who is there
+        self.client.force_login(self.owner)
+        page = self.client.get(person_url)
+        self.assertNotContains(page, "Sobirni taklif qilish")
+        self.assertContains(page, "@sh_relative")
+        # a second person opening the same link joins, but the card stays the first one's
+        self.client.force_login(self.stranger)
+        self.client.post(accept)
+        self.assertIsNone(TreeMember.objects.get(tree=self.tree, user=self.stranger).person)
+
+    def test_who_has_not_come_yet_panel(self):
+        from .models import Family, Person, TreeInvite, TreeMember
+        uncle = Person.objects.create(first_name="Anvar", last_name="Aliyev", gender="erkak", birth_year="1960",
+                                      child_family=self.me.child_family, added_by=self.owner)
+        Person.objects.create(first_name="Marhum", gender="erkak", death_year="1999",
+                              child_family=self.me.child_family, added_by=self.owner)
+        kid_fam = Family.objects.create(father=self.me)
+        Person.objects.create(first_name="Kichkina", gender="ayol", birth_year="2019",
+                              child_family=kid_fam, added_by=self.owner)
+        members_url = reverse("tree_members", args=[self.key])
+        self.client.force_login(self.owner)
+        page = self.client.get(members_url)
+        self.assertContains(page, "Kim hali kelmadi")
+        waiting = [w["person"].first_name for w in page.context["waiting"]]
+        self.assertEqual(sorted(waiting), ["Anvar", "Karim"])        # no root, no deceased, no children
+        self.assertContains(page, reverse("person_invite", args=[self.key, uncle.id]))
+        self.assertContains(page, "Oilasi hali kiritilmagan")
+        # the map card offers the same, with a button each
+        tree_page = self.client.get(reverse("index", args=[self.key]))
+        self.assertContains(tree_page, "Ular o'z shoxini o'zi to'ldira oladi")
+        self.assertContains(tree_page, reverse("person_invite", args=[self.key, uncle.id]))
+        # invited: still listed (to resend), but last, and gone from the map card
+        self.client.post(reverse("person_invite", args=[self.key, uncle.id]))
+        page = self.client.get(members_url)
+        self.assertEqual(page.context["waiting"][-1]["person"], uncle)
+        self.assertContains(page, "taklif yuborilgan")
+        self.assertNotContains(self.client.get(reverse("index", args=[self.key])),
+                               reverse("person_invite", args=[self.key, uncle.id]))
+        # joined: off the list; a viewer sees the list without buttons
+        TreeMember.objects.create(tree=self.tree, user=self.relative, role="kuzatuvchi", person=uncle)
+        self.client.force_login(self.relative)
+        page = self.client.get(members_url)
+        self.assertEqual([w["person"].first_name for w in page.context["waiting"]], ["Karim"])
+        self.assertNotContains(page, reverse("person_invite", args=[self.key, self.grandpa.id]))
+        self.assertEqual(TreeInvite.objects.count(), 1)
+
+    def test_editor_may_invite_but_not_for_the_dead(self):
+        from .models import Person, TreeInvite, TreeMember
+        TreeMember.objects.create(tree=self.tree, user=self.relative, role="muharrir")
+        self.client.force_login(self.relative)
+        self.client.post(reverse("person_invite", args=[self.key, self.grandpa.id]))
+        self.assertEqual(TreeInvite.objects.get().created_by, self.relative)
+        late = Person.objects.create(first_name="Marhum", gender="erkak", death_year="1990",
+                                     child_family=self.me.child_family, added_by=self.owner)
+        self.client.post(reverse("person_invite", args=[self.key, late.id]))
+        self.assertEqual(TreeInvite.objects.count(), 1)
+        self.assertNotContains(self.client.get(reverse("person_detail", args=[self.key, late.id])),
+                               reverse("person_invite", args=[self.key, late.id]))
+
     def test_editor_builds_but_cannot_manage(self):
         from .models import Person, TreeMember
         TreeMember.objects.create(tree=self.tree, user=self.relative, role="muharrir")
@@ -1132,7 +1229,13 @@ class BookAndPictureExportTests(TestCase):
         self.assertGreaterEqual(r.content.count(b"/Subtype /Image"), 2)
 
         self.client.post(reverse("photo_delete", args=[self.key, grandpa.id, photo.id]))
-        self.assertFalse(PersonPhoto.objects.filter(pk=photo.pk).exists())
+        self.assertFalse(PersonPhoto.objects.filter(pk=photo.pk).exists())       # gone for the family…
+        kept = PersonPhoto.all_objects.get(pk=photo.pk)                            # …but kept in the database
+        self.assertIsNotNone(kept.deleted_at)
+        self.assertEqual(kept.deleted_by, self.owner)
+        self.assertTrue(kept.image.storage.exists(kept.image.name))
+        self.assertNotContains(self.client.get(reverse("person_detail", args=[self.key, grandpa.id])),
+                               reverse("photo_file", args=[self.key, photo.id]))
 
     def test_pdf_book_in_every_style_with_tree_drawing(self):
         from pypdf import PdfReader
@@ -2826,9 +2929,18 @@ class AdminStoriesAndPhotosTests(TestCase):
         f = self.client.get(url)
         self.assertEqual(f.status_code, 200)
         f.close()
+        old_name = self.person.photo.name
         self.client.post(reverse("boshqaruv:profile_photo_delete", args=[self.person.pk]))
         self.person.refresh_from_db()
         self.assertFalse(self.person.photo)
+        from .models import PersonPhoto
+        kept = PersonPhoto.all_objects.get(image=old_name)                         # kept, deleted, same file
+        self.assertTrue(kept.was_profile)
+        self.assertEqual(kept.deleted_by, self.admin)
+        self.assertEqual(PersonPhoto.all_objects.filter(image=old_name).count(), 1)
+        deleted = self.client.get(reverse("boshqaruv:photos") + "?joyi=deleted")
+        self.assertContains(deleted, "eski profil rasmi")
+        self.assertContains(deleted, reverse("boshqaruv:photo_restore", args=[kept.pk]))
         self.client.logout()
         self.client.force_login(self.family)
         self.assertNotEqual(self.client.get(url).status_code, 200)
@@ -2842,7 +2954,28 @@ class AdminStoriesAndPhotosTests(TestCase):
         r = self.client.post(reverse("boshqaruv:photo_delete", args=[self.photo.pk]))
         self.assertRedirects(r, reverse("boshqaruv:photos"), fetch_redirect_response=False)
         self.assertFalse(PersonPhoto.objects.exists())
+        self.assertTrue(PersonPhoto.all_objects.filter(pk=self.photo.pk, deleted_at__isnull=False).exists())
         self.assertEqual(ActivityLog.objects.filter(action="admin_content").count(), 2)
+        self.client.post(reverse("boshqaruv:photo_restore", args=[self.photo.pk]))
+        self.assertTrue(PersonPhoto.objects.filter(pk=self.photo.pk).exists())
+
+    def test_replaced_profile_picture_is_kept(self):
+        import io
+        from PIL import Image
+        from django.core.files.base import ContentFile
+        from .models import PersonPhoto
+        def jpg(color):
+            buf = io.BytesIO()
+            Image.new("RGB", (10, 10), color).save(buf, "JPEG")
+            return ContentFile(buf.getvalue())
+        self.person.photo.save("a.jpg", jpg((1, 2, 3)), save=True)
+        first = self.person.photo.name
+        self.person.photo.save("b.jpg", jpg((4, 5, 6)), save=True)
+        kept = PersonPhoto.all_objects.get(image=first)
+        self.assertTrue(kept.was_profile and kept.deleted_at)
+        self.assertFalse(PersonPhoto.objects.filter(image=first).exists())
+        self.person.save()                                    # an unrelated save keeps nothing more
+        self.assertEqual(PersonPhoto.all_objects.filter(was_profile=True).count(), 1)
 
 
 @override_settings(TELEGRAM_BOT_TOKEN="123:abc", TELEGRAM_BOT_USERNAME="eshajara_test_bot",
@@ -3393,6 +3526,40 @@ class HomiylikTests(TestCase):
         page = self.client.get(reverse("homiylik"))
         self.assertContains(page, "Akmal aka, Buxoro")
         self.assertContains(page, 'value="akmal_blog"')
+
+    def test_donate_on_behalf_of_a_family_and_family_ranking(self):
+        from . import homiylik
+        from .models import Donation
+        own = Tree.objects.create(owner=self.user, root_person=person("Bobo", "Yusupov"), name="Yusupovlar")
+        stranger = User.objects.create_user("begona", password="x")
+        other = Tree.objects.create(owner=stranger, root_person=person("Ota", "Karimov"), name="Karimovlar")
+        self.client.force_login(self.user)
+        page = self.client.get(reverse("homiylik"))
+        self.assertContains(page, "Qaysi oila nomidan?")
+        self.assertContains(page, "Yusupovlar")
+        self.assertNotContains(page, "Karimovlar")
+        self.assertContains(page, f'value="{own.pk}"')
+        # someone else's tree can't be picked
+        self.client.post(reverse("homiylik"), {"preset": "10000", "display_name": "Akmal", "family_tree": str(other.pk)})
+        self.assertFalse(Donation.objects.filter(tree=other).exists())
+        # «other» needs a name
+        r = self.client.post(reverse("homiylik"), {"preset": "10000", "display_name": "Akmal", "family_tree": "other"})
+        self.assertContains(r, "Oila nomini yozing")
+        self.client.post(reverse("homiylik"), {"preset": "10000", "display_name": "Akmal", "family_tree": str(own.pk)})
+        d = Donation.objects.get(tree=own)
+        self.assertEqual(d.family_name, "Yusupovlar")
+        homiylik.confirm(d.pk, self.admin, notify=False)
+        homiylik.confirm(homiylik.start(stranger, 25_000, "Begona", family_name="Karimovlar oilasi").pk,
+                         self.admin, notify=False)
+        homiylik.confirm(homiylik.start(stranger, 5_000, "Yana", family_name="karimovlar").pk, self.admin, notify=False)
+        own.name = "Yusupovlar sulolasi"
+        own.save()
+        homiylik.confirm(homiylik.start(self.user, 2_000, "Akmal", tree=own).pk, self.admin, notify=False)
+        rows = homiylik.family_ranking(Donation.objects.filter(status="paid").select_related("tree"))
+        self.assertEqual([(r["name"], r["total"]) for r in rows],
+                         [("Karimovlar oilasi", 30_000), ("Yusupovlar sulolasi", 12_000)])
+        self.assertContains(self.client.get(reverse("homiylik")), "Oilalar bellashuvi")
+        self.assertContains(self.client.get(reverse("homiylar")), "Karimovlar oilasi")
 
     def test_promo_username(self):
         from . import homiylik

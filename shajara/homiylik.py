@@ -106,7 +106,7 @@ def progress(today=None):
         return data
     month = _month_start(today)
     carried = carried_into(month, goal)
-    donations = list(_paid_in(month, _next_month(month)).select_related("user"))
+    donations = list(_paid_in(month, _next_month(month)).select_related("user", "tree"))
     collected = sum(d.amount for d in donations)
     total = carried + collected
     closer = None
@@ -119,7 +119,7 @@ def progress(today=None):
     for d in donations:
         if d.public_name not in names:
             names.append(d.public_name)
-    feed = list(Donation.objects.filter(status="paid").select_related("user").order_by("-paid_at", "-pk")[:FEED_SIZE])
+    feed = list(Donation.objects.filter(status="paid").select_related("user", "tree").order_by("-paid_at", "-pk")[:FEED_SIZE])
     data = {
         "goal": goal,
         "month": month,
@@ -137,6 +137,7 @@ def progress(today=None):
         "closer": closer,
         "names": names,
         "feed": feed,
+        "families": family_ranking(donations, limit=5),
         "founders_taken": Sponsor.objects.exclude(founder_number=None).count(),
         "founder_seats": FOUNDER_SEATS,
     }
@@ -172,11 +173,56 @@ def clean_promo(raw):
     return m.group(1) if m else None
 
 
-def start(user, amount, display_name="", region="", family_name="", is_anonymous=False, promo=""):
-    """The donor filled the form: a pending donation, nothing counted yet."""
+def start(user, amount, display_name="", region="", family_name="", is_anonymous=False, promo="", tree=None):
+    """The donor filled the form: a pending donation, nothing counted yet.
+    With a tree, the gift is on behalf of that family (its name is kept too)."""
+    if tree is not None:
+        family_name = tree.name
     return Donation.objects.create(
         user=user, amount=amount, display_name=display_name.strip()[:100], region=region,
-        family_name=family_name.strip()[:100], is_anonymous=is_anonymous, provider="karta", promo=promo or "")
+        family_name=family_name.strip()[:100], tree=tree, is_anonymous=is_anonymous, provider="karta",
+        promo=promo or "")
+
+
+def family_choices(user):
+    """The family trees the donor may give on behalf of: those they own or
+    were let into (learning trees are not families)."""
+    from .tree import trees_for_user
+    return list(trees_for_user(user).filter(kind="oilaviy").order_by("name"))
+
+
+def _family_key(d):
+    if d.tree_id:
+        return ("tree", d.tree_id)
+    name = re.sub(r"\s+", " ", (d.family_name or "").strip().lower())
+    name = re.sub(r"\s+oilasi$", "", name)
+    return ("name", name) if name else None
+
+
+def family_ranking(donations, limit=10):
+    """«Oilalar bellashuvi»: paid donations summed by the family they were
+    given on behalf of, biggest first. [{name, total, donors, count}].
+    An anonymous donor's money counts for the family; their name is never shown."""
+    families = {}
+    for d in donations:
+        key = _family_key(d)
+        if key is None:
+            continue
+        f = families.setdefault(key, {"name": "", "total": 0, "donors": set(), "count": 0, "last": None})
+        if d.tree_id and d.tree is not None:
+            f["name"] = d.tree.name                    # the tree's current name
+        elif not d.tree_id and len(d.family_name.strip()) > len(f["name"]):
+            f["name"] = d.family_name.strip()          # «Karimovlar oilasi» over «karimovlar»
+        f["total"] += d.amount
+        f["count"] += 1
+        f["donors"].add(d.user_id or f"d{d.pk}")
+        if d.paid_at and (f["last"] is None or d.paid_at > f["last"]):
+            f["last"] = d.paid_at
+    rows = sorted(families.values(), key=lambda f: (-f["total"], -(f["last"].timestamp() if f["last"] else 0)))
+    for f in rows:
+        f["donors"] = len(f["donors"])
+        f["name"] = f["name"][:1].upper() + f["name"][1:]
+    return rows[:limit]
 
 
 def remembered(user):
@@ -187,7 +233,17 @@ def remembered(user):
     profile = UserProfile.objects.filter(user=user).first()
     name = (last.display_name if last else "") or user.get_full_name() or user.first_name or user.username
     region = (last.region if last else "") or (profile.region if profile else "")
+    family_tree = ""
+    if last and last.tree_id:
+        family_tree = str(last.tree_id)
+    elif last and last.family_name:
+        family_tree = "other"
+    else:
+        own = family_choices(user)
+        if len(own) == 1:
+            family_tree = str(own[0].pk)
     return {"display_name": name, "region": region, "family_name": last.family_name if last else "",
+            "family_tree": family_tree,
             "is_anonymous": last.is_anonymous if last else False, "promo": last.promo if last else "",
             "region_short": region.replace(" viloyati", "").replace(" Respublikasi", "")}
 

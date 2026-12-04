@@ -78,7 +78,7 @@ def room_for(request, person):
     from datetime import timedelta
     from django.utils import timezone
     left_here = per_person() - PersonPhoto.objects.filter(person=person).count()
-    today = PersonPhoto.objects.filter(uploaded_by=request.user,
+    today = PersonPhoto.all_objects.filter(uploaded_by=request.user,   # deleting doesn't reset the day
                                        created_at__gte=timezone.now() - timedelta(days=1)).count()
     return max(0, min(config.get("photos_per_upload"), left_here, config.get("photos_per_day") - today))
 
@@ -185,8 +185,7 @@ def photo_delete_view(request, tree_key, pk, photo_id):
     if denied:
         return denied
     in_story = photo.story_id
-    photo.image.delete(save=False)
-    photo.delete()
+    photo.soft_delete(request.user)   # hidden everywhere, but the row and the file are kept
     log_activity(request, "photo_delete", tree=tree, person=person, detail=person.full_name)
     messages.success(request, "Surat o'chirildi.")
     return _back(tree, pk, f"hikoya-{in_story}" if in_story else "suratlar")

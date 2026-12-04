@@ -29,7 +29,7 @@
           {% if p.feed %}
           <ul class="hy-feed">
             {% for d in p.feed %}
-            <li><span class="hy-feed-name">{{ d.public_name }}{% if d.region_short and not d.is_anonymous %}, {{ d.region_short }}{% endif %}{% if d.promo_url %}<a class="hy-promo" href="{{ d.promo_url }}" target="_blank" rel="noopener nofollow ugc">@{{ d.promo }}</a>{% endif %}</span>
+            <li><span class="hy-feed-name">{{ d.public_name }}{% if d.family_name %} · {% if d.tree %}{{ d.tree.name }}{% else %}{{ d.family_name }}{% endif %}{% endif %}{% if d.region_short and not d.is_anonymous %}, {{ d.region_short }}{% endif %}{% if d.promo_url %}<a class="hy-promo" href="{{ d.promo_url }}" target="_blank" rel="noopener nofollow ugc">@{{ d.promo }}</a>{% endif %}</span>
               <span class="hy-feed-amt">{{ d.amount|som }} so'm</span><time class="hy-feed-time" datetime="{{ d.paid_at|date:'c' }}">{{ d.paid_at|qachon }}</time></li>
             {% endfor %}
           </ul>
@@ -37,6 +37,21 @@
           <p class="hy-text">Bu oy hali hech kim yo'q. Birinchi bo'lib ismingiz shu yerda chiqsin.</p>
           {% endif %}
           <p class="hy-foot"><a href="{% url 'homiylar' %}">Barcha homiylar va Asoschi homiylar →</a></p>
+        </section>
+
+        <section class="hy-card hy-families-card" aria-labelledby="hy-families">
+          <h2 class="hy-title" id="hy-families">Oilalar bellashuvi · {{ p.month_name }}</h2>
+          {% if p.families %}
+          <ol class="hy-feed hy-rank">
+            {% for f in p.families %}
+            <li><span class="hy-feed-name">{% if forloop.counter == 1 %}🥇{% elif forloop.counter == 2 %}🥈{% elif forloop.counter == 3 %}🥉{% else %}{{ forloop.counter }}.{% endif %} {{ f.name }}</span>
+              <span class="hy-feed-amt">{{ f.total|som }} so'm</span><span class="hy-feed-time">{{ f.donors }} ta homiy</span></li>
+            {% endfor %}
+          </ol>
+          {% else %}
+          <p class="hy-text">Bu oy hali hech bir oila nomidan homiylik qilinmagan. Oilangiz birinchi bo'lsin!</p>
+          {% endif %}
+          <p class="hy-foot"><a href="{% url 'homiylar' %}#oilalar">Barcha vaqtdagi oilalar reytingi →</a></p>
         </section>
 
         <section class="hy-card hy-founders-card" aria-labelledby="hy-founders">
@@ -63,6 +78,14 @@
             </fieldset>
             <label class="hy-field hy-other" id="hy-other"><span>Summa (so'm)</span>{{ form.other }}</label>
             {% if form.other.errors %}<p class="hy-error">{{ form.other.errors.0 }}</p>{% endif %}
+            <fieldset class="hy-amounts hy-families">
+              <legend>Qaysi oila nomidan? <small class="hy-hint">Oilangiz «Oilalar bellashuvi»da chiqadi</small></legend>
+              {% for choice in form.family_tree %}
+              <label class="hy-chip">{{ choice.tag }}<span>{{ choice.choice_label }}</span></label>
+              {% endfor %}
+            </fieldset>
+            <label class="hy-field" id="hy-family-name"><span>Oila nomi</span>{{ form.family_name }}</label>
+            {% if form.family_name.errors %}<p class="hy-error">{{ form.family_name.errors.0 }}</p>{% endif %}
             <details class="hy-who"{% if not known.display_name or not known.region or form.errors %} open{% endif %}>
               <summary>
                 <span class="hy-who-name">{% if known.is_anonymous %}Ismsiz («Bir homiy»){% else %}{{ known.display_name }}{% if known.region_short %}, {{ known.region_short }}{% endif %}{% endif %}</span>
@@ -71,7 +94,6 @@
               <div class="hy-who-body">
                 <label class="hy-field"><span>Ismingiz</span>{{ form.display_name }}</label>
                 <label class="hy-field"><span>Viloyat</span>{{ form.region }}</label>
-                <label class="hy-field"><span>Oila (ixtiyoriy)</span>{{ form.family_name }}</label>
                 <label class="hy-check">{{ form.is_anonymous }}<span>Ismim ko'rsatilmasin («Bir homiy» deb chiqadi)</span></label>
               </div>
             </details>
@@ -113,6 +135,17 @@
   }
   document.querySelectorAll('input[name="preset"]').forEach(function (r) { r.addEventListener("change", sync); });
   other.hidden = !document.querySelector('input[name="preset"][value="other"]').checked;
+})();
+(function () {
+  var box = document.getElementById("hy-family-name");
+  if (!box) return;
+  var radios = document.querySelectorAll('input[name="family_tree"]');
+  function sync() {
+    var picked = document.querySelector('input[name="family_tree"]:checked');
+    box.hidden = !(picked && picked.value === "other");
+  }
+  radios.forEach(function (r) { r.addEventListener("change", sync); });
+  sync();
 })();
 </script>
 {% endblock %}

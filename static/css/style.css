@@ -1163,3 +1163,18 @@ body.map-page .leaf-node-root .leaf-icon { width: 15px; height: 15px; }
 /* menu items that the computer's top bar already shows */
 .menu-item.menu-item-phone { display: none; }
 @media (max-width: 620px) { .menu-item.menu-item-phone { display: flex; } }
+
+/* «Kim hali kelmadi»: relatives who can fill their own branch, inside the next-step card */
+.nc-invite { margin-top: 12px; padding-top: 12px; border-top: 1px solid #dcebe1; display: flex; flex-direction: column; gap: 6px; }
+.nc-steps + .nc-progress + .nc-invite, .nc-title + .nc-invite { margin-top: 8px; }
+.nc-title + .nc-invite { border-top: 0; padding-top: 0; }
+.nc-inv-title { margin: 0 0 2px; font-size: 12px; font-weight: 800; letter-spacing: .04em; color: #1a7a46; }
+.nc-inv-row { display: flex; align-items: center; gap: 10px; margin: 0; padding: 8px 10px; border-radius: 12px; background: #f6fbf8; border: 1px solid #dcebe1; }
+.nc-inv-row .nc-txt { flex: 1; }
+.nc-inv-btn { flex-shrink: 0; padding: 7px 12px; border-radius: 999px; border: 0; background: #2aabee; color: #fff; font: 700 12.5px system-ui, sans-serif; cursor: pointer; }
+.nc-inv-btn:hover { background: #1993d6; }
+.nc-inv-more { margin-top: 2px; font-size: 12.5px; font-weight: 600; color: #1a7a46; text-decoration: none; }
+.nc-inv-more:hover { text-decoration: underline; }
+html:not(.app-light) .nc-invite { border-top-color: rgba(201,162,39,.2); }
+html:not(.app-light) .nc-inv-row { background: rgba(255,255,255,.05); border-color: rgba(201,162,39,.25); }
+html:not(.app-light) .nc-inv-title, html:not(.app-light) .nc-inv-more { color: #8fd3a8; }

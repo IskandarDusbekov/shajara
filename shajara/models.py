@@ -4,6 +4,7 @@ from datetime import timedelta
 from django.conf import settings
 from django.db import models
 from django.db.models import Q
+from django.dispatch import receiver
 from django.utils import timezone
 
 # Length of the random, URL-safe key that identifies a tree in its URLs.
@@ -185,10 +186,23 @@ def photo_upload_to(instance, filename):
     return f"photos/{secrets.token_hex(16)}.jpg"
 
 
+class LivePhotoManager(models.Manager):
+    """Pictures nobody has deleted: what every family page, the book and the
+    limits see. A deleted picture stays in the database and on disk (see
+    PersonPhoto.deleted_at); only the admin panel lists it, via all_objects."""
+
+    def get_queryset(self):
+        return super().get_queryset().filter(deleted_at__isnull=True)
+
+
 class PersonPhoto(models.Model):
     """An old family picture of a person, with what relatives know about it.
     Attached to a story it is shown inside that story; otherwise it is in
-    the person's gallery. Both end up in the PDF book."""
+    the person's gallery. Both end up in the PDF book.
+
+    Deleting only hides it (deleted_at): the file and the row are kept. A
+    profile picture that was replaced or removed is kept here too, deleted,
+    with was_profile set."""
 
     person = models.ForeignKey(Person, on_delete=models.CASCADE, related_name="photos")
     story = models.ForeignKey(PersonStory, null=True, blank=True, on_delete=models.SET_NULL, related_name="photos")
@@ -199,14 +213,51 @@ class PersonPhoto(models.Model):
         settings.AUTH_USER_MODEL, null=True, on_delete=models.SET_NULL, related_name="photos_uploaded"
     )
     created_at = models.DateTimeField(auto_now_add=True)
+    was_profile = models.BooleanField("Profil rasmi edi", default=False)
+    deleted_at = models.DateTimeField("O'chirilgan", null=True, blank=True, db_index=True)
+    deleted_by = models.ForeignKey(settings.AUTH_USER_MODEL, null=True, blank=True, on_delete=models.SET_NULL,
+                                   related_name="+")
+
+    objects = LivePhotoManager()
+    all_objects = models.Manager()
 
     class Meta:
         ordering = ["created_at"]
+        base_manager_name = "all_objects"
         verbose_name = "Surat"
         verbose_name_plural = "Suratlar"
 
     def __str__(self):
         return f"{self.person} surati #{self.pk}"
+
+    def soft_delete(self, user=None):
+        self.deleted_at = timezone.now()
+        self.deleted_by = user if getattr(user, "is_authenticated", False) else None
+        self.save(update_fields=["deleted_at", "deleted_by"])
+
+    @classmethod
+    def keep_profile_file(cls, person, name, user=None):
+        """Keep a profile picture file (being replaced or removed) as a deleted
+        picture of the person: same file, no copy, once."""
+        if not name or cls.all_objects.filter(image=name).exists():
+            return None
+        kept = cls(person=person, caption="Profil rasmi", was_profile=True, uploaded_by_id=person.added_by_id,
+                   deleted_at=timezone.now(), deleted_by=user if getattr(user, "is_authenticated", False) else None)
+        kept.image.name = name
+        kept.save()
+        return kept
+
+
+@receiver(models.signals.pre_save, sender=Person, dispatch_uid="shajara-keep-replaced-profile")
+def _keep_replaced_profile(sender, instance, raw=False, update_fields=None, **kwargs):
+    """A profile picture that is being replaced or cleared is not lost: it is
+    kept as a deleted PersonPhoto (the file stays where it was)."""
+    if raw or not instance.pk or (update_fields is not None and "photo" not in update_fields):
+        return
+    old = Person.objects.filter(pk=instance.pk).values_list("photo", flat=True).first()
+    new = instance.photo.name if instance.photo else ""
+    if old and old != new:
+        PersonPhoto.keep_profile_file(instance, old)
 
 
 VISIBILITY_CHOICES = [
@@ -523,6 +574,10 @@ class TreeInvite(models.Model):
     tree = models.ForeignKey(Tree, on_delete=models.CASCADE, related_name="invites")
     token = models.CharField(max_length=40, unique=True, default=make_invite_token, editable=False)
     role = models.CharField(max_length=12, choices=MEMBER_ROLE_CHOICES, default="muharrir")
+    # A personal invite, made from a person's card («Sobirni taklif qilish»):
+    # whoever joins through it becomes that card (TreeMember.person) at once.
+    person = models.ForeignKey(Person, null=True, blank=True, on_delete=models.SET_NULL, related_name="invites",
+                               verbose_name="Kim uchun")
     created_by = models.ForeignKey(settings.AUTH_USER_MODEL, null=True, on_delete=models.SET_NULL, related_name="+")
     created_at = models.DateTimeField(auto_now_add=True)
     expires_at = models.DateTimeField(null=True, blank=True)
@@ -1453,6 +1508,10 @@ class Donation(models.Model):
     display_name = models.CharField("Ism", max_length=100, blank=True)
     region = models.CharField("Viloyat", max_length=60, blank=True, choices=REGION_CHOICES)
     family_name = models.CharField("Oila", max_length=100, blank=True, help_text="Masalan: Toshmatovlar oilasi")
+    # The donor's own family tree they gave on behalf of: the family's total in
+    # «Oilalar bellashuvi» follows the tree even if its name changes.
+    tree = models.ForeignKey("Tree", null=True, blank=True, on_delete=models.SET_NULL, related_name="donations",
+                             verbose_name="Qaysi oila nomidan")
     is_anonymous = models.BooleanField("Ismim ko'rsatilmasin", default=False)
     status = models.CharField(max_length=10, choices=DONATION_STATUS_CHOICES, default="pending", db_index=True)
     provider = models.CharField(max_length=20, default="karta")   # karta (manual) / click / admin

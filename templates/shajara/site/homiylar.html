@@ -23,13 +23,23 @@
       {% endfor %}
     </ol>
 
+    {% if families %}
+    <h2 class="h3 hy-section-title" id="oilalar">Oilalar bellashuvi <span class="hy-muted">barcha vaqt</span></h2>
+    <ol class="hy-feed hy-rank" style="max-width:640px;margin-bottom:32px;">
+      {% for f in families %}
+      <li><span class="hy-feed-name">{% if forloop.counter == 1 %}🥇{% elif forloop.counter == 2 %}🥈{% elif forloop.counter == 3 %}🥉{% else %}{{ forloop.counter }}.{% endif %} {{ f.name }}</span>
+        <span class="hy-feed-amt">{{ f.total|som }} so'm</span><span class="hy-feed-time">{{ f.donors }} ta homiy · {{ f.count }} ta donat</span></li>
+      {% endfor %}
+    </ol>
+    {% endif %}
+
     {% for m in months %}
     <section class="hy-month">
       <h2 class="h3 hy-section-title">{{ m.label }} <span class="hy-muted">{{ m.donations|length }} ta donat · {{ m.total|som }} so'm</span></h2>
       <ul class="hy-donors">
         {% for d in m.donations %}
         <li class="hy-donor">
-          <span class="hy-donor-name">{{ d.public_name }}{% if not d.is_anonymous %}{% if d.family_name %} · {{ d.family_name }}{% endif %}{% if d.region_short %}, {{ d.region_short }}{% endif %}{% endif %}</span>{% if d.promo_url %}<a class="hy-promo" href="{{ d.promo_url }}" target="_blank" rel="noopener nofollow ugc">@{{ d.promo }}</a>{% endif %}
+          <span class="hy-donor-name">{{ d.public_name }}{% if d.family_name %} · {% if d.tree %}{{ d.tree.name }}{% else %}{{ d.family_name }}{% endif %}{% endif %}{% if not d.is_anonymous and d.region_short %}, {{ d.region_short }}{% endif %}</span>{% if d.promo_url %}<a class="hy-promo" href="{{ d.promo_url }}" target="_blank" rel="noopener nofollow ugc">@{{ d.promo }}</a>{% endif %}
           {% if d.pk == m.first.pk %}<span class="hy-tag">🌅 Oyning ilk homiysi</span>{% endif %}
         </li>
         {% endfor %}
