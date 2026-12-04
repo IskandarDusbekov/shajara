@@ -2808,6 +2808,31 @@ class AdminStoriesAndPhotosTests(TestCase):
         self.assertEqual(f.status_code, 200)
         self.assertEqual(f["Content-Type"], "image/jpeg")
 
+    def test_profile_pictures_are_listed_served_and_deletable(self):
+        import io
+        from PIL import Image
+        from django.core.files.base import ContentFile
+        buf = io.BytesIO()
+        Image.new("RGB", (20, 20), (200, 100, 50)).save(buf, "JPEG")
+        self.person.photo.save("avatar.jpg", ContentFile(buf.getvalue()), save=True)
+        self.client.force_login(self.admin)
+        url = reverse("boshqaruv:profile_photo_file", args=[self.person.pk])
+        r = self.client.get(reverse("boshqaruv:photos"))
+        self.assertEqual(r.context["page"].paginator.count, 2)
+        self.assertContains(r, url)
+        self.assertContains(r, reverse("boshqaruv:photo_file", args=[self.photo.pk]))
+        only = self.client.get(reverse("boshqaruv:photos") + "?joyi=profile").context["page"]
+        self.assertEqual([p.kind for p in only], ["profile"])
+        f = self.client.get(url)
+        self.assertEqual(f.status_code, 200)
+        f.close()
+        self.client.post(reverse("boshqaruv:profile_photo_delete", args=[self.person.pk]))
+        self.person.refresh_from_db()
+        self.assertFalse(self.person.photo)
+        self.client.logout()
+        self.client.force_login(self.family)
+        self.assertNotEqual(self.client.get(url).status_code, 200)
+
     def test_delete_story_keeps_its_photo_then_delete_photo(self):
         from .models import PersonPhoto, PersonStory
         self.client.force_login(self.admin)

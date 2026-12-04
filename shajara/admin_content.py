@@ -8,13 +8,14 @@ from datetime import timedelta
 from django.contrib import messages
 from django.core.cache import cache
 from django.db.models import Count, Q
+from django.http import Http404
 from django.shortcuts import get_object_or_404, redirect, render
 from django.utils import timezone
 from django.views.decorators.http import require_POST
 
 from .activity import log_activity
 from .admin_views import _components, _page, _querystring, staff_required
-from .models import PersonPhoto, PersonStory, Tree
+from .models import Person, PersonPhoto, PersonStory, Tree
 
 PERIODS = {"7": 7, "30": 30, "90": 90}
 
@@ -75,33 +76,70 @@ def story_list(request):
     })
 
 
+class _Picture:
+    """One picture on the Suratlar page: a gallery/story photo or a person's
+    profile picture (Person.photo), shown side by side."""
+
+    def __init__(self, *, kind, pk, person, created_at, caption="", when="", uploaded_by=None, story=None):
+        self.kind, self.pk, self.person, self.created_at = kind, pk, person, created_at
+        self.caption, self.when, self.uploaded_by, self.story = caption, when, uploaded_by, story
+        self.person_id = person.pk
+        self.uploaded_by_id = uploaded_by.pk if uploaded_by else None
+        self.is_profile = kind == "profile"
+
+
+def _with_photo():
+    return Person.objects.exclude(photo="").exclude(photo__isnull=True)
+
+
 @staff_required
 def photo_list(request):
     _note_view(request, "Suratlar")
     q = request.GET.get("q", "").strip()
     where = request.GET.get("joyi", "all")
-    qs = PersonPhoto.objects.select_related("person", "uploaded_by", "story").order_by("-created_at")
-    if q:
-        qs = qs.filter(Q(caption__icontains=q) | Q(when__icontains=q) | Q(person__first_name__icontains=q)
-                       | Q(person__last_name__icontains=q) | Q(uploaded_by__username__icontains=q))
-    if where == "story":
-        qs = qs.filter(story__isnull=False)
-    elif where == "gallery":
-        qs = qs.filter(story__isnull=True)
-    qs, period = _period(request, qs)
-    page = _page(request, qs, 30)
+
+    items = []
+    if where in ("all", "story", "gallery"):
+        qs = PersonPhoto.objects.select_related("person", "uploaded_by", "story").order_by("-created_at")
+        if q:
+            qs = qs.filter(Q(caption__icontains=q) | Q(when__icontains=q) | Q(person__first_name__icontains=q)
+                           | Q(person__last_name__icontains=q) | Q(uploaded_by__username__icontains=q))
+        if where == "story":
+            qs = qs.filter(story__isnull=False)
+        elif where == "gallery":
+            qs = qs.filter(story__isnull=True)
+        qs, _ = _period(request, qs)
+        items += [_Picture(kind="photo", pk=p.pk, person=p.person, created_at=p.created_at, caption=p.caption,
+                           when=p.when, uploaded_by=p.uploaded_by, story=p.story) for p in qs]
+    if where in ("all", "profile"):
+        people = _with_photo().select_related("added_by")
+        if q:
+            people = people.filter(Q(first_name__icontains=q) | Q(last_name__icontains=q)
+                                   | Q(added_by__username__icontains=q))
+        period = request.GET.get("period", "all")
+        if period in PERIODS:  # no upload time is kept for profile pictures: last change of the person
+            people = people.filter(updated_at__gte=timezone.now() - timedelta(days=PERIODS[period]))
+        items += [_Picture(kind="profile", pk=p.pk, person=p, created_at=p.updated_at, uploaded_by=p.added_by)
+                  for p in people]
+    period = request.GET.get("period", "all")
+    items.sort(key=lambda it: it.created_at, reverse=True)
+
+    page = _page(request, items, 30)
     find = _tree_finder()
     for p in page:
         p.tree = find(p.person_id)
     week = timezone.now() - timedelta(days=7)
+    profiles = _with_photo()
     return render(request, "shajara/boshqaruv/suratlar.html", {
         "section": "photos", "page": page, "q": q, "period": period, "where": where,
         "qs": _querystring(request),
         "kpi": {
-            "all": PersonPhoto.objects.count(),
+            "all": PersonPhoto.objects.count() + profiles.count(),
+            "profiles": profiles.count(),
             "week": PersonPhoto.objects.filter(created_at__gte=week).count(),
             "uploaders": PersonPhoto.objects.exclude(uploaded_by=None).values("uploaded_by").distinct().count(),
-            "people": PersonPhoto.objects.values("person").distinct().count(),
+            "people": Person.objects.filter(Q(pk__in=PersonPhoto.objects.values("person"))
+                                            | Q(pk__in=profiles.values("pk"))).count(),
         },
     })
 
@@ -110,6 +148,28 @@ def photo_list(request):
 def photo_file(request, pk):
     from .photos import _private_file
     return _private_file(get_object_or_404(PersonPhoto, pk=pk).image)
+
+
+@staff_required
+def profile_photo_file(request, pk):
+    from .photos import _private_file
+    person = get_object_or_404(Person, pk=pk)
+    if not person.photo:
+        raise Http404
+    return _private_file(person.photo)
+
+
+@staff_required
+@require_POST
+def profile_photo_delete(request, pk):
+    person = get_object_or_404(Person, pk=pk)
+    if person.photo:
+        person.photo.delete(save=False)
+        person.photo = None
+        person.save(update_fields=["photo", "updated_at"])
+        log_activity(request, "admin_content", detail=f"Profil surati o'chirildi: {person.full_name} #{person.pk}"[:300])
+        messages.success(request, "Profil surati o'chirildi.")
+    return redirect(_back(request, "boshqaruv:photos"))
 
 
 @staff_required

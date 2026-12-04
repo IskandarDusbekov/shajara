@@ -11,7 +11,7 @@
 </header>
 
 <section class="kpi-grid" aria-label="Ko'rsatkichlar">
-  <a class="kpi" href="?"><span class="kpi-label">Jami surat</span><span class="kpi-value">{{ kpi.all }}</span><span class="kpi-foot">barcha shajaralarda</span></a>
+  <a class="kpi" href="?"><span class="kpi-label">Jami surat</span><span class="kpi-value">{{ kpi.all }}</span><span class="kpi-foot">shundan {{ kpi.profiles }} ta profil rasmi</span></a>
   <a class="kpi kpi-live" href="?period=7"><span class="kpi-label">7 kunda</span><span class="kpi-value">{{ kpi.week }}</span><span class="kpi-foot">yangi yuklangan</span></a>
   <div class="kpi"><span class="kpi-label">Yuklaganlar</span><span class="kpi-value">{{ kpi.uploaders }}</span><span class="kpi-foot">foydalanuvchi</span></div>
   <div class="kpi"><span class="kpi-label">Suratli shaxslar</span><span class="kpi-value">{{ kpi.people }}</span><span class="kpi-foot">kamida bitta surati bor</span></div>
@@ -21,6 +21,7 @@
   <input class="f-input" type="search" name="q" value="{{ q }}" placeholder="Izoh, yil, shaxs yoki yuklagan…">
   <select class="f-select" name="joyi" aria-label="Qayerda">
     <option value="all" {% if where == 'all' %}selected{% endif %}>Hammasi</option>
+    <option value="profile" {% if where == 'profile' %}selected{% endif %}>Profil rasmlari</option>
     <option value="story" {% if where == 'story' %}selected{% endif %}>Hikoyadagi</option>
     <option value="gallery" {% if where == 'gallery' %}selected{% endif %}>Galereyadagi</option>
   </select>
@@ -36,17 +37,18 @@
 {% if page %}
 <div class="ct-grid">
   {% for p in page %}
+  {% if p.is_profile %}{% url 'boshqaruv:profile_photo_file' p.pk as img_url %}{% url 'boshqaruv:profile_photo_delete' p.pk as del_url %}{% else %}{% url 'boshqaruv:photo_file' p.pk as img_url %}{% url 'boshqaruv:photo_delete' p.pk as del_url %}{% endif %}
   <figure class="ct-photo">
-    <a class="ct-photo-img" href="{% url 'boshqaruv:photo_file' p.pk %}" target="_blank" rel="noopener"><img src="{% url 'boshqaruv:photo_file' p.pk %}" alt="{{ p.caption|default:p.person.full_name }}" loading="lazy"></a>
+    <a class="ct-photo-img" href="{{ img_url }}" target="_blank" rel="noopener"><img src="{{ img_url }}" alt="{{ p.caption|default:p.person.full_name }}" loading="lazy"></a>
     <figcaption>
       <b>{{ p.person.full_name }}</b>{% if p.when %} <span class="muted">· {{ p.when }}</span>{% endif %}
       {% if p.caption %}<span class="ct-cap">{{ p.caption|truncatechars:110 }}</span>{% endif %}
       <span class="ct-meta">
         {% if p.uploaded_by %}<a href="{% url 'boshqaruv:user_detail' p.uploaded_by_id %}">@{{ p.uploaded_by.username }}</a>{% else %}—{% endif %}
         {% if p.tree %}· <a href="{% url 'boshqaruv:tree_detail' p.tree.pk %}">«{{ p.tree.name|truncatechars:28 }}»</a>{% endif %}
-        · {{ p.created_at|date:"d.m.Y" }}{% if p.story %} · <span class="tag">hikoyada</span>{% endif %}
+        · {{ p.created_at|date:"d.m.Y" }}{% if p.is_profile %} · <span class="tag">profil</span>{% elif p.story %} · <span class="tag">hikoyada</span>{% endif %}
       </span>
-      <form method="post" action="{% url 'boshqaruv:photo_delete' p.pk %}" onsubmit="return confirm('Suratni o\'chirasizmi? Qaytarib bo\'lmaydi.');">
+      <form method="post" action="{{ del_url }}" onsubmit="return confirm('Suratni o\'chirasizmi? Qaytarib bo\'lmaydi.');">
         {% csrf_token %}<input type="hidden" name="next" value="{{ request.get_full_path }}">
         <button class="ct-del-link" type="submit">O'chirish</button>
       </form>
