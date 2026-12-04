@@ -1151,6 +1151,28 @@ html:not(.app-light) .pd-when { color: #e9c869; border-color: rgba(201,162,39,.3
 .bs-story .bs-label { max-width: 70px; font: 600 12px/1.25 var(--pf-sans); color: var(--pf-ink-2);
   white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .bs-story:hover .bs-ring { border-color: var(--pf-accent); }
+.bs-story.is-album .bs-ring { border-color: #e2b54a; }
+.bs-story.is-album .bs-in { background: linear-gradient(135deg, #3c3018, #1d3a2b); color: #ffe39a; }
+.bs-story.is-album.is-add .bs-ring { border: 2px dashed #e2b54a; }
+.bs-story.is-album.is-add .bs-in { background: rgba(226, 181, 74, 0.15); color: #b8892a; }
+
+/* the album's invitation on the start page, until one has an album */
+.mt-album-promo { display: flex; align-items: center; gap: 14px; margin: 10px 0 4px; padding: 14px 16px; border-radius: 18px;
+  text-decoration: none; color: #fff7e2; background: linear-gradient(120deg, #1d3a2b, #3c3018);
+  box-shadow: 0 10px 26px rgba(0, 0, 0, 0.18); }
+.mt-album-promo:hover { color: #fff; filter: brightness(1.06); }
+.mt-album-pics { position: relative; flex: none; width: 62px; height: 52px; }
+.mt-album-pics i { position: absolute; top: 4px; width: 34px; height: 40px; border-radius: 3px; background: #fffaf0;
+  box-shadow: 0 3px 8px rgba(0, 0, 0, 0.35); }
+.mt-album-pics i::after { content: ""; position: absolute; inset: 3px 3px 9px; background: linear-gradient(135deg, #c9b48a, #8a7560); }
+.mt-album-pics i:nth-child(1) { left: 0; transform: rotate(-10deg); }
+.mt-album-pics i:nth-child(2) { left: 14px; transform: rotate(3deg); z-index: 1; }
+.mt-album-pics i:nth-child(3) { left: 27px; transform: rotate(12deg); }
+.mt-album-text { flex: 1; min-width: 0; }
+.mt-album-text b { display: block; font: 700 16px var(--pf-serif); color: #ffe39a; }
+.mt-album-text small { display: block; margin-top: 3px; font-size: 12.5px; line-height: 1.45; color: rgba(255, 247, 226, 0.85); }
+.mt-album-go { flex: none; font: 700 13px var(--pf-sans); color: #ffe39a; white-space: nowrap; }
+@media (max-width: 420px) { .mt-album-go { display: none; } }
 
 .bs-feed { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 8px; }
 .bs-post-link { display: flex; align-items: center; gap: 12px; padding: 12px 14px; text-decoration: none;

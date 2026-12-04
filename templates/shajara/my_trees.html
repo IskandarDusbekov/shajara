@@ -158,6 +158,16 @@
       <span class="bs-ring"><span class="bs-in">{% include "shajara/_icon.html" with name="plus" %}</span></span>
       <span class="bs-label">Yangi</span>
     </a>
+    {% for a in my_albums %}
+    <a class="bs-story is-album" href="{% url 'album' a.key %}" title="{{ a.title }}">
+      <span class="bs-ring"><span class="bs-in">{{ a.grad_year|stringformat:"d"|slice:"2:" }}</span></span>
+      <span class="bs-label">{{ a.class_name }}</span>
+    </a>
+    {% endfor %}
+    <a class="bs-story is-album is-add" href="{% if my_albums %}{% url 'album_create' %}{% else %}{% url 'albums' %}{% endif %}">
+      <span class="bs-ring"><span class="bs-in">{% include "shajara/_icon.html" with name="users" %}</span></span>
+      <span class="bs-label">Sinfdoshlar</span>
+    </a>
     {% for t in story_trees %}
     <a class="bs-story is-{{ t.kind }}" href="{% url 'index' t.url_key %}" title="{{ t.name }}">
       <span class="bs-ring"><span class="bs-in">{{ t.name|first|upper }}</span></span>
@@ -169,6 +179,17 @@
       <span class="bs-label">Kutubxona</span>
     </a>
   </nav>
+
+  {% if not my_albums %}
+  <a class="mt-album-promo" href="{% url 'album_create' %}">
+    <span class="mt-album-pics" aria-hidden="true"><i></i><i></i><i></i></span>
+    <span class="mt-album-text">
+      <b>Sinfdoshlar albomi</b>
+      <small>Maktab do'stlaringizni yig'ing: «o'shanda» va «hozir» suratlari, ustozlarga rahmat, uchrashuv.</small>
+    </span>
+    <span class="mt-album-go">Ochish →</span>
+  </a>
+  {% endif %}
 
   <section class="mt-section" aria-labelledby="feed-title">
     <h2 class="pf-h2" id="feed-title">{% include "shajara/_icon.html" with name="clock" %}Oila yangiliklari</h2>
@@ -227,7 +248,6 @@
   to start stay here as quiet links.{% endcomment %}
   <nav class="mt-section mt-more" aria-label="Boshqa imkoniyatlar">
     <a class="mt-restore" href="{% url 'tree_create' %}?tur=talimiy">{% include "shajara/_icon.html" with name="edu" %}Ta'limiy shajara</a>
-    <a class="mt-restore" href="{% url 'albums' %}">{% include "shajara/_icon.html" with name="users" %}Sinfdoshlar albomi</a>
     <a class="mt-restore" href="{% url 'tree_import_create' %}">{% include "shajara/_icon.html" with name="upload" %}Arxiv faylidan tiklash</a>
   </nav>
   {% endif %}

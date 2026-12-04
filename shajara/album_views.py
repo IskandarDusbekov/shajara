@@ -226,6 +226,20 @@ def album_card_view(request, key, pk):
             card.delete()
             messages.success(request, f"«{card.name}» albomdan olib tashlandi.")
             return redirect(reverse("album", args=[album.key]) + "#sinfdoshlar")
+        if request.POST.get("action") == "photo":
+            # one tap on the «then» or «now» picture: only that picture changes
+            bad = False
+            for field in ("then_photo", "now_photo"):
+                if request.FILES.get(field):
+                    bad |= not _save_picture(getattr(card, field), request.FILES[field])
+                elif request.POST.get(f"remove_{field}") and getattr(card, field):
+                    getattr(card, field).delete(save=False)
+            card.save()
+            if bad:
+                messages.error(request, "Surat saqlanmadi: JPG yoki PNG rasm tanlang (iPhone'da «Eng mos» formatni yoqing).")
+            else:
+                messages.success(request, "Surat saqlandi.")
+            return redirect(reverse("album_card", args=[album.key, card.pk]))
         name = (request.POST.get("name") or "").strip()
         if name:
             card.name = name[:120]

@@ -4,26 +4,58 @@
 {% block extra_head %}<link rel="stylesheet" href="{% static_v 'css/album.css' %}">{% endblock %}
 {% block body %}
 {% include "shajara/_header.html" %}
-<main class="pf-shell pf-shell-narrow al-shell">
+<main class="pf-shell pf-shell-narrow al-shell al-cardpage">
   {% for message in messages %}
   <div class="pf-alert{% if message.tags == 'success' %} pf-alert-good{% elif message.tags == 'error' %} pf-alert-bad{% endif %}">{{ message }}</div>
   {% endfor %}
   <a class="al-back" href="{% url 'album' album.key %}#{% if card.is_teacher %}ustozlar{% else %}karta-{{ card.pk }}{% endif %}">← {{ album.title }}</a>
 
   <section class="al-card-head">
+    <p class="pf-kicker">{% if card.is_teacher %}Ustoz{% if card.subject %} · {{ card.subject }}{% endif %}{% elif card.user_id == request.user.id %}Sizning kartochkangiz{% elif card.user_id %}Sinfdosh{% else %}Hali qo'shilmagan{% endif %}</p>
+    <h1 class="pf-h1">{{ card.name }}</h1>
+    {% if card.about or card.place %}<p class="al-intro-lead">{{ card.about }}{% if card.about and card.place %} · {% endif %}{{ card.place }}</p>{% endif %}
+
+    {% if editable %}
+    <form class="al-pair is-edit" id="al-photo-form" method="post" enctype="multipart/form-data">
+      {% csrf_token %}<input type="hidden" name="action" value="photo">
+      <figure class="al-slot{% if card.then_photo %} has-pic{% endif %}">
+        <label>
+          <input type="file" name="then_photo" accept="image/*" class="al-file-hidden">
+          {% if card.then_photo %}<img src="{% url 'album_picture' album.key 'then' card.pk %}?v={{ card.then_photo.name|slice:'-12:' }}" alt="O'shanda">{% else %}<span class="al-slot-empty"><span class="al-slot-plus">+</span>Maktab davridagi<br>surat</span>{% endif %}
+          <span class="al-slot-busy">Yuklanmoqda…</span>
+        </label>
+        <figcaption>O'shanda · {{ album.grad_year }}</figcaption>
+        <span class="al-slot-btns">
+          <button type="button" class="al-slot-btn" data-pick="then_photo">{% if card.then_photo %}Almashtirish{% else %}Surat qo'yish{% endif %}</button>
+          {% if card.then_photo %}<button type="submit" class="al-slot-btn is-x" name="remove_then_photo" value="1" aria-label="O'shanda suratini olib tashlash" onclick="return confirm('Surat olib tashlansinmi?')">×</button>{% endif %}
+        </span>
+      </figure>
+      <figure class="al-slot{% if card.now_photo %} has-pic{% endif %}">
+        <label>
+          <input type="file" name="now_photo" accept="image/*" class="al-file-hidden">
+          {% if card.now_photo %}<img src="{% url 'album_picture' album.key 'now' card.pk %}?v={{ card.now_photo.name|slice:'-12:' }}" alt="Hozir">{% else %}<span class="al-slot-empty"><span class="al-slot-plus">+</span>Hozirgi<br>surat</span>{% endif %}
+          <span class="al-slot-busy">Yuklanmoqda…</span>
+        </label>
+        <figcaption>Hozir</figcaption>
+        <span class="al-slot-btns">
+          <button type="button" class="al-slot-btn" data-pick="now_photo">{% if card.now_photo %}Almashtirish{% else %}Surat qo'yish{% endif %}</button>
+          {% if card.now_photo %}<button type="submit" class="al-slot-btn is-x" name="remove_now_photo" value="1" aria-label="Hozirgi suratni olib tashlash" onclick="return confirm('Surat olib tashlansinmi?')">×</button>{% endif %}
+        </span>
+      </figure>
+    </form>
+    {% if not card.user_id %}<p class="al-slot-hint">{{ card.first_name }} hali kelmagan — eski suratini siz qo'ying: havolani ochganda o'zini ko'rib quvonadi.</p>{% endif %}
+    {% else %}
     <div class="al-pair">
-      <figure>
-        {% if card.then_photo %}<img src="{% url 'album_picture' album.key 'then' card.pk %}?v={{ card.then_photo.name|slice:'-12:' }}" alt="O'shanda">{% else %}<span class="al-pair-empty">{% if card.is_teacher %}{% include "shajara/_icon.html" with name="teacher" %}{% else %}{{ card.name|slice:":1"|upper }}{% endif %}</span>{% endif %}
+      <figure class="al-slot">
+        {% if card.then_photo %}<img src="{% url 'album_picture' album.key 'then' card.pk %}?v={{ card.then_photo.name|slice:'-12:' }}" alt="O'shanda">{% else %}<span class="al-slot-empty is-quiet">{{ card.name|slice:":1"|upper }}</span>{% endif %}
         <figcaption>O'shanda · {{ album.grad_year }}</figcaption>
       </figure>
-      <figure>
-        {% if card.now_photo %}<img src="{% url 'album_picture' album.key 'now' card.pk %}?v={{ card.now_photo.name|slice:'-12:' }}" alt="Hozir">{% else %}<span class="al-pair-empty">?</span>{% endif %}
+      <figure class="al-slot">
+        {% if card.now_photo %}<img src="{% url 'album_picture' album.key 'now' card.pk %}?v={{ card.now_photo.name|slice:'-12:' }}" alt="Hozir">{% else %}<span class="al-slot-empty is-quiet">?</span>{% endif %}
         <figcaption>Hozir</figcaption>
       </figure>
     </div>
-    <p class="pf-kicker">{% if card.is_teacher %}Ustoz{% if card.subject %} · {{ card.subject }}{% endif %}{% elif card.user_id %}Sinfdosh{% else %}Hali qo'shilmagan{% endif %}</p>
-    <h1 class="pf-h1">{{ card.name }}</h1>
-    {% if card.about %}<p class="al-intro-lead">{{ card.about }}</p>{% endif %}
+    {% endif %}
   </section>
 
   {% if invite_url %}
@@ -61,41 +93,33 @@
   {% endif %}
 
   {% if editable %}
-  <section class="al-section">
-    <header class="al-section-head"><h2>{% if card.user_id == request.user.id %}Kartochkangiz{% else %}Kartochkani to'ldirish{% endif %}</h2>
-      {% if not card.user_id %}<p>{{ card.first_name }} hali kelmagan — eski suratini siz qo'yib qo'ying, havolani ochganda o'zini ko'rib quvonadi.</p>{% endif %}
-    </header>
-    <form class="pf-card al-form" method="post" enctype="multipart/form-data">
+  <details class="pf-card al-add al-details" id="joy"{% if not card.about and not card.region %} open{% endif %}>
+    <summary>{% include "shajara/_icon.html" with name="edit" %}Ma'lumotlar: ism, kim bo'ldi, qayerda yashaydi</summary>
+    <form method="post">
       {% csrf_token %}
       <label class="al-field"><span>Ism-familiya</span><input class="pf-input" name="name" value="{{ card.name }}" maxlength="120" required></label>
       {% if card.is_teacher %}
       <label class="al-field"><span>Fani</span><input class="pf-input" name="subject" value="{{ card.subject }}" maxlength="80"></label>
       {% endif %}
-      <label class="al-field"><span>Hozir qayerda, kim <small>(ixtiyoriy)</small></span><input class="pf-input" name="about" value="{{ card.about }}" maxlength="160" placeholder="Toshkentda, shifokor · 3 farzand"></label>
-      <div class="al-row" id="joy">
-        <label class="al-field"><span>Hozir qayerda yashaydi</span>
+      <label class="al-field"><span>Hozir kim <small>(ixtiyoriy)</small></span><input class="pf-input" name="about" value="{{ card.about }}" maxlength="160" placeholder="Shifokor · 3 farzand"></label>
+      <div class="al-row">
+        <label class="al-field"><span>Qayerda yashaydi</span>
           <select class="pf-input" name="region">
             <option value="">— tanlanmagan —</option>
             {% for value, label in regions %}<option value="{{ value }}"{% if card.region == value %} selected{% endif %}>{{ label }}</option>{% endfor %}
           </select>
         </label>
-        <label class="al-field"><span>Shahar / davlat <small>(ixtiyoriy)</small></span><input class="pf-input" name="place" value="{{ card.place }}" maxlength="80" placeholder="Masalan: Seul, Koreya"></label>
-      </div>
-      <div class="al-row">
-        <label class="al-field al-file"><span>O'shanda surati</span><input type="file" name="then_photo" accept="image/*">
-          {% if card.then_photo %}<span class="al-check"><input type="checkbox" name="remove_then_photo" value="1"> olib tashlash</span>{% endif %}</label>
-        <label class="al-field al-file"><span>Hozirgi surat</span><input type="file" name="now_photo" accept="image/*">
-          {% if card.now_photo %}<span class="al-check"><input type="checkbox" name="remove_now_photo" value="1"> olib tashlash</span>{% endif %}</label>
+        <label class="al-field"><span>Shahar / davlat <small>(ixtiyoriy)</small></span><input class="pf-input" name="place" value="{{ card.place }}" maxlength="80" placeholder="Seul, Koreya"></label>
       </div>
       <button class="pf-btn pf-btn-primary" type="submit">Saqlash</button>
     </form>
-    {% if is_owner and card.user_id != request.user.id %}
-    <form method="post" class="al-danger" onsubmit="return confirm('{{ card.name|escapejs }} albomdan olib tashlansinmi?')">
-      {% csrf_token %}<input type="hidden" name="action" value="delete">
-      <button class="al-link-btn" type="submit">Albomdan olib tashlash</button>
-    </form>
-    {% endif %}
-  </section>
+  </details>
+  {% if is_owner and card.user_id != request.user.id %}
+  <form method="post" class="al-danger" onsubmit="return confirm('{{ card.name|escapejs }} albomdan olib tashlansinmi?')">
+    {% csrf_token %}<input type="hidden" name="action" value="delete">
+    <button class="al-link-btn" type="submit">Albomdan olib tashlash</button>
+  </form>
+  {% endif %}
   {% endif %}
 </main>
 <div class="al-toast" role="status" aria-live="polite" hidden></div>

@@ -28,6 +28,9 @@
       return;
     }
 
+    var pic = e.target.closest(".al-face-pic[data-href]");
+    if (pic) { location.href = pic.dataset.href; return; }
+
     var copy = e.target.closest("[data-copy]");
     if (copy) {
       var url = copy.getAttribute("data-copy");
@@ -288,5 +291,76 @@
       });
       info.appendChild(ul);
     }
+  });
+})();
+
+/* One section at a time: the page was a very long scroll on a phone. */
+(function () {
+  "use strict";
+  var nav = document.querySelector(".al-tabs[data-paged]");
+  if (!nav) return;
+  var shell = document.querySelector(".al-shell");
+  var links = Array.prototype.slice.call(nav.querySelectorAll('a[href^="#"]'));
+  var sections = links.map(function (a) { return document.getElementById(a.getAttribute("href").slice(1)); })
+    .filter(Boolean);
+  if (!sections.length) return;
+  shell.classList.add("al-paged");
+
+  function sectionFor(id) {
+    var el = id && document.getElementById(id);
+    if (!el) return null;
+    return sections.filter(function (s) { return s === el || s.contains(el); })[0] || null;
+  }
+  function show(sec, scroll) {
+    sections.forEach(function (s) { s.classList.toggle("is-active", s === sec); });
+    links.forEach(function (a) { a.classList.toggle("is-current", a.getAttribute("href") === "#" + sec.id); });
+    var cur = nav.querySelector(".is-current");
+    if (cur && cur.scrollIntoView) cur.scrollIntoView({ block: "nearest", inline: "center" });
+    if (scroll) {
+      var top = nav.getBoundingClientRect().top + window.pageYOffset - 52;
+      if (window.pageYOffset > top) window.scrollTo(0, top);
+    }
+  }
+  links.forEach(function (a) {
+    a.addEventListener("click", function (e) {
+      e.preventDefault();
+      var sec = sectionFor(a.getAttribute("href").slice(1));
+      show(sec, true);
+      history.replaceState(null, "", "#" + sec.id);
+    });
+  });
+  // any other in-page link (#karta-5 on a memory's name, #uchrashuv on the countdown) opens its section
+  document.addEventListener("click", function (e) {
+    var a = e.target.closest('a[href^="#"]');
+    if (!a || nav.contains(a)) return;
+    var sec = sectionFor(a.getAttribute("href").slice(1));
+    if (sec) show(sec, false);
+  });
+  var first = sectionFor(location.hash.slice(1)) || sections[0];
+  show(first, false);
+  if (location.hash && first !== sections[0]) {
+    var target = document.getElementById(location.hash.slice(1));
+    if (target) setTimeout(function () { target.scrollIntoView({ block: "start" }); }, 0);
+  }
+})();
+
+/* A card's own page: tap «O'shanda» or «Hozir» to put a picture there; it uploads at once. */
+(function () {
+  "use strict";
+  var form = document.getElementById("al-photo-form");
+  if (!form) return;
+  form.querySelectorAll('input[type="file"]').forEach(function (input) {
+    input.addEventListener("change", function () {
+      if (!input.files || !input.files.length) return;
+      var slot = input.closest(".al-slot");
+      slot.classList.add("is-busy");
+      form.querySelectorAll('input[type="file"]').forEach(function (other) { if (other !== input) other.disabled = true; });
+      form.submit();
+    });
+  });
+  form.addEventListener("click", function (e) {
+    var b = e.target.closest("[data-pick]");
+    if (!b) return;
+    form.querySelector('input[name="' + b.dataset.pick + '"]').click();
   });
 })();

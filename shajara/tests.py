@@ -3945,3 +3945,18 @@ class ClassAlbumTests(TestCase):
         self.client.force_login(self.stranger)
         self.assertEqual(self.client.get(reverse("album_pdf", args=[album.key])).status_code, 404)
         self.assertEqual(self.client.get(reverse("album_film", args=[album.key])).status_code, 404)
+
+    def test_photo_tap_upload_keeps_details(self):
+        album = self.make_album()
+        me = album.cards.get()
+        url = reverse("album_card", args=[album.key, me.pk])
+        self.client.post(url, {"name": me.name, "about": "Shifokor", "region": "Toshkent shahri"})
+        r = self.client.post(url, {"action": "photo", "now_photo": self.picture()})
+        self.assertRedirects(r, url, fetch_redirect_response=False)            # stays on the card
+        me.refresh_from_db()
+        self.assertTrue(me.now_photo)
+        self.assertEqual((me.about, me.region), ("Shifokor", "Toshkent shahri"))  # nothing else wiped
+        self.client.post(url, {"action": "photo", "remove_now_photo": "1"})
+        me.refresh_from_db()
+        self.assertFalse(me.now_photo)
+        self.assertContains(self.client.get(url), 'name="then_photo"')

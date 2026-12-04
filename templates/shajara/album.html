@@ -35,7 +35,7 @@
     <a class="al-action" href="{% url 'album_pdf' album.key %}" download>{% include "shajara/_icon.html" with name="book" %}<span><b>PDF kitob</b><small>Chop etishga</small></span></a>
   </div>
 
-  <nav class="al-tabs" aria-label="Albom bo'limlari">
+  <nav class="al-tabs" aria-label="Albom bo'limlari" data-paged>
     <a href="#sinfdoshlar">Sinfdoshlar <small>{{ classmates|length }}</small></a>
     {% if album.cover %}<a href="#sinf-surati">Surat <small>{{ n_tagged }}</small></a>{% endif %}
     <a href="#ustozlar">Ustozlar <small>{{ teachers|length }}</small></a>
@@ -54,10 +54,10 @@
     <div class="al-wall">
       {% for c in classmates %}
       <article class="al-face{% if not c.user_id %} is-waiting{% endif %}{% if me and c.pk == me.pk %} is-me{% endif %}" id="karta-{{ c.pk }}" style="--i: {{ forloop.counter0 }}">
-        <button class="al-face-pic{% if c.then_photo and c.now_photo %} can-flip{% endif %}" type="button" {% if not c.then_photo or not c.now_photo %}tabindex="-1"{% endif %} aria-label="{{ c.name }}: o'shanda va hozir">
+        <button class="al-face-pic{% if c.then_photo and c.now_photo %} can-flip{% endif %}" type="button"{% if c.user_id == request.user.id or is_owner or not c.user_id %} data-href="{% url 'album_card' album.key c.pk %}"{% endif %} aria-label="{{ c.name }}: o'shanda va hozir">
           {% if c.then_photo %}<img class="is-then" src="{% url 'album_picture' album.key 'then' c.pk %}?v={{ c.then_photo.name|slice:'-12:' }}" alt="{{ c.name }} — o'shanda" loading="lazy">{% endif %}
           {% if c.now_photo %}<img class="is-now" src="{% url 'album_picture' album.key 'now' c.pk %}?v={{ c.now_photo.name|slice:'-12:' }}" alt="{{ c.name }} — hozir" loading="lazy">{% endif %}
-          {% if not c.then_photo and not c.now_photo %}<span class="al-face-initial">{{ c.name|slice:":1"|upper }}</span>{% endif %}
+          {% if not c.then_photo and not c.now_photo %}<span class="al-face-initial">{{ c.name|slice:":1"|upper }}</span>{% if c.user_id == request.user.id or is_owner or not c.user_id %}<span class="al-face-add">+ surat</span>{% endif %}{% endif %}
           {% if c.then_photo and c.now_photo %}<span class="al-face-badge" data-then="{{ album.grad_year }}" data-now="Hozir">{{ album.grad_year }}</span>{% endif %}
         </button>
         <div class="al-face-text">
@@ -66,7 +66,7 @@
         </div>
         {% if not c.user_id %}
         <div class="al-face-invite">
-          <a class="al-mini al-mini-tg" href="{{ c.share_tg }}" target="_blank" rel="noopener">{% include "shajara/_tg_icon.html" %}Chaqirish</a>
+          <a class="al-mini al-mini-tg" href="{{ c.share_tg }}" target="_blank" rel="noopener">{% include "shajara/_tg_icon.html" %}<span class="al-mini-label">Chaqirish</span></a>
           <button class="al-mini" type="button" data-copy="{{ c.invite_url }}" aria-label="{{ c.first_name }} uchun havolani nusxalash">{% include "shajara/_icon.html" with name="copy" %}</button>
         </div>
         {% endif %}

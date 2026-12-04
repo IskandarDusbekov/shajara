@@ -358,8 +358,11 @@ def my_trees_view(request):
     all_ids = list(Tree.objects.filter(Q(owner=request.user) | Q(members__user=request.user))
                    .values_list("id", flat=True).distinct())
     story_trees = list(Tree.objects.filter(id__in=all_ids).order_by("-created_at")[:20])
+    from .models import Album
+    my_albums = list((Album.objects.filter(cards__user=request.user) | Album.objects.filter(owner=request.user))
+                     .distinct().order_by("-created_at")[:6])
     return render(request, "shajara/my_trees.html", {
-        "story_trees": story_trees,
+        "story_trees": story_trees, "my_albums": my_albums,
         "feed": family_feed(request.user, all_ids),
         "quick_start": profile.role not in ("oqituvchi", "talaba", "abituriyent", "ixlosmand"),
         "trees": owned, "shared_trees": shared, "kind": kind, "profile": profile,
