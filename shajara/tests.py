@@ -3862,3 +3862,86 @@ class ClassAlbumTests(TestCase):
         self.assertFalse(Album.objects.exists())
         self.client.force_login(self.friend)
         self.assertEqual(self.client.get(reverse("albums")).status_code, 200)
+
+    def test_face_tags_on_class_picture(self):
+        from .models import FaceTag
+        album = self.make_album()
+        me = album.cards.get()
+        url = reverse("album_face_tag", args=[album.key])
+        r = self.client.post(url, {"card": me.pk, "x": "0.4", "y": "0.3"})
+        self.assertEqual(r.json()["tags"], [{"id": me.pk, "name": "Aliyev Jasur", "short": "Jasur", "x": 0.4, "y": 0.3}])
+        self.client.post(url, {"card": me.pk, "x": "0.5", "y": "0.6"})          # moved, not doubled
+        self.assertEqual(FaceTag.objects.get().x, 0.5)
+        self.assertEqual(self.client.post(url, {"card": me.pk, "x": "1.5", "y": "0.6"}).status_code, 400)
+        self.assertContains(self.client.get(reverse("album", args=[album.key])), "al-face-data")
+        self.client.force_login(self.stranger)
+        self.assertEqual(self.client.post(url, {"card": me.pk, "x": "0.1", "y": "0.1"}).status_code, 404)
+        # a new class picture: the old points no longer mean anything
+        self.client.force_login(self.owner)
+        self.client.post(reverse("album_settings", args=[album.key]),
+                         {"school": "21-maktab", "class_name": "11-B", "grad_year": "2008", "cover": self.picture()})
+        self.assertFalse(FaceTag.objects.exists())
+        self.client.post(url, {"card": me.pk, "remove": "1"})
+
+    def test_reunion_vote_pick_and_countdown(self):
+        import datetime
+        from django.utils import timezone
+        from .models import Reunion, ReunionVote
+        album = self.make_album()
+        d1 = (timezone.localtime() + datetime.timedelta(days=10)).strftime("%Y-%m-%dT18:00")
+        d2 = (timezone.localtime() + datetime.timedelta(days=17)).strftime("%Y-%m-%dT18:00")
+        past = (timezone.localtime() - datetime.timedelta(days=3)).strftime("%Y-%m-%dT18:00")
+        self.client.post(reverse("album_reunion", args=[album.key]),
+                         {"title": "18 yillik uchrashuv", "place": "Maktab", "dates": [d1, d2, past, "xato"]})
+        reunion = Reunion.objects.get()
+        self.assertEqual(reunion.options.count(), 2)                 # the past and the broken dates are dropped
+        self.assertIsNone(reunion.chosen)
+        first = reunion.options.first()
+
+        self.client.force_login(self.friend)
+        self.client.post(reverse("album_join", args=[album.join_token]), {"name": "Karimova Dilnoza"})
+        self.client.post(reverse("album_reunion_vote", args=[album.key, first.pk]), {"answer": "ha"})
+        self.client.post(reverse("album_reunion_vote", args=[album.key, first.pk]), {"answer": "balki"})
+        self.assertEqual(ReunionVote.objects.get().answer, "balki")
+        # only whoever announced it picks the day
+        r = self.client.post(reverse("album_reunion_pick", args=[album.key, reunion.pk]), {"option": first.pk})
+        self.assertEqual(r.status_code, 403)
+
+        self.client.force_login(self.owner)
+        self.client.post(reverse("album_reunion_pick", args=[album.key, reunion.pk]), {"option": first.pk})
+        reunion.refresh_from_db()
+        self.assertEqual(reunion.chosen, first)
+        r = self.client.get(reverse("album", args=[album.key]))
+        self.assertContains(r, "Uchrashuvgacha <b>10</b> kun")
+        self.assertContains(r, "dekabr" if first.when.month == 12 else "-")
+        self.client.post(reverse("album_reunion_pick", args=[album.key, reunion.pk]), {"action": "delete"})
+        self.assertFalse(Reunion.objects.exists())
+
+    def test_where_we_live_film_and_book(self):
+        album = self.make_album()
+        me = album.cards.get()
+        self.client.post(reverse("album_card", args=[album.key, me.pk]),
+                         {"name": me.name, "region": "Toshkent shahri", "place": "", "now_photo": self.picture()})
+        self.client.post(reverse("album_add", args=[album.key]), {"names": "Rahimov Sardor"})
+        sardor = album.cards.get(name="Rahimov Sardor")
+        self.client.post(reverse("album_card", args=[album.key, sardor.pk]),
+                         {"name": sardor.name, "region": "Boshqa", "place": "Seul, Koreya"})
+        self.client.post(reverse("album_card", args=[album.key, sardor.pk]),
+                         {"name": sardor.name, "region": "Marsda", "place": "Seul, Koreya"})   # not a region: ignored
+        sardor.refresh_from_db()
+        self.assertEqual(sardor.region, "")
+        self.client.post(reverse("album_card", args=[album.key, sardor.pk]),
+                         {"name": sardor.name, "region": "Boshqa", "place": "Seul, Koreya"})
+        r = self.client.get(reverse("album", args=[album.key]))
+        self.assertContains(r, "Seul, Koreya")
+        self.assertEqual(r.context["map_data"]["regions"], {"Toshkent shahri": [{"name": "Aliyev Jasur", "place": ""}]})
+
+        r = self.client.get(reverse("album_film", args=[album.key]))
+        self.assertEqual([s["name"] for s in r.context["film"]["slides"]], ["Aliyev Jasur"])   # only cards with pictures
+
+        r = self.client.get(reverse("album_pdf", args=[album.key]))
+        self.assertEqual(r["Content-Type"], "application/pdf")
+        self.assertTrue(r.content.startswith(b"%PDF"))
+        self.client.force_login(self.stranger)
+        self.assertEqual(self.client.get(reverse("album_pdf", args=[album.key])).status_code, 404)
+        self.assertEqual(self.client.get(reverse("album_film", args=[album.key])).status_code, 404)

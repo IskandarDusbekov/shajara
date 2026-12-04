@@ -14,23 +14,29 @@ Pictures are cleaned like the family photos (photos.clean_image) and never
 served from /media/ (nginx refuses /media/albums/): picture_view checks
 membership; an invite page may show only its own card's picture and the cover.
 """
+import datetime
+import json
+from collections import Counter
 from urllib.parse import quote
 
 from django.contrib import messages
 from django.contrib.auth.decorators import login_required
 from django.db.models import Count, Exists, OuterRef
-from django.http import Http404, HttpResponseForbidden, JsonResponse
+from django.http import Http404, HttpResponse, HttpResponseForbidden, JsonResponse
 from django.shortcuts import get_object_or_404, redirect, render
 from django.urls import reverse
 from django.utils import timezone
 from django.views.decorators.http import require_POST
 
 from .activity import log_activity
-from .models import Album, AlbumMember, AlbumMemory, MemoryRemember, TeacherThanks
+from .models import (REGION_CHOICES, Album, AlbumMember, AlbumMemory, FaceTag, MemoryRemember, Reunion,
+                     ReunionOption, ReunionVote, TeacherThanks)
 from .photos import _private_file, clean_image
 
 MAX_CARDS = 120            # a class with its teachers, with room to spare
 MAX_NAMES_AT_ONCE = 60
+MAX_REUNION_DATES = 4
+REGIONS = {k for k, _ in REGION_CHOICES if k}
 
 
 # ------------------------------------------------------------- access --
@@ -146,8 +152,19 @@ def album_view(request, key):
     class_url = base + reverse("album_join", args=[album.join_token])
     class_text = f"{album.title} — {album.subtitle}. Sinfdoshlar albomimizga qo'shiling!"
 
+    tags = {t.card_id: t for t in FaceTag.objects.filter(card__album=album)}
+    face_tags = [{"id": c.pk, "name": c.name, "short": c.first_name, "x": tags[c.pk].x, "y": tags[c.pk].y}
+                 for c in cards if c.pk in tags]
+    face_cards = [{"id": c.pk, "name": c.name, "teacher": c.is_teacher} for c in cards]
+
     return _private(render(request, "shajara/album.html", {
         "album": album, "me": me, "is_owner": album.owner_id == request.user.id,
+        "face_data": {"tags": face_tags, "cards": face_cards,
+                      "url": reverse("album_face_tag", args=[album.key])},
+        "n_tagged": len(face_tags),
+        "map_data": _map_data(cards),
+        "reunion": _reunion_context(request, album, base),
+        "regions": REGION_CHOICES[1:],
         "teachers": teachers, "classmates": classmates, "joined": joined, "memories": memories,
         "class_url": class_url,
         "class_tg": f"https://t.me/share/url?url={quote(class_url, safe='')}&text={quote(class_text, safe='')}",
@@ -215,6 +232,9 @@ def album_card_view(request, key, pk):
         card.about = (request.POST.get("about") or "").strip()[:160]
         if card.is_teacher:
             card.subject = (request.POST.get("subject") or "").strip()[:80]
+        region = request.POST.get("region") or ""
+        card.region = region if region in REGIONS else ""
+        card.place = (request.POST.get("place") or "").strip()[:80]
         bad = False
         for field in ("then_photo", "now_photo"):
             if request.FILES.get(field):
@@ -228,7 +248,7 @@ def album_card_view(request, key, pk):
             messages.success(request, "Saqlandi.")
         return redirect(reverse("album", args=[album.key]) + f"#karta-{card.pk}")
 
-    context = {"album": album, "card": card, "editable": editable,
+    context = {"album": album, "card": card, "editable": editable, "regions": REGION_CHOICES[1:],
                "is_owner": album.owner_id == request.user.id}
     if not card.user_id:
         url = request.build_absolute_uri(reverse("album_invite", args=[card.invite_token]))
@@ -273,8 +293,11 @@ def album_settings_view(request, key):
                 album.grad_year = year
         except ValueError:
             pass
-        if request.FILES.get("cover") and not _save_picture(album.cover, request.FILES["cover"]):
-            messages.error(request, "Sinf surati saqlanmadi: JPG yoki PNG rasm tanlang.")
+        if request.FILES.get("cover"):
+            if _save_picture(album.cover, request.FILES["cover"]):
+                FaceTag.objects.filter(card__album=album).delete()     # the points belonged to the old picture
+            else:
+                messages.error(request, "Sinf surati saqlanmadi: JPG yoki PNG rasm tanlang.")
         album.save()
         messages.success(request, "Albom saqlandi.")
         return redirect("album", key=album.key)
@@ -339,6 +362,180 @@ def thanks_add_view(request, key, pk):
         TeacherThanks.objects.create(teacher=teacher, author=request.user, text=text[:500])
         messages.success(request, f"Rahmat so'zingiz {teacher.name}ning kartochkasida.")
     return redirect(reverse("album_card", args=[album.key, teacher.pk]))
+
+
+# ----------------------------------------------------- the class picture --
+
+@login_required
+@require_POST
+def face_tag_view(request, key):
+    """Put a name on a face of the class picture (or take it off). Anyone in
+    the album may: the class knows its own faces best."""
+    album = _album_for(request, key)
+    if not album.cover:
+        return JsonResponse({"error": "Avval sinf suratini qo'ying."}, status=400)
+    card = get_object_or_404(AlbumMember, pk=request.POST.get("card") or 0, album=album)
+    if request.POST.get("remove"):
+        FaceTag.objects.filter(card=card).delete()
+    else:
+        try:
+            x, y = float(request.POST["x"]), float(request.POST["y"])
+        except (KeyError, ValueError):
+            return JsonResponse({"error": "Joy noto'g'ri."}, status=400)
+        if not (0 <= x <= 1 and 0 <= y <= 1):
+            return JsonResponse({"error": "Joy noto'g'ri."}, status=400)
+        FaceTag.objects.update_or_create(card=card, defaults={"x": x, "y": y, "added_by": request.user})
+    tags = [{"id": t.card_id, "name": t.card.name, "short": t.card.first_name, "x": t.x, "y": t.y}
+            for t in FaceTag.objects.filter(card__album=album).select_related("card")]
+    return JsonResponse({"tags": tags})
+
+
+# --------------------------------------------------------- where we live --
+
+def _map_data(cards):
+    """Classmates by the region they live in now (teachers too), for the map."""
+    by_region, abroad = {}, []
+    for c in cards:
+        if c.region == "Boshqa":
+            abroad.append({"name": c.name, "place": c.place})
+        elif c.region:
+            by_region.setdefault(c.region, []).append({"name": c.name, "place": c.place})
+    return {"regions": by_region, "abroad": abroad,
+            "count": sum(len(v) for v in by_region.values()) + len(abroad)}
+
+
+# --------------------------------------------------------------- reunion --
+
+def _can_manage_reunion(reunion, user):
+    return reunion.created_by_id == user.id or reunion.album.owner_id == user.id
+
+
+def _reunion_context(request, album, base):
+    reunion = album.reunions.select_related("chosen").first()
+    if reunion is None:
+        return None
+    now = timezone.now()
+    if reunion.chosen and reunion.chosen.when < now - datetime.timedelta(days=2):
+        return {"obj": reunion, "past": True}
+    names = {c.user_id: c.name for c in album.cards.filter(user__isnull=False)}
+    options = list(reunion.options.all())
+    votes = ReunionVote.objects.filter(option__reunion=reunion)
+    for o in options:
+        mine = [v for v in votes if v.option_id == o.pk]
+        o.counts = Counter(v.answer for v in mine)
+        o.going = [names.get(v.user_id, "") for v in mine if v.answer == "ha"]
+        o.my = next((v.answer for v in mine if v.user_id == request.user.id), "")
+    best = max(options, key=lambda o: (o.counts["ha"], o.counts["balki"]), default=None)
+    chosen = next((o for o in options if reunion.chosen_id == o.pk), None)
+    url = base + reverse("album", args=[album.key]) + "#uchrashuv"
+    if chosen:
+        text = (f"{reunion.title}: {timezone.localtime(chosen.when):%d.%m.%Y, %H:%M}"
+                + (f", {reunion.place}" if reunion.place else "") + ". Kelasizmi? Albomda belgilang!")
+    else:
+        text = f"{reunion.title} — qaysi kun qulay? Albomda ovoz bering!"
+    days = (timezone.localtime(chosen.when).date() - timezone.localdate()).days if chosen else None
+    return {"obj": reunion, "options": options, "best": best, "chosen": chosen, "days_left": days,
+            "can_manage": _can_manage_reunion(reunion, request.user),
+            "share_tg": f"https://t.me/share/url?url={quote(url, safe='')}&text={quote(text, safe='')}"}
+
+
+@login_required
+@require_POST
+def reunion_save_view(request, key):
+    album = _album_for(request, key)
+    dates = []
+    for raw in request.POST.getlist("dates")[:MAX_REUNION_DATES]:
+        try:
+            when = datetime.datetime.strptime(raw.strip(), "%Y-%m-%dT%H:%M")
+        except ValueError:
+            continue
+        when = timezone.make_aware(when)
+        if when > timezone.now() and when not in dates:
+            dates.append(when)
+    if not dates:
+        messages.error(request, "Kelajakdagi kamida bitta sanani tanlang.")
+        return redirect(reverse("album", args=[album.key]) + "#uchrashuv")
+    reunion = Reunion.objects.create(album=album, created_by=request.user,
+                                     title=(request.POST.get("title") or "").strip()[:120] or "Sinf uchrashuvi",
+                                     place=(request.POST.get("place") or "").strip()[:160],
+                                     note=(request.POST.get("note") or "").strip()[:500])
+    options = [ReunionOption.objects.create(reunion=reunion, when=d) for d in sorted(dates)]
+    if len(options) == 1:
+        reunion.chosen = options[0]
+        reunion.save(update_fields=["chosen"])
+    log_activity(request, "album_reunion", detail=album.title)
+    messages.success(request, "Uchrashuv e'lon qilindi — endi sinf guruhiga yuboring, hamma belgilasin.")
+    return redirect(reverse("album", args=[album.key]) + "#uchrashuv")
+
+
+@login_required
+@require_POST
+def reunion_vote_view(request, key, pk):
+    album = _album_for(request, key)
+    option = get_object_or_404(ReunionOption, pk=pk, reunion__album=album)
+    answer = request.POST.get("answer")
+    if answer not in ("ha", "balki", "yoq"):
+        ReunionVote.objects.filter(option=option, user=request.user).delete()
+    else:
+        ReunionVote.objects.update_or_create(option=option, user=request.user, defaults={"answer": answer})
+    return redirect(reverse("album", args=[album.key]) + "#uchrashuv")
+
+
+@login_required
+@require_POST
+def reunion_pick_view(request, key, pk):
+    album = _album_for(request, key)
+    reunion = get_object_or_404(Reunion, pk=pk, album=album)
+    if not _can_manage_reunion(reunion, request.user):
+        return HttpResponseForbidden("Sanani uchrashuvni e'lon qilgan kishi tanlaydi.")
+    if request.POST.get("action") == "delete":
+        reunion.delete()
+        messages.success(request, "Uchrashuv bekor qilindi.")
+    else:
+        reunion.chosen = reunion.options.filter(pk=request.POST.get("option") or 0).first()
+        reunion.save(update_fields=["chosen"])
+        if reunion.chosen:
+            messages.success(request, "Sana belgilandi! Albomda kunlar sanog'i boshlandi.")
+    return redirect(reverse("album", args=[album.key]) + "#uchrashuv")
+
+
+# ------------------------------------------------------ film and the book --
+
+@login_required
+def album_film_view(request, key):
+    """Then and now, one classmate after another — to record off the screen."""
+    album = _album_for(request, key)
+    slides = []
+    for c in album.cards.order_by("is_teacher", "name"):
+        if not (c.then_photo or c.now_photo):
+            continue
+        slides.append({
+            "name": c.name, "about": c.subject if c.is_teacher else c.about, "teacher": c.is_teacher,
+            "then": reverse("album_picture", args=[album.key, "then", c.pk]) + f"?v={c.then_photo.name[-12:]}" if c.then_photo else "",
+            "now": reverse("album_picture", args=[album.key, "now", c.pk]) + f"?v={c.now_photo.name[-12:]}" if c.now_photo else "",
+        })
+    teachers_first = [s for s in slides if s["teacher"]] + [s for s in slides if not s["teacher"]]
+    data = {"school": album.school, "class_name": album.class_name, "year": album.grad_year,
+            "years": album.years_since, "city": album.city, "slides": teachers_first,
+            "cover": reverse("album_picture", args=[album.key, "cover", 0]) + f"?v={album.cover.name[-12:]}" if album.cover else "",
+            "joined": album.cards.filter(user__isnull=False, is_teacher=False).count(),
+            "back": reverse("album", args=[album.key])}
+    return _private(render(request, "shajara/album_film.html", {"album": album, "film": data}))
+
+
+@login_required
+def album_pdf_view(request, key):
+    from django.utils.text import slugify
+    from .album_book import build_album_book
+
+    album = _album_for(request, key)
+    pdf = build_album_book(album)
+    response = HttpResponse(pdf, content_type="application/pdf")
+    name = slugify(f"{album.school}-{album.class_name}-{album.grad_year}") or "albom"
+    disposition = "inline" if request.GET.get("korish") else "attachment"
+    response["Content-Disposition"] = f'{disposition}; filename="{name}.pdf"'
+    log_activity(request, "album_pdf", detail=album.title)
+    return _private(response)
 
 
 # ------------------------------------------------------------- pictures --

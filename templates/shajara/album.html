@@ -1,5 +1,5 @@
 {% extends "shajara/base.html" %}
-{% load assets %}
+{% load assets trees %}
 {% block title %}{{ album.title }} — Sinfdoshlar albomi{% endblock %}
 {% block extra_head %}<link rel="stylesheet" href="{% static_v 'css/album.css' %}">{% endblock %}
 {% block body %}
@@ -24,12 +24,23 @@
         <span><b>{{ joined }}</b> / {{ classmates|length }} sinfdosh shu yerda</span>
       </div>
     </div>
+    {% if reunion.chosen and reunion.days_left >= 0 %}
+    <a class="al-countdown" href="#uchrashuv">{% if reunion.days_left == 0 %}<b>Bugun</b> uchrashuv!{% else %}Uchrashuvgacha <b>{{ reunion.days_left }}</b> kun{% endif %}</a>
+    {% endif %}
     {% if is_owner %}<a class="al-hero-settings" href="{% url 'album_settings' album.key %}" aria-label="Albom sozlamalari" title="Sozlamalar">{% include "shajara/_icon.html" with name="settings" %}</a>{% endif %}
   </section>
 
+  <div class="al-actions">
+    <a class="al-action" href="{% url 'album_film' album.key %}">{% include "shajara/_icon.html" with name="star" %}<span><b>Film</b><small>O'shanda → hozir</small></span></a>
+    <a class="al-action" href="{% url 'album_pdf' album.key %}" download>{% include "shajara/_icon.html" with name="book" %}<span><b>PDF kitob</b><small>Chop etishga</small></span></a>
+  </div>
+
   <nav class="al-tabs" aria-label="Albom bo'limlari">
     <a href="#sinfdoshlar">Sinfdoshlar <small>{{ classmates|length }}</small></a>
+    {% if album.cover %}<a href="#sinf-surati">Surat <small>{{ n_tagged }}</small></a>{% endif %}
     <a href="#ustozlar">Ustozlar <small>{{ teachers|length }}</small></a>
+    <a href="#uchrashuv">Uchrashuv</a>
+    <a href="#xarita">Xarita <small>{{ map_data.count }}</small></a>
     <a href="#xotiralar">Xotiralar <small>{{ memories|length }}</small></a>
   </nav>
 
@@ -91,6 +102,33 @@
     </div>
   </section>
 
+  {# ------------------------------------------------------ the class photo #}
+  {% if album.cover %}
+  <section class="al-section" id="sinf-surati">
+    <header class="al-section-head">
+      <h2>Sinf surati</h2>
+      <p>Kim qayerda turibdi? <b class="al-tagcount">{{ n_tagged }}</b> kishi belgilangan — yuzga bosing va ismini tanlang.</p>
+    </header>
+    <div class="al-photo" id="al-photo">
+      <img src="{% url 'album_picture' album.key 'cover' 0 %}?v={{ album.cover.name|slice:'-12:' }}" alt="{{ album.title }} sinf surati" draggable="false">
+      <div class="al-photo-dots" aria-hidden="false"></div>
+      <div class="al-photo-pick" hidden>
+        <b>Bu kim?</b>
+        <select class="pf-input" aria-label="Ismni tanlang"></select>
+        <div class="al-photo-pick-btns">
+          <button class="pf-btn pf-btn-primary" type="button" data-act="save">Belgilash</button>
+          <button class="pf-btn" type="button" data-act="cancel">Bekor</button>
+        </div>
+      </div>
+    </div>
+    <div class="al-photo-bar">
+      <button class="pf-btn" type="button" id="al-photo-mode">{% include "shajara/_icon.html" with name="edit" %}<span>Yuzlarni belgilash</span></button>
+      <label class="al-check"><input type="checkbox" id="al-photo-names" checked> Ismlarni ko'rsatish</label>
+    </div>
+    {{ face_data|json_script:"al-face-data" }}
+  </section>
+  {% endif %}
+
   {# ------------------------------------------------------------- teachers #}
   <section class="al-section" id="ustozlar">
     <header class="al-section-head">
@@ -125,6 +163,107 @@
       </form>
     </details>
     {% endif %}
+  </section>
+
+  {# -------------------------------------------------------------- reunion #}
+  <section class="al-section" id="uchrashuv">
+    <header class="al-section-head">
+      <h2>Uchrashuv</h2>
+      <p>{{ album.years_since }} yil o'tdi — yig'ilish vaqti kelmadimi?</p>
+    </header>
+    {% with r=reunion %}
+    {% if r and not r.past %}
+    <article class="pf-card al-reunion">
+      <div class="al-reunion-head">
+        <span class="al-reunion-ic">🎉</span>
+        <div>
+          <h3>{{ r.obj.title }}</h3>
+          {% if r.obj.place %}<p>📍 {{ r.obj.place }}</p>{% endif %}
+          {% if r.obj.note %}<p class="al-reunion-note">{{ r.obj.note }}</p>{% endif %}
+        </div>
+      </div>
+      {% if r.chosen %}
+      <div class="al-reunion-chosen">
+        <span class="al-cal"><small>{{ r.chosen.when|uz_mon }}</small><b>{{ r.chosen.when|date:"j" }}</b></span>
+        <div>
+          <b>{{ r.chosen.when|uz_day }}, {{ r.chosen.when|uz_weekday }} · {{ r.chosen.when|time:"H:i" }}</b>
+          <small>{% if r.days_left == 0 %}Bugun!{% elif r.days_left > 0 %}{{ r.days_left }} kun qoldi{% else %}O'tdi{% endif %} · {{ r.chosen.counts.ha|default:0 }} kishi boradi</small>
+          {% if r.chosen.going %}<small class="al-going">{{ r.chosen.going|join:", " }}</small>{% endif %}
+        </div>
+      </div>
+      {% endif %}
+      <p class="al-reunion-q">{% if r.chosen %}Siz borasizmi?{% else %}Qaysi kun sizga qulay? Har biriga javob bering:{% endif %}</p>
+      <div class="al-dates">
+        {% for o in r.options %}{% if not r.chosen or o.pk == r.chosen.pk %}
+        <div class="al-date{% if r.best == o and not r.chosen and o.counts.ha %} is-best{% endif %}">
+          <div class="al-date-when"><b>{{ o.when|uz_day }}</b><small>{{ o.when|uz_weekday }}, {{ o.when|time:"H:i" }}</small></div>
+          <div class="al-date-count">✅ {{ o.counts.ha|default:0 }} · 🤔 {{ o.counts.balki|default:0 }}</div>
+          <form method="post" action="{% url 'album_reunion_vote' album.key o.pk %}" class="al-rsvp">
+            {% csrf_token %}
+            <button name="answer" value="ha" class="{% if o.my == 'ha' %}is-on{% endif %}">Boraman</button>
+            <button name="answer" value="balki" class="{% if o.my == 'balki' %}is-on{% endif %}">Balki</button>
+            <button name="answer" value="yoq" class="{% if o.my == 'yoq' %}is-on is-no{% endif %}">Yo'q</button>
+          </form>
+          {% if r.can_manage and not r.chosen and r.options|length > 1 %}
+          <form method="post" action="{% url 'album_reunion_pick' album.key r.obj.pk %}">
+            {% csrf_token %}<input type="hidden" name="option" value="{{ o.pk }}">
+            <button class="al-link-btn al-pick" type="submit">Shu kunni tanlash</button>
+          </form>
+          {% endif %}
+        </div>
+        {% endif %}{% endfor %}
+      </div>
+      <div class="al-classlink-btns al-reunion-foot">
+        <a class="pf-btn pf-btn-primary" href="{{ r.share_tg }}" target="_blank" rel="noopener">{% include "shajara/_tg_icon.html" %}Sinf guruhiga yuborish</a>
+        {% if r.can_manage %}
+        {% if r.chosen and r.options|length > 1 %}
+        <form method="post" action="{% url 'album_reunion_pick' album.key r.obj.pk %}">
+          {% csrf_token %}<button class="al-link-btn" type="submit">Sanani qayta tanlash</button>
+        </form>
+        {% endif %}
+        <form method="post" action="{% url 'album_reunion_pick' album.key r.obj.pk %}" onsubmit="return confirm('Uchrashuv bekor qilinsinmi?')">
+          {% csrf_token %}<input type="hidden" name="action" value="delete">
+          <button class="al-link-btn" type="submit">Bekor qilish</button>
+        </form>
+        {% endif %}
+      </div>
+    </article>
+    {% endif %}
+    {% if not r or r.past %}
+    <details class="pf-card al-add"{% if not r %} open{% endif %}>
+      <summary>{% include "shajara/_icon.html" with name="plus" %}Uchrashuv e'lon qilish</summary>
+      <form method="post" action="{% url 'album_reunion' album.key %}">
+        {% csrf_token %}
+        <label class="al-field"><span>Nomi</span><input class="pf-input" name="title" maxlength="120" value="{{ album.years_since }} yillik uchrashuv"></label>
+        <label class="al-field"><span>Joyi <small>(ixtiyoriy)</small></span><input class="pf-input" name="place" maxlength="160" placeholder="Maktab hovlisi, keyin «Bahor» choyxonasi"></label>
+        <fieldset class="al-datepick">
+          <legend>Sanalar — bittasini yoki 2–4 tasini taklif qiling, sinf ovoz beradi</legend>
+          <input class="pf-input" type="datetime-local" name="dates" required>
+          <input class="pf-input" type="datetime-local" name="dates">
+          <input class="pf-input" type="datetime-local" name="dates">
+        </fieldset>
+        <label class="al-field"><span>Izoh <small>(ixtiyoriy)</small></span><input class="pf-input" name="note" maxlength="500" placeholder="Har kim 200 ming so'mdan, ustozlarni ham chaqiramiz"></label>
+        <button class="pf-btn pf-btn-primary" type="submit">E'lon qilish</button>
+      </form>
+    </details>
+    {% endif %}
+    {% endwith %}
+  </section>
+
+  {# ------------------------------------------------------------------ map #}
+  <section class="al-section" id="xarita">
+    <header class="al-section-head">
+      <h2>Qayerda yashaymiz</h2>
+      <p>Bir sinfdan chiqib, qayerlarga tarqaldik. {% if me %}<a href="{% url 'album_card' album.key me.pk %}#joy">O'z joyingizni belgilang →</a>{% endif %}</p>
+    </header>
+    <div class="pf-card al-map" data-geo="{% static_v 'data/uz-regions.geojson' %}">
+      <svg class="al-map-svg" viewBox="0 0 1000 620" role="img" aria-label="O'zbekiston xaritasi: sinfdoshlar viloyatlar bo'yicha"></svg>
+      <div class="al-map-info" aria-live="polite">{% if map_data.count %}Viloyatga bosing — kimlar u yerda yashashini ko'rasiz.{% else %}Hali hech kim joyini belgilamagan.{% endif %}</div>
+      {% if map_data.abroad %}
+      <div class="al-abroad"><b>✈️ Chet elda:</b> {% for p in map_data.abroad %}<span>{{ p.name }}{% if p.place %} <small>({{ p.place }})</small>{% endif %}</span>{% endfor %}</div>
+      {% endif %}
+    </div>
+    {{ map_data|json_script:"al-map-data" }}
   </section>
 
   {# ------------------------------------------------------------- memories #}

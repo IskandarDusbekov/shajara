@@ -64,3 +64,229 @@
   var hit = location.hash && document.getElementById(location.hash.slice(1));
   if (hit && /^(karta|xotira)-/.test(hit.id)) hit.classList.add("is-hit");
 })();
+
+/* The class picture: names on faces, and putting them there. */
+(function () {
+  "use strict";
+  var box = document.getElementById("al-photo");
+  var dataEl = document.getElementById("al-face-data");
+  if (!box || !dataEl) return;
+  var data = JSON.parse(dataEl.textContent);
+  var dots = box.querySelector(".al-photo-dots");
+  var pick = box.querySelector(".al-photo-pick");
+  var select = pick.querySelector("select");
+  var modeBtn = document.getElementById("al-photo-mode");
+  var namesBox = document.getElementById("al-photo-names");
+  var countEls = document.querySelectorAll(".al-tagcount");
+  var tabCount = document.querySelector('.al-tabs a[href="#sinf-surati"] small');
+  var editing = false, spot = null;
+
+  function csrf() {
+    var el = document.querySelector("[name=csrfmiddlewaretoken]");
+    return el ? el.value : "";
+  }
+
+  function render() {
+    dots.innerHTML = "";
+    data.tags.forEach(function (t) {
+      var d = document.createElement("button");
+      d.type = "button";
+      d.className = "al-dot";
+      d.style.left = (t.x * 100) + "%";
+      d.style.top = (t.y * 100) + "%";
+      d.dataset.id = t.id;
+      d.dataset.short = t.short || t.name;
+      d.innerHTML = '<i></i><span></span>';
+      d.querySelector("span").textContent = t.short || t.name;
+      d.title = t.name;
+      d.setAttribute("aria-label", t.name);
+      dots.appendChild(d);
+    });
+    countEls.forEach(function (el) { el.textContent = data.tags.length; });
+    if (tabCount) tabCount.textContent = data.tags.length;
+  }
+
+  function fillSelect(current) {
+    var tagged = {};
+    data.tags.forEach(function (t) { tagged[t.id] = true; });
+    select.innerHTML = '<option value="">— ismni tanlang —</option>';
+    data.cards.forEach(function (c) {
+      var o = document.createElement("option");
+      o.value = c.id;
+      o.textContent = c.name + (c.teacher ? " (ustoz)" : "") + (tagged[c.id] && c.id !== current ? " ✓" : "");
+      if (c.id === current) o.selected = true;
+      select.appendChild(o);
+    });
+  }
+
+  function send(params) {
+    var body = new URLSearchParams(params);
+    return fetch(data.url, { method: "POST", body: body, credentials: "same-origin",
+                             headers: { "X-CSRFToken": csrf() } })
+      .then(function (r) { return r.json(); })
+      .then(function (d) {
+        if (d.tags) { data.tags = d.tags; render(); }
+        else if (d.error) alert(d.error);
+      });
+  }
+
+  function openPick(x, y, current) {
+    spot = { x: x, y: y, current: current || null };
+    fillSelect(current || null);
+    pick.hidden = false;
+    pick.style.left = Math.min(Math.max(x * 100, 18), 82) + "%";
+    pick.style.top = (y > 0.55 ? y * 100 - 4 : y * 100 + 6) + "%";
+    pick.classList.toggle("is-up", y > 0.55);
+    var rm = pick.querySelector('[data-act="remove"]');
+    if (current && !rm) {
+      rm = document.createElement("button");
+      rm.type = "button"; rm.className = "pf-btn"; rm.dataset.act = "remove"; rm.textContent = "Olib tashlash";
+      pick.querySelector(".al-photo-pick-btns").appendChild(rm);
+    } else if (!current && rm) rm.remove();
+    setTimeout(function () { select.focus(); }, 30);
+  }
+  function closePick() { pick.hidden = true; spot = null; box.querySelector(".al-ghost") && box.querySelector(".al-ghost").remove(); }
+
+  modeBtn.addEventListener("click", function () {
+    editing = !editing;
+    box.classList.toggle("is-editing", editing);
+    modeBtn.classList.toggle("pf-btn-primary", editing);
+    modeBtn.querySelector("span").textContent = editing ? "Tayyor" : "Yuzlarni belgilash";
+    if (!editing) closePick();
+  });
+  namesBox.addEventListener("change", function () { box.classList.toggle("hide-names", !namesBox.checked); });
+
+  box.addEventListener("click", function (e) {
+    if (e.target.closest(".al-photo-pick")) return;
+    var dot = e.target.closest(".al-dot");
+    if (dot) {
+      if (editing) {
+        var t = data.tags.filter(function (t) { return String(t.id) === dot.dataset.id; })[0];
+        openPick(t.x, t.y, t.id);
+      } else {
+        var open = !dot.classList.contains("is-open");
+        dots.querySelectorAll(".al-dot.is-open").forEach(function (o) { o.classList.remove("is-open"); o.querySelector("span").textContent = o.dataset.short; });
+        if (open) { dot.classList.add("is-open"); dot.querySelector("span").textContent = dot.title; }
+      }
+      return;
+    }
+    if (!editing) {
+      // a tap on the picture: show every name for a moment
+      box.classList.add("flash-names");
+      setTimeout(function () { box.classList.remove("flash-names"); }, 1800);
+      return;
+    }
+    var img = box.querySelector("img").getBoundingClientRect();
+    var x = (e.clientX - img.left) / img.width, y = (e.clientY - img.top) / img.height;
+    if (x < 0 || x > 1 || y < 0 || y > 1) return;
+    closePick();
+    var g = document.createElement("span");
+    g.className = "al-ghost"; g.style.left = (x * 100) + "%"; g.style.top = (y * 100) + "%";
+    dots.appendChild(g);
+    openPick(x, y);
+  });
+
+  pick.addEventListener("click", function (e) {
+    var act = e.target.closest("[data-act]");
+    if (!act || !spot) return;
+    if (act.dataset.act === "cancel") return closePick();
+    if (act.dataset.act === "remove") {
+      send({ card: spot.current, remove: 1 }).then(closePick);
+      return;
+    }
+    if (!select.value) { select.focus(); return; }
+    var s = spot, card = select.value;
+    var first = (s.current && String(s.current) !== card) ? send({ card: s.current, remove: 1 }) : Promise.resolve();
+    first.then(function () { return send({ card: card, x: s.x.toFixed(4), y: s.y.toFixed(4) }); }).then(closePick);
+  });
+  document.addEventListener("keydown", function (e) { if (e.key === "Escape") closePick(); });
+
+  render();
+})();
+
+/* «Qayerda yashaymiz»: Uzbekistan's regions drawn from GeoJSON, shaded by how many live there. */
+(function () {
+  "use strict";
+  var wrap = document.querySelector(".al-map");
+  var dataEl = document.getElementById("al-map-data");
+  if (!wrap || !dataEl) return;
+  var data = JSON.parse(dataEl.textContent);
+  var svg = wrap.querySelector("svg");
+  var info = wrap.querySelector(".al-map-info");
+  var NS = "http://www.w3.org/2000/svg";
+  var W = 1000, H = 620, PAD = 14;
+
+  fetch(wrap.dataset.geo).then(function (r) { return r.json(); }).then(function (geo) {
+    var minX = 180, maxX = -180, minY = 90, maxY = -90;
+    function each(coords, fn) {
+      if (typeof coords[0] === "number") return fn(coords);
+      coords.forEach(function (c) { each(c, fn); });
+    }
+    geo.features.forEach(function (f) {
+      each(f.geometry.coordinates, function (p) {
+        minX = Math.min(minX, p[0]); maxX = Math.max(maxX, p[0]);
+        minY = Math.min(minY, p[1]); maxY = Math.max(maxY, p[1]);
+      });
+    });
+    var k = Math.cos((minY + maxY) / 2 * Math.PI / 180);
+    var sx = (W - 2 * PAD) / ((maxX - minX) * k), sy = (H - 2 * PAD) / (maxY - minY);
+    var s = Math.min(sx, sy);
+    H = Math.ceil((maxY - minY) * s + 2 * PAD);            // as tall as the country, no empty band
+    svg.setAttribute("viewBox", "0 0 " + W + " " + H);
+    var offX = (W - (maxX - minX) * k * s) / 2, offY = PAD;
+    function pt(p) { return [offX + (p[0] - minX) * k * s, offY + (maxY - p[1]) * s]; }
+    function ring(r) { return "M" + r.map(function (p) { var q = pt(p); return q[0].toFixed(1) + "," + q[1].toFixed(1); }).join("L") + "Z"; }
+
+    var top = 0;
+    Object.keys(data.regions).forEach(function (r) { top = Math.max(top, data.regions[r].length); });
+    var gShapes = document.createElementNS(NS, "g"), gPins = document.createElementNS(NS, "g");
+    svg.appendChild(gShapes); svg.appendChild(gPins);
+
+    geo.features.forEach(function (f) {
+      var name = f.properties.name, people = data.regions[name] || [];
+      var d = "", g = f.geometry;
+      (g.type === "Polygon" ? [g.coordinates] : g.coordinates).forEach(function (poly) {
+        poly.forEach(function (r) { d += ring(r); });
+      });
+      var path = document.createElementNS(NS, "path");
+      path.setAttribute("d", d);
+      path.setAttribute("class", "al-region" + (people.length ? " has-people" : ""));
+      if (people.length) path.style.setProperty("--heat", (0.35 + 0.65 * people.length / top).toFixed(2));
+      var title = document.createElementNS(NS, "title");
+      title.textContent = name + (people.length ? " — " + people.length + " kishi" : "");
+      path.appendChild(title);
+      path.addEventListener("click", function () { show(name, people, path); });
+      gShapes.appendChild(path);
+
+      if (people.length) {
+        var c = pt([f.properties.center[1], f.properties.center[0]]);
+        var pin = document.createElementNS(NS, "g");
+        pin.setAttribute("class", "al-pin");
+        pin.setAttribute("transform", "translate(" + c[0].toFixed(1) + "," + c[1].toFixed(1) + ")");
+        var r = 24 + Math.min(people.length, 10) * 2.5;
+        pin.innerHTML = '<circle class="al-pin-pulse" r="' + r + '"></circle><circle r="' + r + '"></circle>' +
+          '<text dy="0.35em">' + people.length + "</text>";
+        pin.addEventListener("click", function () { show(name, people, path); });
+        gPins.appendChild(pin);
+      }
+    });
+
+    function show(name, people, path) {
+      svg.querySelectorAll(".al-region.is-on").forEach(function (p) { p.classList.remove("is-on"); });
+      path.classList.add("is-on");
+      info.innerHTML = "";
+      var b = document.createElement("b");
+      b.textContent = name + (people.length ? " — " + people.length + " kishi" : "");
+      info.appendChild(b);
+      if (!people.length) { info.appendChild(document.createTextNode(": hali hech kim yo'q.")); return; }
+      var ul = document.createElement("div");
+      ul.className = "al-map-names";
+      people.forEach(function (p) {
+        var sp = document.createElement("span");
+        sp.textContent = p.name + (p.place ? " (" + p.place + ")" : "");
+        ul.appendChild(sp);
+      });
+      info.appendChild(ul);
+    }
+  });
+})();

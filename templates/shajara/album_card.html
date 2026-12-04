@@ -72,6 +72,15 @@
       <label class="al-field"><span>Fani</span><input class="pf-input" name="subject" value="{{ card.subject }}" maxlength="80"></label>
       {% endif %}
       <label class="al-field"><span>Hozir qayerda, kim <small>(ixtiyoriy)</small></span><input class="pf-input" name="about" value="{{ card.about }}" maxlength="160" placeholder="Toshkentda, shifokor · 3 farzand"></label>
+      <div class="al-row" id="joy">
+        <label class="al-field"><span>Hozir qayerda yashaydi</span>
+          <select class="pf-input" name="region">
+            <option value="">— tanlanmagan —</option>
+            {% for value, label in regions %}<option value="{{ value }}"{% if card.region == value %} selected{% endif %}>{{ label }}</option>{% endfor %}
+          </select>
+        </label>
+        <label class="al-field"><span>Shahar / davlat <small>(ixtiyoriy)</small></span><input class="pf-input" name="place" value="{{ card.place }}" maxlength="80" placeholder="Masalan: Seul, Koreya"></label>
+      </div>
       <div class="al-row">
         <label class="al-field al-file"><span>O'shanda surati</span><input type="file" name="then_photo" accept="image/*">
           {% if card.then_photo %}<span class="al-check"><input type="checkbox" name="remove_then_photo" value="1"> olib tashlash</span>{% endif %}</label>

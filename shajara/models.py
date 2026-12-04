@@ -821,6 +821,8 @@ ACTIVITY_CHOICES = [
     ("album_join", "Sinfdoshlar albomiga qo'shildi"),
     ("album_memory", "Sinf xotirasini yozdi"),
     ("album_delete", "Sinfdoshlar albomini o'chirdi"),
+    ("album_reunion", "Sinf uchrashuvini rejaladi"),
+    ("album_pdf", "Sinf albomini PDF qilib oldi"),
     ("photo_edit", "Surat izohini o'zgartirdi"),
     ("photo_delete", "Suratni o'chirdi"),
     ("comment_add", "Izoh qoldirdi"),
@@ -1718,6 +1720,9 @@ class AlbumMember(models.Model):
     is_teacher = models.BooleanField("Ustoz", default=False)
     subject = models.CharField("Fani", max_length=80, blank=True, help_text="Masalan: Sinf rahbari, Matematika")
     about = models.CharField("Hozir", max_length=160, blank=True, help_text="Masalan: Toshkentda, shifokor")
+    # «Qayerda yashaymiz» — the album's map of where the class lives now.
+    region = models.CharField("Yashash joyi", max_length=60, blank=True, choices=REGION_CHOICES)
+    place = models.CharField("Shahar / davlat", max_length=80, blank=True, help_text="Masalan: Seul, Koreya")
     then_photo = models.ImageField("O'shanda", upload_to=album_picture_to, blank=True)
     now_photo = models.ImageField("Hozir", upload_to=album_picture_to, blank=True)
     invite_token = models.CharField(max_length=40, unique=True, default=make_invite_token, editable=False)
@@ -1791,3 +1796,60 @@ class TeacherThanks(models.Model):
         ordering = ["-created_at"]
         verbose_name = "Ustozga rahmat"
         verbose_name_plural = "Ustozlarga rahmatlar"
+
+
+class FaceTag(models.Model):
+    """Where someone is on the class picture: a point, as a share of its width
+    and height, so it holds at any size. One point per card."""
+
+    card = models.OneToOneField(AlbumMember, on_delete=models.CASCADE, related_name="face_tag")
+    x = models.FloatField()
+    y = models.FloatField()
+    added_by = models.ForeignKey(settings.AUTH_USER_MODEL, null=True, on_delete=models.SET_NULL, related_name="+")
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        verbose_name = "Sinf suratidagi belgi"
+        verbose_name_plural = "Sinf suratidagi belgilar"
+
+
+class Reunion(models.Model):
+    """«Uchrashuv»: the class picks a day together. Someone offers a few
+    dates, everyone answers each one; whoever made it (or the album's maker)
+    settles on one, and the album counts the days down to it."""
+
+    album = models.ForeignKey(Album, on_delete=models.CASCADE, related_name="reunions")
+    title = models.CharField("Nomi", max_length=120, default="Sinf uchrashuvi")
+    place = models.CharField("Joyi", max_length=160, blank=True)
+    note = models.CharField("Izoh", max_length=500, blank=True)
+    chosen = models.ForeignKey("ReunionOption", null=True, blank=True, on_delete=models.SET_NULL, related_name="+")
+    created_by = models.ForeignKey(settings.AUTH_USER_MODEL, null=True, on_delete=models.SET_NULL, related_name="+")
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ["-created_at"]
+        verbose_name = "Sinf uchrashuvi"
+        verbose_name_plural = "Sinf uchrashuvlari"
+
+    def __str__(self):
+        return f"{self.title} ({self.album})"
+
+
+class ReunionOption(models.Model):
+    reunion = models.ForeignKey(Reunion, on_delete=models.CASCADE, related_name="options")
+    when = models.DateTimeField("Sana va vaqt")
+
+    class Meta:
+        ordering = ["when"]
+
+
+REUNION_ANSWERS = [("ha", "Boraman"), ("balki", "Balki"), ("yoq", "Bora olmayman")]
+
+
+class ReunionVote(models.Model):
+    option = models.ForeignKey(ReunionOption, on_delete=models.CASCADE, related_name="votes")
+    user = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.CASCADE, related_name="+")
+    answer = models.CharField(max_length=8, choices=REUNION_ANSWERS)
+
+    class Meta:
+        unique_together = [("option", "user")]

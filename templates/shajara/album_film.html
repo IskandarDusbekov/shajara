@@ -1,0 +1,28 @@
+{% extends "shajara/base.html" %}
+{% load assets %}
+{% block title %}Film — {{ album.title }}{% endblock %}
+{% block extra_head %}<link rel="stylesheet" href="{% static_v 'css/album.css' %}">{% endblock %}
+{% block body_attrs %}class="af-body"{% endblock %}
+{% block body %}
+<main class="af" id="af">
+  <div class="af-stage" id="af-stage" aria-live="polite"></div>
+
+  <div class="af-intro" id="af-intro">
+    <p class="pf-kicker">Sinfdoshlar albomi · film</p>
+    <h1>O'shanda → Hozir</h1>
+    <p>{{ film.slides|length }} ta kartochka suratlari bilan. Ekranni yozib olishni yoqing, keyin «Boshlash»ni bosing — tugmalar yashirinadi. To'xtatish uchun ekranga bosing.</p>
+    {% if not film.slides %}<p class="af-warn">Hali hech kimning surati yo'q — avval «o'shanda» va «hozir» suratlarini qo'ying.</p>{% endif %}
+    <div class="af-intro-btns">
+      <button class="pf-btn pf-btn-primary pf-btn-lg" type="button" id="af-go"{% if not film.slides %} disabled{% endif %}>▶ Boshlash</button>
+      <a class="pf-btn" href="{{ film.back }}">Albomga qaytish</a>
+    </div>
+  </div>
+
+  <div class="af-end-btns" id="af-end" hidden>
+    <button class="pf-btn pf-btn-primary" type="button" id="af-again">↻ Yana</button>
+    <a class="pf-btn" href="{{ film.back }}">Albomga qaytish</a>
+  </div>
+</main>
+{{ film|json_script:"af-data" }}
+<script src="{% static_v 'js/album-film.js' %}" defer></script>
+{% endblock %}
