@@ -132,6 +132,7 @@
     if (r.done || now < r.start) return;
     var f = Math.min(1, (now - r.start) / r.dur);
     var eased = f < 0.5 ? 2 * f * f : 1 - Math.pow(-2 * f + 2, 2) / 2;
+    r.f = eased;
     r.trail.style.strokeDashoffset = r.len * (1 - eased);
     var p = r.trail.getPointAtLength(r.len * eased);
     [r.dot, r.halo].forEach(function (c) { c.setAttribute("cx", p.x); c.setAttribute("cy", p.y); c.style.opacity = 1; });
@@ -167,18 +168,63 @@
 
   function later(fn, ms) { timers.push(setTimeout(fn, ms)); }
 
-  function play() {
-    var adj = buildGraph();
-    var firstRow = B.content.querySelector(".row");
-    var starts = firstRow ? Array.prototype.map.call(firstRow.querySelectorAll(".leaf-node"), function (n) { return "p" + n.dataset.person; }) : [];
-    if (!starts.length) starts = ["p" + B.rootNode.dataset.person];
-    var sp = shortestFrom(adj, starts);
+  /* A big tree, branch by branch: one light at a time walks the tree depth
+     first — to the spouse, then down each child's line, left to right — and
+     the camera stays close enough to read every name. Returns the runs, when
+     each person lights up, and how long it all takes. */
+  function tourSchedule(adj, starts, worldOf) {
+    function xOf(n) { return n.charAt(0) === "p" && worldOf[n.slice(1)] ? worldOf[n.slice(1)].x : 0; }
+    var visited = {}, order = [];
+    function visit(u) {
+      visited[u] = true;
+      (adj[u] || []).slice().sort(function (a, b) {
+        // the spouse before the children, the children left to right, going up last
+        return (a.w === W_BRANCH) - (b.w === W_BRANCH) || xOf(a.to) - xOf(b.to);
+      }).forEach(function (e) {
+        if (visited[e.to]) return;
+        order.push({ from: u, to: e.to, e: e });
+        visit(e.to);
+      });
+    }
+    var roots = starts.slice().sort(function (a, b) { return xOf(a) - xOf(b); });
+    var sumW = 0;
+    var walk = [];
+    roots.forEach(function (s) {
+      if (visited[s]) return;
+      walk.push({ root: s });
+      var from = order.length;
+      visit(s);
+      order.slice(from).forEach(function (o) { walk.push(o); sumW += o.e.w; });
+    });
+    // about half a minute however big the tree: a reel, not a lecture
+    var unit = Math.min(900, Math.max(300, 21000 / Math.max(sumW, 1)));
+    var GAP = 350;   // the camera's way back up to the next branch
+    var runs = [], lights = [], clock = 0, last = null;
+    walk.forEach(function (o) {
+      if (o.root) {
+        if (last) clock += GAP;
+        lights.push({ node: B.nodeById[o.root.slice(1)], at: clock });
+        last = o.root;
+        return;
+      }
+      if (o.from !== last) clock += GAP;
+      var dur = o.e.w * unit;
+      if (o.e.d) runs.push(makeRun(o.e.d, clock, dur, false));
+      clock += dur;
+      if (o.to.charAt(0) === "p" && B.nodeById[o.to.slice(1)]) lights.push({ node: B.nodeById[o.to.slice(1)], at: clock });
+      last = o.to;
+    });
+    return { runs: runs, lights: lights, total: clock };
+  }
 
+  /* Everyone at once: the light spreads along every line, a generation at a
+     time — for a tree small enough to see whole. */
+  function waveSchedule(adj, starts) {
+    var sp = shortestFrom(adj, starts);
     var maxT = 0;
     Object.keys(sp.dist).forEach(function (k) { maxT = Math.max(maxT, sp.dist[k]); });
     var total = Math.min(MAX_MS, Math.max(MIN_MS, maxT * MS_PER_STEP));
     var k = maxT ? total / maxT : 1;
-
     var runs = [], lights = [];
     Object.keys(sp.prev).forEach(function (v) {
       var p = sp.prev[v];
@@ -187,17 +233,47 @@
     Object.keys(sp.dist).forEach(function (v) {
       if (v.charAt(0) === "p" && B.nodeById[v.slice(1)]) lights.push({ node: B.nodeById[v.slice(1)], at: sp.dist[v] * k });
     });
-    // anyone the light could not reach still lights up at the end
+    return { runs: runs, lights: lights, total: total };
+  }
+
+  function play() {
+    var adj = buildGraph();
+    var firstRow = B.content.querySelector(".row");
+    var starts = firstRow ? Array.prototype.map.call(firstRow.querySelectorAll(".leaf-node"), function (n) { return "p" + n.dataset.person; }) : [];
+    if (!starts.length) starts = ["p" + B.rootNode.dataset.person];
+
+    var worldOf = {};
     B.nodes.forEach(function (n) {
-      if (sp.dist["p" + n.dataset.person] === undefined) lights.push({ node: n, at: total });
+      var r = n.getBoundingClientRect();
+      worldOf[n.dataset.person] = B.map.toWorld(r.left + r.width / 2, r.top + r.height / 2);
     });
+    // the film's own lines are drawn in the board's content box
+    var cr = B.content.getBoundingClientRect();
+    var origin = B.map.toWorld(cr.left, cr.top);
+    function dotWorld(r) {
+      var p = r.trail.getPointAtLength(r.len * Math.min(1, Math.max(0, r.f || 0)));
+      return { x: origin.x + p.x, y: origin.y + p.y };
+    }
+
+    var fit = B.map.getFitScale();
+    var tour = B.nodes.length > 24 || fit < 0.45;
+    var plan = tour ? tourSchedule(adj, starts, worldOf) : waveSchedule(adj, starts);
+    var runs = plan.runs, lights = plan.lights, total = plan.total;
+    // anyone the light could not reach still lights up at the end
+    var lit = {};
+    lights.forEach(function (l) { lit[l.node.dataset.person] = true; });
+    B.nodes.forEach(function (n) { if (!lit[n.dataset.person]) lights.push({ node: n, at: total }); });
+
+    /* A tree framed whole on an upright phone can be tiny: then the camera
+       comes close and follows the light, and once all is lit pulls back for
+       one look at the whole tree. */
+    var follow = fit < 0.7;
+    var camScale = tour ? Math.max(fit, 0.8) : Math.min(0.9, fit * 1.8);
 
     // the final line, down to «Siz»
     var target = targetNode();
     var chain = lineageTo(target);
-    var pathStart = total + 900, pathRuns = [], pathLights = [];
-    var wide = B.map.getFitScale() < 0.7;
-    if (wide) pathStart = total + 2600;   // first a look at the whole lit tree
+    var pathStart = total + (follow ? 3400 : 900), pathRuns = [], pathLights = [];
     var t = pathStart;
     for (var i = 0; i + 1 < chain.length; i++) {
       var edge = (adj[chain[i]] || []).find(function (e) { return e.to === chain[i + 1]; });
@@ -210,16 +286,6 @@
     if (chain.length) pathLights.unshift({ node: B.nodeById[chain[0].slice(1)], at: pathStart });
     var pathEnd = t;
 
-    /* A wide tree framed whole on an upright phone is tiny, so the camera
-       comes closer and drifts after the light: towards the cards lit in the
-       last moment. A tree that already fits large enough stays framed whole. */
-    var worldOf = {};
-    B.nodes.forEach(function (n) {
-      var r = n.getBoundingClientRect();
-      worldOf[n.dataset.person] = B.map.toWorld(r.left + r.width / 2, r.top + r.height / 2);
-    });
-    var follow = B.map.getFitScale() < 0.7;
-    var camScale = Math.min(0.9, B.map.getFitScale() * 1.8);
     var cam = null;
     if (follow) {
       var c0 = { x: 0, y: 0 }, n0 = 0;
@@ -228,23 +294,43 @@
       B.map.centreOnPoint(cam.x, cam.y, camScale);
     }
 
+    /* Where the camera wants to be: on the light that is moving now, or the
+       start of the next one; in the wave, the middle of the cards just lit. */
+    function aim(list, e) {
+      var active = null, next = null;
+      for (var j = 0; j < list.length; j++) {
+        var r = list[j];
+        if (r.start <= e && e < r.start + r.dur) active = r;
+        else if (r.start > e && (!next || r.start < next.start)) next = r;
+      }
+      if (active) return dotWorld(active);
+      if (next) { next.f = 0; return dotWorld(next); }
+      return null;
+    }
+    function aimWave(e) {
+      var sx = 0, sy = 0, sn = 0;
+      lights.forEach(function (l) {
+        if (l.on && e - l.at < 1400) { var w = worldOf[l.node.dataset.person]; sx += w.x; sy += w.y; sn++; }
+      });
+      return sn ? { x: sx / sn, y: sy / sn } : null;
+    }
+
     var t0 = performance.now();
     (function frame(now) {
       if (!running) return;
       var e = now - t0;
-      if (follow && e < total + 600) {
-        var sx = 0, sy = 0, sn = 0;
-        lights.forEach(function (l) {
-          if (l.on && e - l.at < 1400) { var w = worldOf[l.node.dataset.person]; sx += w.x; sy += w.y; sn++; }
-        });
-        if (sn) {
-          cam.x += (sx / sn - cam.x) * 0.035;
-          cam.y += (sy / sn - cam.y) * 0.035;
+      runs.forEach(function (r) { stepRun(r, e); });
+      pathRuns.forEach(function (r) { stepRun(r, e); });
+      if (follow) {
+        var goal = null, ease = tour ? 0.1 : 0.035;
+        if (e < total + 500) goal = tour ? aim(runs, e) : aimWave(e);
+        else if (e >= pathStart - 400 && e < pathEnd) { goal = aim(pathRuns, e); ease = 0.1; }
+        if (goal) {
+          cam.x += (goal.x - cam.x) * ease;
+          cam.y += (goal.y - cam.y) * ease;
           B.map.centreOnPoint(cam.x, cam.y, camScale);
         }
       }
-      runs.forEach(function (r) { stepRun(r, e); });
-      pathRuns.forEach(function (r) { stepRun(r, e); });
       lights.forEach(function (l) {
         if (!l.on && e >= l.at) { l.on = true; l.node.classList.add("film-lit"); }
       });
@@ -254,16 +340,23 @@
       if (e < pathEnd + 100) raf = requestAnimationFrame(frame);
     })(t0);
 
-    if (follow) later(function () {
-      var xs = [], ys = [];
-      Object.keys(worldOf).forEach(function (id) { xs.push(worldOf[id].x); ys.push(worldOf[id].y); });
-      glideToPoint({ x: (Math.min.apply(null, xs) + Math.max.apply(null, xs)) / 2,
-                     y: (Math.min.apply(null, ys) + Math.max.apply(null, ys)) / 2 }, B.map.getFitScale(), 1500);
-    }, total + 700);
+    if (follow) {
+      // the whole tree, all lit — then back in close for the line down to «Siz»
+      later(function () {
+        var xs = [], ys = [];
+        Object.keys(worldOf).forEach(function (id) { xs.push(worldOf[id].x); ys.push(worldOf[id].y); });
+        glideToPoint({ x: (Math.min.apply(null, xs) + Math.max.apply(null, xs)) / 2,
+                       y: (Math.min.apply(null, ys) + Math.max.apply(null, ys)) / 2 }, fit, 1500);
+      }, total + 600);
+      if (pathRuns.length) later(function () {
+        var top = worldOf[chain[0].slice(1)];
+        if (top) { cam = { x: top.x, y: top.y }; glideToPoint(top, camScale, 1100); }
+      }, total + 2500);
+    }
     later(function () {
       target.classList.add("film-target");
       // settle a little above the middle: the closing title covers the bottom
-      var endScale = Math.min(1.1, Math.max(B.map.getFitScale() * 1.6, 0.7));
+      var endScale = Math.min(1.1, Math.max(fit * 1.6, 0.7));
       var r = target.getBoundingClientRect();
       var w = B.map.toWorld(r.left + r.width / 2, r.top + r.height / 2);
       glideToPoint({ x: w.x, y: w.y + B.viewport.clientHeight * 0.16 / endScale }, endScale, 1800);
