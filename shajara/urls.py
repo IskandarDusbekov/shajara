@@ -1,6 +1,6 @@
 from django.urls import include, path, re_path, register_converter
 
-from . import collab_views, export_views, homiylik_views, maps_views, photos, public_views, quiz, telegram_views, views
+from . import collab_views, export_views, homiylik_views, maps_views, photos, public_views, pwa, quiz, telegram_views, views
 from .converters import TreeKeyConverter
 
 register_converter(TreeKeyConverter, "treekey")
@@ -18,6 +18,8 @@ urlpatterns = [
     path("u/avlod/<str:token>/karta.png", public_views.share_avlod_png_view, name="share_avlod_png"),
     path("sitemap.xml", public_views.sitemap_view, name="sitemap"),
     path("robots.txt", public_views.robots_view, name="robots"),
+    path("manifest.webmanifest", pwa.manifest_view, name="manifest"),
+    path("sw.js", pwa.service_worker_view, name="service_worker"),
     path("shajaralarim/", views.my_trees_view, name="my_trees"),
     path("royxatdan-otish/", views.register_view, name="register"),
     path("royxatdan-otish/username/", views.username_suggest_view, name="username_suggest"),

@@ -252,6 +252,8 @@ html.app-light .map-zoom-level { color: var(--l-muted); background: rgba(255,255
 html.app-light .map-legend { background: rgba(255,255,255,0.97); border-color: #cde5d5; color: #2f4a3a;
   box-shadow: 0 12px 30px rgba(15,61,39,0.14); }
 html.app-light .map-legend-title { color: var(--l-green); }
+html.app-light .map-legend-close { background: #eef6f0; color: var(--l-green); }
+html.app-light .map-legend-close:hover { background: #dcebe0; }
 html.app-light .map-legend-note { color: var(--l-muted); border-top-color: var(--l-line); }
 html.app-light .map-hint { background: rgba(255,255,255,0.94); border-color: #cde5d5; color: #2f4a3a;
   box-shadow: 0 6px 18px rgba(15,61,39,0.12); }
@@ -278,6 +280,10 @@ html.app-light .pp-chip-ayol { color: #74486a; background: #f5e8f1; border-color
 html.app-light .pp-close { background: #f0f9f3; border-color: #d9ecdf; color: #7a9a86; }
 html.app-light .pp-close:hover { color: var(--l-green); border-color: var(--l-green); }
 html.app-light .pp-btn { color: var(--l-green); border-color: #c6e3d1; }
+html.app-light .pp-mem-btn { color: #8a6a0c; background: #fff6dc; border-color: #ecd58e; }
+html.app-light .pp-mem-btn:hover { background: #fdefc4; }
+html.app-light .pp-mem-btn.is-empty { color: var(--l-muted); background: transparent; border-color: #c6e3d1; }
+html.app-light .pp-mem-btn.is-empty:hover { color: var(--l-green); border-color: var(--l-green); }
 html.app-light .pp-btn:hover { background: var(--l-soft); border-color: var(--l-green); }
 html.app-light .pp-btn-primary { background: var(--l-green); color: #fff; border-color: transparent;
   box-shadow: 0 4px 14px rgba(26,122,70,0.24); }

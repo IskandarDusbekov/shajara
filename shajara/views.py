@@ -27,7 +27,7 @@ from .forms import (
     StoryForm, TreeCreateForm, TreeImportForm, TreeSettingsForm,
 )
 from .models import (
-    ConnectionRequest, Family, Person, PersonStory, QuizAttempt, Tree, TreeGratitude, TreeMember, UserProfile,
+    ConnectionRequest, Family, Person, PersonPhoto, PersonStory, QuizAttempt, Tree, TreeGratitude, TreeMember, UserProfile,
 )
 from .tree import (
     attach_existing, can_change_person, can_delete_in_tree, can_edit_in_tree, can_edit_tree, can_view_tree,
@@ -716,6 +716,45 @@ def telegram_password_view(request):
 
 # ------------------------------------------------------------------- tree --
 
+def memory_counts(people):
+    """Mark each person with how many pictures and stories they have (n_photos,
+    n_stories) and return the tree's totals: how many people have a picture
+    and how many have a story."""
+    ids = list(people)
+    photo_n = dict(PersonPhoto.objects.filter(person_id__in=ids).values("person_id")
+                   .annotate(n=Count("id")).values_list("person_id", "n"))
+    story_n = dict(PersonStory.objects.filter(person_id__in=ids).values("person_id")
+                   .annotate(n=Count("id")).values_list("person_id", "n"))
+    with_photo = with_story = 0
+    for pid, p in people.items():
+        p.n_photos = photo_n.get(pid, 0) + (1 if p.photo else 0)
+        p.n_stories = story_n.get(pid, 0)
+        with_photo += bool(p.n_photos)
+        with_story += bool(p.n_stories)
+    return {"with_photo": with_photo, "with_story": with_story}
+
+
+MEMORY_MIN_PEOPLE = 4
+
+
+def memory_step(tree, people, levels, me_id):
+    """Once a tree has a few people, one suggestion in the «next step» card is
+    to write down a memory: about the eldest relative nobody has written about
+    yet, those who have passed away first — theirs are the stories that get lost."""
+    if len(people) < MEMORY_MIN_PEOPLE:
+        return None
+    candidates = [p for p in people.values() if not p.n_stories and p.id != me_id]
+    if not candidates:
+        return None
+    p = min(candidates, key=lambda q: (not q.death_year, levels.get(q.id, 0), q.id))
+    return {
+        "anchor": p.id, "relation": "xotira", "kind": "memory",
+        "title": f"{p.first_name} haqida bir xotira yozing",
+        "hint": "Bir voqea, odati yoki aytgan gapi — oila kitobiga ham kiradi",
+        "url": reverse("person_detail", args=[tree.url_key, p.id]) + "#yozish",
+    }
+
+
 @login_required
 def index_view(request, tree_key):
     """The tree map. Everyone who may see the tree gets the same board; only
@@ -727,6 +766,7 @@ def index_view(request, tree_key):
 
     root = tree.root_person
     levels, people, families = compute_levels(root)
+    memories = memory_counts(people)
     rows = group_people_by_level(people, levels)
     rows_list = [
         {"level": lvl, "label": level_label(lvl, root.full_name), "groups": sibling_groups(rows[lvl], families)}
@@ -750,7 +790,12 @@ def index_view(request, tree_key):
         # a few spare suggestions: the card hides the ones a person marked «kerak emas»
         steps, progress = next_steps(tree, people, families, levels, limit=7, me_id=me_id,
                                      own_branch=bool(me_id) and me_id != root.id)
+        memory = memory_step(tree, people, levels, me_id) if not tree.is_learning else None
+        if memory:
+            # second, so the next relative to add still leads the list
+            steps.insert(1, memory)
         if steps:
+            progress.update(memories)
             member_name = people[me_id].first_name if me_id and me_id != root.id else None
             guide = {"next_steps": steps, "next_progress": progress,
                      "next_intro": next_intro(progress["people"], member_name)}
@@ -768,8 +813,15 @@ def index_view(request, tree_key):
         from .collab_views import waiting_relatives
         waiting = [w for w in waiting_relatives(tree, people, families, me_id) if not w["invite"]]
 
+    # Just added someone from the map: open their card, where the photo and
+    # memory buttons are, so the new relative gets more than a name.
+    just_added = request.session.pop("just_added", None) if can_edit else None
+    if just_added not in people:
+        just_added = None
+
     return private_response(render(request, "shajara/tree.html", {
-        "tree": tree, "root": root, "rows": rows_list,
+        "tree": tree, "root": root, "rows": rows_list, "just_added": just_added,
+        "can_write": role is not None,
         "waiting": waiting[:3], "waiting_count": len(waiting), "welcome": welcome,
         "families_json": families_json_for(families),
         "can_edit": can_edit, "me_id": me_id if me_id != root.id else None, "is_owner": role == "owner",
@@ -1279,6 +1331,7 @@ def add_relative_view(request, tree_key):
                 nxt = follow_up(anchor, relation, fam.id if relation in ("farzand", "turmush") else None)
                 if nxt:
                     return redirect(f"{reverse('add_relative', args=[tree.url_key])}?{nxt[0]}")
+            request.session["just_added"] = new_person.id
             return redirect("index", tree_key=tree.url_key)
 
     intro_title, intro_lead = relation_intro(relation, anchor, my_person_id(request.user, tree))

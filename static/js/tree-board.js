@@ -816,6 +816,31 @@
     return sec;
   }
 
+  /* «3 ta surat» / «Xotira yozish»: what the person already has, or an
+     invitation to add the first one. A visitor who may not write sees only
+     what exists. */
+  var memBox = document.getElementById("pp-mem");
+  function fillMemories(el) {
+    if (!memBox) return;
+    var canWrite = !!memBox.dataset.canWrite;
+    var url = el.dataset.url;
+    var items = [
+      [document.getElementById("pp-mem-photo"), +(el.dataset.photos || 0), "ta surat", "Surat qo'shish", "#suratlar", "#suratlar"],
+      [document.getElementById("pp-mem-story"), +(el.dataset.stories || 0), "ta xotira", "Xotira yozish", "#hikoyalar", "#yozish"]
+    ];
+    var shown = 0;
+    items.forEach(function (it) {
+      var a = it[0], n = it[1];
+      if (!a) return;
+      a.hidden = !n && !canWrite;
+      a.classList.toggle("is-empty", !n);
+      a.querySelector("span").textContent = n ? n + " " + it[2] : it[3];
+      a.setAttribute("href", url + (n ? it[4] : it[5]));
+      if (!a.hidden) shown++;
+    });
+    memBox.hidden = !shown;
+  }
+
   function fillPanel(el) {
     avatarInto(ppAvatar, el, false);
     ppName.textContent = el.dataset.name;
@@ -826,6 +851,7 @@
     if (level) ppChips.appendChild(h("span", "pp-chip", level));
 
     ppOpen.setAttribute("href", el.dataset.url);
+    fillMemories(el);
 
     if (relations) {
       var slots = parentSlots(el.dataset.person);
@@ -1343,10 +1369,25 @@
   var legend = document.getElementById("map-legend");
   var legendBtn = document.getElementById("map-legend-btn");
   if (legend && legendBtn) {
-    legendBtn.addEventListener("click", function () {
-      var open = legend.hidden;
+    var setLegend = function (open) {
       legend.hidden = !open;
       legendBtn.setAttribute("aria-expanded", String(open));
+    };
+    legendBtn.addEventListener("click", function (e) {
+      e.stopPropagation();
+      setLegend(legend.hidden);
+    });
+    var legendClose = document.getElementById("map-legend-close");
+    if (legendClose) legendClose.addEventListener("click", function () {
+      setLegend(false);
+      legendBtn.focus();
+    });
+    // Like any popup: Esc or a tap anywhere outside closes it.
+    document.addEventListener("keydown", function (e) {
+      if (e.key === "Escape" && !legend.hidden) setLegend(false);
+    });
+    document.addEventListener("pointerdown", function (e) {
+      if (!legend.hidden && !legend.contains(e.target) && !legendBtn.contains(e.target)) setLegend(false);
     });
   }
 
@@ -1363,6 +1404,11 @@
   }
 
   layout();
+
+  // Someone was just added from the map: open their card, so «Surat qo'shish»
+  // and «Xotira yozish» are right there.
+  var justAdded = shell.dataset.justAdded && nodeById[shell.dataset.justAdded];
+  if (justAdded) setTimeout(function () { select(justAdded, true); }, 350);
   if (quick) quick.reselect();
   /* Came by the «＋ Qo'shish» tab (?qosh=1): open the user's own card, or the
      root, so the «add a relative» choices are right there. */

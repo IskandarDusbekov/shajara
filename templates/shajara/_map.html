@@ -4,7 +4,7 @@ The pan/zoom board, shared by the Xarita (editable) and Sof ko'rinish (read
 only) pages. Generation names live on each card rather than as row captions,
 because a caption would stay behind when a card is dragged away from it.
 {% endcomment %}
-<div class="map-shell" data-tree-key="{% firstof board_key tree.url_key %}"{% if clear_right %} data-clear-right="{{ clear_right }}"{% endif %}
+<div class="map-shell" data-tree-key="{% firstof board_key tree.url_key %}"{% if just_added %} data-just-added="{{ just_added }}"{% endif %}{% if clear_right %} data-clear-right="{{ clear_right }}"{% endif %}
      data-csrf="{{ csrf_token }}"
      {% if tree %}data-tree-name="{{ tree.name }}" data-record-url="{% url 'picture_record' tree.url_key %}"
      data-compiler="{% firstof tree.owner.get_full_name tree.owner.username %}" data-kind-label="{% if tree.is_learning %}TA‘LIMIY SHAJARA{% else %}OILAVIY SHAJARA{% endif %}"{% endif %}
@@ -38,6 +38,8 @@ because a caption would stay behind when a card is dragged away from it.
                      data-bio="{{ p.bio|truncatechars:240 }}"
                      {% if p.photo and tree %}data-photo="{% url 'person_avatar' tree.url_key p.id %}?v={{ p.updated_at|date:'U' }}"{% endif %}
                      {% if p.merged_count > 1 %}data-merged="{{ p.merged_count }}"{% endif %}
+                     {% if p.n_photos %}data-photos="{{ p.n_photos }}"{% endif %}
+                     {% if p.n_stories %}data-stories="{{ p.n_stories }}"{% endif %}
                      data-url="{% if p.detail_url %}{{ p.detail_url }}{% else %}{% url 'person_detail' tree.url_key p.id %}{% endif %}">
                   <span class="leaf-icon">
                     {% if p.id == root.id %}
@@ -51,6 +53,12 @@ because a caption would stay behind when a card is dragged away from it.
                   {% if me_id and p.id == me_id %}<span class="leaf-me">Siz</span>{% endif %}
                   <span class="leaf-name" title="{{ p.full_name }}">{{ p.full_name }}</span>
                   <span class="leaf-year">{% if p.display_year %}{{ p.display_year }}{% else %}?{% endif %}{% if p.death_year %} – {{ p.death_year }}{% endif %}</span>
+                  {% if p.n_photos or p.n_stories %}
+                  <span class="leaf-mem" title="{% if p.n_photos %}{{ p.n_photos }} ta surat{% endif %}{% if p.n_photos and p.n_stories %}, {% endif %}{% if p.n_stories %}{{ p.n_stories }} ta xotira{% endif %}">
+                    {% if p.n_photos %}<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 8h3l2-2.5h6L17 8h3v11H4z"/><circle cx="12" cy="13" r="3.2"/></svg>{% endif %}
+                    {% if p.n_stories %}<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 5.5A2.5 2.5 0 0 1 6.5 3H20v15H6.5A2.5 2.5 0 0 0 4 20.5z"/><path d="M8 8h8M8 12h5"/></svg>{% endif %}
+                  </span>
+                  {% endif %}
                 </div>
                 {% endfor %}
               </div>
@@ -148,7 +156,11 @@ because a caption would stay behind when a card is dragged away from it.
       {% for s in next_steps %}
       <div class="nc-row" data-step="{{ s.anchor }}-{{ s.relation }}"{% if forloop.counter > 3 %} hidden{% endif %}>
         <a class="nc-step{% if forloop.first %} is-primary{% endif %}" href="{{ s.url }}"{% if forloop.first %} data-tour="start-next"{% endif %}>
+          {% if s.kind == "memory" %}
+          <span class="nc-plus nc-plus-mem"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 20h4L19 9l-4-4L4 16z"/><path d="m13.5 6.5 4 4"/></svg></span>
+          {% else %}
           <span class="nc-plus"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M12 5v14M5 12h14"/></svg></span>
+          {% endif %}
           <span class="nc-txt"><b>{{ s.title }}</b><small>{{ s.hint }}</small></span>
         </a>
         <button type="button" class="nc-skip" title="Kerak emas — bu maslahatni boshqa ko'rsatmaslik" aria-label="Kerak emas: {{ s.title }}">
@@ -161,6 +173,12 @@ because a caption would stay behind when a card is dragged away from it.
       <span class="nc-dots">{% for on in next_progress.dots %}<i{% if on %} class="on"{% endif %}></i>{% endfor %}</span>
       {{ next_progress.people }} kishi · {{ next_progress.generations }}/{{ next_progress.goal }} avlod
     </p>
+    {% if next_progress.people >= 4 and not tree.is_learning %}
+    <p class="nc-progress nc-mem" title="Surat va xotiralar oila kitobiga kiradi">
+      <span>📷 {{ next_progress.with_photo }}/{{ next_progress.people }} suratli</span>
+      <span>📖 {{ next_progress.with_story }}/{{ next_progress.people }} xotirali</span>
+    </p>
+    {% endif %}
     {% else %}
     <p class="nc-kicker">Birga to'ldiramiz</p>
     <h2 class="nc-title">Har kim o'z oilasini qo'shsin</h2>
@@ -297,7 +315,10 @@ because a caption would stay behind when a card is dragged away from it.
     <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M9.5 9a2.5 2.5 0 1 1 3.5 2.3c-.8.4-1 .8-1 1.7M12 17h.01"/></svg>
   </button>
 
-  <div class="map-legend" id="map-legend" hidden>
+  <div class="map-legend" id="map-legend" role="dialog" aria-label="Belgilar izohi" hidden>
+    <button type="button" class="map-legend-close" id="map-legend-close" aria-label="Yopish">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M6 6l12 12M18 6L6 18"/></svg>
+    </button>
     <p class="map-legend-title">Belgilar</p>
     <span class="legend-row">
       <svg class="legend-ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M4 18h16"/><path d="m3 8 4.5 3.5L12 5l4.5 6.5L21 8l-1.6 7.5H4.6z"/></svg>
@@ -407,6 +428,19 @@ because a caption would stay behind when a card is dragged away from it.
       </div>
     </div>
     {% endif %}
+
+    {% comment %}Pictures and memories are what make a tree worth keeping, so they
+    are offered right on the card, not only on the person's own page.{% endcomment %}
+    <div class="pp-mem" id="pp-mem"{% if can_write %} data-can-write="1"{% endif %}>
+      <a class="pp-mem-btn" id="pp-mem-photo" href="#">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 8h3l2-2.5h6L17 8h3v11H4z"/><circle cx="12" cy="13" r="3.2"/></svg>
+        <span></span>
+      </a>
+      <a class="pp-mem-btn" id="pp-mem-story" href="#">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 20h4L19 9l-4-4L4 16z"/><path d="m13.5 6.5 4 4"/></svg>
+        <span></span>
+      </a>
+    </div>
 
     <div class="pp-actions">
       <a class="pp-btn{% if not can_edit %} pp-btn-primary{% endif %}" id="pp-open" href="#">

@@ -20,6 +20,11 @@
 <link rel="icon" type="image/svg+xml" href="{% static_v 'img/logo.svg' %}">
 <link rel="icon" type="image/png" sizes="32x32" href="{% static_v 'img/favicon-32.png' %}">
 <link rel="apple-touch-icon" href="{% static_v 'img/apple-touch-icon.png' %}">
+<link rel="manifest" href="{% url 'manifest' %}">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="e-Shajara">
+<meta name="apple-mobile-web-app-status-bar-style" content="default">
 <link rel="stylesheet" href="{% static_v 'css/style.css' %}">
 {% block theme_css %}<link rel="stylesheet" href="{% static_v 'css/app-light.css' %}">{% endblock %}
 <link rel="stylesheet" href="{% static_v 'css/platform.css' %}">
@@ -32,6 +37,31 @@
 {% if request.user.is_authenticated %}
 <script>window.SHAJARA_TOUR = {user: "{{ request.user.username|escapejs }}", page: "{{ request.resolver_match.url_name|default:''|escapejs }}", pending: {{ tour_pending|yesno:"true,false" }}, doneUrl: "{% url 'tour_done' %}", startUrl: "{% url 'my_trees' %}", csrf: "{{ csrf_token }}"};</script>
 <script src="{% static_v 'js/tour.js' %}"></script>
+{% endif %}
+{% if request.resolver_match.namespace != 'boshqaruv' %}
+{% comment %}«Install as an app»: offered once the person is signed in; install.js
+shows it only where the phone can really install (or explains how on iPhone).{% endcomment %}
+{% if request.user.is_authenticated %}
+<aside class="install-card" id="install-card" role="dialog" aria-labelledby="install-title" hidden>
+  <img class="install-ic" src="{% static_v 'img/icon-192.png' %}" alt="" width="48" height="48">
+  <div class="install-text">
+    <p class="install-title" id="install-title">e-Shajarani telefoningizga o'rnating</p>
+    <p class="install-lead" data-install-for="prompt">Bir bosishda ilova bo'ladi: bosh ekrandan ochiladi, brauzer kerak emas.</p>
+    <p class="install-lead" data-install-for="ios" hidden>Pastdagi <b class="install-share" aria-label="Ulashish">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 15V3"/><path d="m7 8 5-5 5 5"/><path d="M5 12v8h14v-8"/></svg></b>
+      tugmasini bosing, keyin <b>«Bosh ekranga qo'shish»</b>ni tanlang.</p>
+    <div class="install-actions">
+      <button type="button" class="install-go" id="install-go" data-install-for="prompt">O'rnatish</button>
+      <button type="button" class="install-go" id="install-ok" data-install-for="ios" hidden>Tushunarli</button>
+      <button type="button" class="install-no" id="install-no">Kerak emas</button>
+    </div>
+  </div>
+  <button type="button" class="install-x" id="install-x" aria-label="Keyinroq" title="Keyinroq">
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M6 6l12 12M18 6L6 18"/></svg>
+  </button>
+</aside>
+{% endif %}
+<script src="{% static_v 'js/install.js' %}"></script>
 {% endif %}
 </body>
 </html>

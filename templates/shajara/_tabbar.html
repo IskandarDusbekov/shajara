@@ -2,6 +2,11 @@
 {% if tree %}{% tree_role tree request.user as my_role %}{% endif %}
 <nav class="tabbar" id="tabbar" aria-label="Tezkor navigatsiya">
   {% if tree %}
+  {% comment %}Inside a tree there must still be a way out: «Bosh» leads back to all of one's trees.{% endcomment %}
+  <a class="tab" href="{% url 'my_trees' %}">
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="m3 10.5 9-7 9 7"/><path d="M5 9v11h14V9"/><path d="M10 20v-5h4v5"/></svg>
+    <span>Bosh</span>
+  </a>
   <a class="tab{% if page == 'index' %} is-current{% endif %}" href="{% url 'index' tree.url_key %}">
     <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M9 4 3 6v14l6-2 6 2 6-2V4l-6 2-6-2z"/><path d="M9 4v14M15 6v14"/></svg>
     <span>Xarita</span>
