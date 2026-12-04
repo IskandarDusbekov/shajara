@@ -1231,3 +1231,9 @@ html:not(.app-light) .pd-when { color: #e9c869; border-color: rgba(201,162,39,.3
 .pi-link { display: flex; gap: 8px; margin-top: 10px; }
 .pi-link input { flex: 1; min-width: 0; font: inherit; padding: 9px 12px; border: 1.5px solid var(--pf-line); border-radius: 10px; }
 .pi-steps { margin: 14px 0 0; padding-left: 20px; color: var(--pf-muted, #666); font-size: .92rem; line-height: 1.6; }
+
+/* «Siz shu oila shajarasidasiz» — a relative who joined and owns no tree */
+.mt-joined { margin: 14px 0 18px; border: 1.5px solid #bfe0cb; }
+.mt-joined-row { display: flex; align-items: center; gap: 14px; flex-wrap: wrap; }
+.mt-joined-row + .mt-joined-row { margin-top: 12px; padding-top: 12px; border-top: 1px solid var(--pf-line); }
+.mt-joined-main { flex: 1 1 220px; min-width: 0; }

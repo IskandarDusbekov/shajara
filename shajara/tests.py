@@ -518,7 +518,18 @@ class SharedTreeTests(TestCase):
         self.assertContains(self.client.get(accept), "Sobir Aliyev</b> sifatida qo'shilasiz")
         with mock.patch("shajara.messaging.send_one", return_value=("sent", "")) as sent:
             r = self.client.post(accept)
-        self.assertRedirects(r, person_url, fetch_redirect_response=False)
+        self.assertRedirects(r, reverse("index", args=[self.key]), fetch_redirect_response=False)
+        # one plain welcome on the map, only the first time; no «create your tree» guide
+        tree_page = self.client.get(reverse("index", args=[self.key]))
+        self.assertContains(tree_page, "Xush kelibsiz, Sobir!")
+        self.assertContains(tree_page, "Turmush o'rtog'ingizni")
+        self.assertNotContains(tree_page, "otasini qo'shing")             # the ancestors are the owner's part
+        self.assertNotContains(self.client.get(reverse("index", args=[self.key])), "Xush kelibsiz, Sobir!")
+        from .models import UserProfile
+        self.assertTrue(UserProfile.objects.get(user=self.relative).tour_done)
+        home = self.client.get(reverse("my_trees"))
+        self.assertContains(home, "Siz shu oila shajarasidasiz")
+        self.assertContains(self.client.get(person_url), "Bu sizning kartangiz")
         member = TreeMember.objects.get(tree=self.tree, user=self.relative)
         self.assertEqual(member.person, dad)
         self.assertEqual(member.role, "muharrir")

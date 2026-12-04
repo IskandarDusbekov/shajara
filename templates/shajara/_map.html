@@ -185,6 +185,36 @@ because a caption would stay behind when a card is dragged away from it.
   </button>
   {% endif %}
 
+  {% if welcome %}
+  <div class="jw-backdrop" id="joined-welcome" role="dialog" aria-modal="true" aria-labelledby="jw-title" data-tour-quiet>
+    <div class="jw-card">
+      <p class="jw-kicker">🌿 {{ tree.name }}</p>
+      <h2 class="jw-title" id="jw-title">Xush kelibsiz, {{ welcome.person.first_name }}!</h2>
+      <p class="jw-lead">Bu — oilangiz shajarasi: {{ welcome.people }} kishi, {{ welcome.generations }} avlod. Xaritada siz <b class="jw-me">Siz</b> belgisi bilan turibsiz. Yangi shajara ochish shart emas — hammasi shu yerda.</p>
+      <p class="jw-sub">Sizdan faqat uchta narsa:</p>
+      <ol class="jw-steps">
+        <li><b>Turmush o'rtog'ingizni</b> qo'shing</li>
+        <li><b>Farzandlaringizni</b> qo'shing (keyin nevaralarni)</li>
+        <li><b>Ularni ham taklif qiling</b> — har kim o'z oilasini o'zi qo'shadi</li>
+      </ol>
+      <div class="jw-actions">
+        {% if welcome.first_url %}<a class="jw-go" href="{{ welcome.first_url }}">Boshladik →</a>{% endif %}
+        <button type="button" class="jw-later" data-jw-close>{% if welcome.first_url %}Avval xaritani ko'raman{% else %}Tushunarli{% endif %}</button>
+      </div>
+      <p class="jw-foot">Chap tepadagi karta har doim keyingi qadamni ko'rsatib turadi.</p>
+    </div>
+  </div>
+  <script>
+  (function () {
+    var box = document.getElementById("joined-welcome");
+    function close() { box.remove(); }
+    box.querySelector("[data-jw-close]").addEventListener("click", close);
+    box.addEventListener("click", function (e) { if (e.target === box) close(); });
+    document.addEventListener("keydown", function (e) { if (e.key === "Escape" && document.body.contains(box)) close(); });
+  })();
+  </script>
+  {% endif %}
+
   <div class="map-hint" id="map-hint">
     <span>
       <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12h14"/><path d="m8 9-3 3 3 3M16 9l3 3-3 3"/></svg>

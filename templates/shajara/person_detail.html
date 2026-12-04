@@ -29,7 +29,9 @@
       </p>
     </div>
 
-    {% if card_holder %}
+    {% if is_me %}
+    <p class="pd-joined">✓ Bu sizning kartangiz. Pastdagi «Oilasi» bo'limidan turmush o'rtog'ingiz va farzandlaringizni qo'shing.</p>
+    {% elif card_holder %}
     <p class="pd-joined">✓ Shajarada o'zi bor: @{{ card_holder.username }}</p>
     {% endif %}
     {% if can_change or can_lock or can_delete or can_write or can_invite %}

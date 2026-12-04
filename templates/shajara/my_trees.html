@@ -129,6 +129,24 @@
   </header>
   <div class="mt-homiylik">{% homiylik_bar compact=True %}</div>
 
+  {% if not trees and shared_trees %}
+  {% comment %}Came by a relative's invite and has no tree of their own: the family's
+  tree is the place to be, not «Yangi».{% endcomment %}
+  <section class="pf-card mt-joined" aria-label="Siz qo'shilgan shajara">
+    {% for t in shared_trees|slice:":3" %}
+    <div class="mt-joined-row">
+      <div class="mt-joined-main">
+        <p class="pf-kicker">Siz shu oila shajarasidasiz</p>
+        <h2 class="pf-h2" style="margin:2px 0 4px;">{{ t.name }}</h2>
+        <p class="pf-help" style="margin:0;">{% if t.people %}{{ t.people }} kishi · {{ t.generations }} avlod · {% endif %}@{{ t.owner.username }} boshlagan</p>
+      </div>
+      <a class="pf-btn pf-btn-primary" href="{% url 'index' t.url_key %}">{% include "shajara/_icon.html" with name="map" %}Shajarani ochish</a>
+    </div>
+    {% endfor %}
+    <p class="pf-help" style="margin:10px 0 0;">O'z oilangizni — turmush o'rtog'ingiz, farzandlar, nevaralarni shu shajaraning ichiga qo'shing. Yangi shajara ochish shart emas.</p>
+  </section>
+  {% endif %}
+
   {% comment %}Like the stories row people know from their phones: one circle per
   tree, a tap opens its map. The full list with numbers is on the Profil page.{% endcomment %}
   <nav class="bs-stories" aria-label="Shajaralarim">

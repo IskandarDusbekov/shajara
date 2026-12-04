@@ -1,5 +1,6 @@
 """Tree traversal helpers: BFS leveling and linking two people together."""
 
+import re
 from collections import deque
 
 from django.db.models import Q
@@ -459,7 +460,7 @@ def my_person_id(user, tree, people=None):
     return pid if in_tree else None
 
 
-def next_steps(tree, people, families, levels, limit=3, me_id=None):
+def next_steps(tree, people, families, levels, limit=3, me_id=None, own_branch=False):
     """A short, ordered list of the relatives worth adding next, so nobody has
     to guess: the person's parents first, then siblings, spouse and children,
     then the grandparents. «The person» is whoever is looking — the root for
@@ -500,6 +501,26 @@ def next_steps(tree, people, families, levels, limit=3, me_id=None):
     has_children = any(p.child_family_id in {f.id for f in fams} for p in people.values())
     if not has_children:
         steps.append(step(root, "farzand", "Farzandlaringizni qo'shing", "Kelajak avlod ham shajaraning bir qismi."))
+
+    if own_branch:
+        # A relative who joined fills their own branch, downwards: spouse,
+        # children, then their grown children's families. The ancestors
+        # are the tree owner's part — advice about them only confuses.
+        from django.utils import timezone
+        this_year = timezone.localdate().year
+        own_ids = {f.id for f in fams}
+        for child in sorted((p for p in people.values() if p.child_family_id in own_ids), key=lambda p: p.first_name):
+            born = re.search(r"\d{4}", child.birth_year or "")
+            if born and this_year - int(born.group()) < 18:
+                continue
+            child_fams = {f.id for f in spouse_families(child)}
+            if not any(p.child_family_id in child_fams for p in people.values()):
+                steps.append(step(child, "farzand", f"{_own(child.first_name)} farzandlarini qo'shing",
+                                  "Nevaralaringiz ham shajarada bo'lsin."))
+        generations = (max(levels.values()) - min(levels.values()) + 1) if levels else 1
+        progress = {"people": len(people), "generations": generations, "goal": 7,
+                    "dots": [i < generations for i in range(7)]}
+        return steps[:limit], progress
 
     for pid, label in ((father_id, "ota"), (mother_id, "ona")):
         person = people.get(pid) if pid else None

@@ -178,11 +178,14 @@ def invite_accept_view(request, token):
                          detail=f"{tree.name} — {invite.get_role_display()}")
             card = _bind_to_card(tree, invite, request.user)
             _tell_inviter(request, invite, card)
-            if card:
-                messages.success(request, f"Xush kelibsiz, {card.first_name}! Siz xaritada o'z kartangizdasiz. "
-                                          "Endi farzandlaringiz, nevaralaringiz va turmush o'rtog'ingizni qo'shing.")
-                return redirect("person_detail", tree_key=tree.url_key, pk=card.pk)
-            messages.success(request, f"Siz «{tree.name}» shajarasiga qo'shildingiz.")
+            # Someone who came to a relative's tree is not starting their own:
+            # the «create your first tree» guide would only lead them astray.
+            from .models import UserProfile
+            UserProfile.objects.update_or_create(user=request.user, defaults={"tour_done": True})
+            # One clear welcome on the map, once (see index_view).
+            request.session["joined_welcome"] = tree.url_key
+            if not card:
+                messages.success(request, f"Siz «{tree.name}» shajarasiga qo'shildingiz.")
         return redirect("index", tree_key=tree.url_key)
 
     return render(request, "shajara/invite.html", context)

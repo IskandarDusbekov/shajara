@@ -735,11 +735,20 @@ def index_view(request, tree_key):
         ]}
     elif can_edit:
         # a few spare suggestions: the card hides the ones a person marked «kerak emas»
-        steps, progress = next_steps(tree, people, families, levels, limit=7, me_id=me_id)
+        steps, progress = next_steps(tree, people, families, levels, limit=7, me_id=me_id,
+                                     own_branch=bool(me_id) and me_id != root.id)
         if steps:
             member_name = people[me_id].first_name if me_id and me_id != root.id else None
             guide = {"next_steps": steps, "next_progress": progress,
                      "next_intro": next_intro(progress["people"], member_name)}
+
+    welcome = None
+    if request.session.get("joined_welcome") == tree.url_key and me_id and me_id != root.id:
+        del request.session["joined_welcome"]
+        steps = guide.get("next_steps") or []
+        welcome = {"person": people[me_id], "people": len(people),
+                   "generations": (max(levels.values()) - min(levels.values()) + 1) if levels else 1,
+                   "first_url": steps[0]["url"] if steps else ""}
 
     waiting = []
     if can_edit and not tree.is_learning and not guide.get("whoami"):
@@ -748,7 +757,7 @@ def index_view(request, tree_key):
 
     return private_response(render(request, "shajara/tree.html", {
         "tree": tree, "root": root, "rows": rows_list,
-        "waiting": waiting[:3], "waiting_count": len(waiting),
+        "waiting": waiting[:3], "waiting_count": len(waiting), "welcome": welcome,
         "families_json": families_json_for(families),
         "can_edit": can_edit, "me_id": me_id if me_id != root.id else None, "is_owner": role == "owner",
         "saved_layout": tree.layout or {},
@@ -933,11 +942,13 @@ def person_detail_view(request, tree_key, pk):
     lvl = levels.get(pk, 0)
     from .collab_views import _card_holder
     holder = _card_holder(tree, person) if role is not None else None
+    is_me = holder is not None and holder.pk == request.user.pk
     return private_response(render(request, "shajara/person_detail.html", {
-        "card_holder": holder,
+        "card_holder": holder, "is_me": is_me,
         "can_invite": can_edit_tree(request.user, tree) and holder is None and not person.death_year,
         "tree": tree, "root": tree.root_person, "person": person,
-        "person_level": level_label(lvl, tree.root_person.full_name) if pk != tree.root_person_id else "Bosh shaxs",
+        "person_level": "Bu siz" if is_me else (
+            level_label(lvl, tree.root_person.full_name) if pk != tree.root_person_id else "Bosh shaxs"),
         "can_edit": can_edit,
         "can_change": can_change_person(request.user, tree, person),
         "can_lock": role == "owner",
