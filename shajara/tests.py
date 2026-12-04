@@ -3713,3 +3713,152 @@ class AppInstallTests(TestCase):
         self.assertContains(page, "ilovachi")
         self.assertContains(page, "iPhone / iPad")
         self.assertEqual(page.context["stats"]["ios"], 1)
+
+
+class ClassAlbumTests(TestCase):
+    """Sinfdoshlar albomi: making one, the wall, personal invites, memories, privacy."""
+
+    def setUp(self):
+        import tempfile
+        self._media = tempfile.TemporaryDirectory(ignore_cleanup_errors=True)   # Windows: a served file may still be open
+        self._override = override_settings(MEDIA_ROOT=self._media.name)
+        self._override.enable()
+        self.owner = User.objects.create_user("albom_owner", password="pw-12345678", first_name="Jasur")
+        self.friend = User.objects.create_user("albom_friend", password="pw-12345678", first_name="Dilnoza")
+        self.stranger = User.objects.create_user("albom_stranger", password="pw-12345678")
+
+    def tearDown(self):
+        self._override.disable()
+        self._media.cleanup()
+
+    def picture(self):
+        from io import BytesIO
+        from django.core.files.uploadedfile import SimpleUploadedFile
+        from PIL import Image
+        buf = BytesIO()
+        Image.new("RGB", (300, 300), "#a08060").save(buf, format="PNG")
+        return SimpleUploadedFile("p.png", buf.getvalue(), content_type="image/png")
+
+    def make_album(self):
+        from .models import Album
+        self.client.force_login(self.owner)
+        r = self.client.post(reverse("album_create"), {"school": "21-maktab", "class_name": "11-B", "grad_year": "2008",
+                                                       "city": "Samarqand", "my_name": "Aliyev Jasur", "i_am": "sinfdosh",
+                                                       "cover": self.picture()})
+        album = Album.objects.get()
+        self.assertRedirects(r, reverse("album", args=[album.key]) + "#sinfdoshlar", fetch_redirect_response=False)
+        return album
+
+    def test_create_add_names_and_teacher(self):
+        album = self.make_album()
+        self.assertTrue(album.cover)
+        me = album.cards.get()
+        self.assertEqual((me.user, me.name, me.is_teacher), (self.owner, "Aliyev Jasur", False))
+        self.client.post(reverse("album_add", args=[album.key]),
+                         {"names": "1. Karimova Dilnoza\n2) Rahimov Sardor\n\nkarimova dilnoza\n"})
+        self.assertEqual(sorted(album.cards.values_list("name", flat=True)),
+                         ["Aliyev Jasur", "Karimova Dilnoza", "Rahimov Sardor"])   # numbering and duplicates dropped
+        self.client.post(reverse("album_add", args=[album.key]), {"kind": "ustoz", "name": "Xolida opa", "subject": "Sinf rahbari"})
+        teacher = album.cards.get(is_teacher=True)
+        self.assertEqual(teacher.subject, "Sinf rahbari")
+        r = self.client.get(reverse("album", args=[album.key]))
+        self.assertContains(r, "Karimova Dilnoza")
+        self.assertContains(r, "Xolida opa")
+        self.assertContains(r, "t.me/share/url")                    # each waiting card can be sent on Telegram
+        self.assertContains(r, reverse("album_invite", args=[album.cards.get(name="Rahimov Sardor").invite_token]))
+        self.assertEqual(r["Cache-Control"].split(",")[0], "no-store")
+
+    def test_first_name_skips_surname(self):
+        from .models import AlbumMember
+        self.assertEqual(AlbumMember(name="Karimova Dilnoza").first_name, "Dilnoza")
+        self.assertEqual(AlbumMember(name="Dilnoza Karimova").first_name, "Dilnoza")
+        self.assertEqual(AlbumMember(name="Sardor").first_name, "Sardor")
+
+    def test_album_is_private(self):
+        album = self.make_album()
+        self.client.force_login(self.stranger)
+        self.assertEqual(self.client.get(reverse("album", args=[album.key])).status_code, 404)
+        self.assertEqual(self.client.get(reverse("album_picture", args=[album.key, "cover", 0])).status_code, 404)
+        self.assertEqual(self.client.post(reverse("album_add", args=[album.key]), {"names": "Yot"}).status_code, 404)
+        self.client.logout()
+        self.assertEqual(self.client.get(reverse("album_picture", args=[album.key, "cover", 0])).status_code, 404)
+        self.client.force_login(self.owner)
+        self.assertEqual(self.client.get(reverse("album_picture", args=[album.key, "cover", 0])).status_code, 200)
+
+    def test_personal_invite_joins_that_card(self):
+        album = self.make_album()
+        self.client.post(reverse("album_add", args=[album.key]), {"names": "Karimova Dilnoza"})
+        card = album.cards.get(name="Karimova Dilnoza")
+        # a classmate puts up her old picture before she comes
+        self.client.post(reverse("album_card", args=[album.key, card.pk]), {"name": card.name, "then_photo": self.picture()})
+        card.refresh_from_db()
+        self.assertTrue(card.then_photo)
+        invite = reverse("album_invite", args=[card.invite_token])
+
+        self.client.logout()
+        r = self.client.get(invite)
+        self.assertContains(r, "Dilnoza, sizni sinfdoshlaringiz kutmoqda")
+        self.assertContains(r, 'property="og:image"')
+        self.assertEqual(self.client.get(reverse("album_invite_picture", args=[card.invite_token, "then"])).status_code, 200)
+        self.assertEqual(self.client.get(reverse("album_invite_picture", args=[card.invite_token, "now"])).status_code, 404)
+
+        self.client.force_login(self.friend)
+        r = self.client.post(invite)
+        card.refresh_from_db()
+        self.assertEqual(card.user, self.friend)
+        self.assertRedirects(r, reverse("album_card", args=[album.key, card.pk]), fetch_redirect_response=False)
+        self.assertEqual(self.client.get(reverse("album", args=[album.key])).status_code, 200)
+
+        # now it is hers: another classmate cannot change it, and the link is spent
+        self.client.force_login(self.stranger)
+        self.assertContains(self.client.get(invite), "allaqachon ishlatilgan")
+        self.client.post(reverse("album_join", args=[album.join_token]), {"name": "Rahimov Sardor"})
+        r = self.client.post(reverse("album_card", args=[album.key, card.pk]), {"name": "Boshqa"})
+        self.assertEqual(r.status_code, 403)
+
+    def test_class_link_adds_new_card(self):
+        album = self.make_album()
+        self.client.force_login(self.friend)
+        self.client.post(reverse("album_join", args=[album.join_token]), {"name": "Yusupova Malika"})
+        self.assertTrue(album.cards.filter(name="Yusupova Malika", user=self.friend).exists())
+        # joining again only opens the album
+        r = self.client.get(reverse("album_join", args=[album.join_token]))
+        self.assertRedirects(r, reverse("album", args=[album.key]), fetch_redirect_response=False)
+        self.assertEqual(album.cards.count(), 2)
+
+    def test_memory_remember_and_thanks(self):
+        from .models import AlbumMemory
+        album = self.make_album()
+        self.client.post(reverse("album_add", args=[album.key]), {"names": "Rahimov Sardor"})
+        sardor = album.cards.get(name="Rahimov Sardor")
+        self.client.post(reverse("album_memory_add", args=[album.key]),
+                         {"title": "Bitiruv", "text": "Esingizdami...", "tagged": [str(sardor.pk)], "photo": self.picture()})
+        memory = AlbumMemory.objects.get()
+        self.assertEqual(list(memory.tagged.all()), [sardor])
+        self.assertTrue(memory.photo)
+        url = reverse("album_remember", args=[album.key, memory.pk])
+        self.assertEqual(self.client.post(url).json(), {"on": True, "count": 1})
+        self.assertEqual(self.client.post(url).json(), {"on": False, "count": 0})
+
+        self.client.post(reverse("album_add", args=[album.key]), {"kind": "ustoz", "name": "Xolida opa"})
+        teacher = album.cards.get(is_teacher=True)
+        self.client.post(reverse("album_thanks", args=[album.key, teacher.pk]), {"text": "Rahmat, ustoz!"})
+        self.assertContains(self.client.get(reverse("album_card", args=[album.key, teacher.pk])), "Rahmat, ustoz!")
+
+        # only the author (or the album's maker) deletes a memory
+        self.client.force_login(self.stranger)
+        self.assertEqual(self.client.post(reverse("album_memory_delete", args=[album.key, memory.pk])).status_code, 404)
+        self.client.force_login(self.owner)
+        self.client.post(reverse("album_memory_delete", args=[album.key, memory.pk]))
+        self.assertFalse(AlbumMemory.objects.exists())
+
+    def test_delete_album_needs_class_name(self):
+        from .models import Album
+        album = self.make_album()
+        url = reverse("album_settings", args=[album.key])
+        self.client.post(url, {"action": "delete", "confirm": "xato"})
+        self.assertTrue(Album.objects.exists())
+        self.client.post(url, {"action": "delete", "confirm": "11-B"})
+        self.assertFalse(Album.objects.exists())
+        self.client.force_login(self.friend)
+        self.assertEqual(self.client.get(reverse("albums")).status_code, 200)

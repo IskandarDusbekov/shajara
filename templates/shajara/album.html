@@ -1,0 +1,190 @@
+{% extends "shajara/base.html" %}
+{% load assets %}
+{% block title %}{{ album.title }} — Sinfdoshlar albomi{% endblock %}
+{% block extra_head %}<link rel="stylesheet" href="{% static_v 'css/album.css' %}">{% endblock %}
+{% block body %}
+{% include "shajara/_header.html" %}
+<main class="pf-shell al-shell" data-album="{{ album.key }}">
+  {% csrf_token %}
+  {% for message in messages %}
+  <div class="pf-alert{% if message.tags == 'success' %} pf-alert-good{% elif message.tags == 'error' %} pf-alert-bad{% endif %}">{{ message }}</div>
+  {% endfor %}
+
+  {# ---------------------------------------------------------------- cover #}
+  <section class="al-hero{% if album.cover %} has-cover{% endif %}">
+    {% if album.cover %}<img class="al-hero-pic" src="{% url 'album_picture' album.key 'cover' 0 %}?v={{ album.cover.name|slice:'-12:' }}" alt="{{ album.title }} sinf surati">{% endif %}
+    <div class="al-hero-shade"></div>
+    <div class="al-hero-text">
+      <a class="al-back al-back-light" href="{% url 'albums' %}">← Albomlar</a>
+      <p class="al-hero-year">{{ album.grad_year }}</p>
+      <h1 class="al-hero-title">{{ album.school }} · {{ album.class_name }}</h1>
+      <p class="al-hero-sub">{{ album.subtitle }}{% if album.city %} · {{ album.city }}{% endif %}{% if album.years_since %} · <b>{{ album.years_since }} yil</b> o'tdi{% endif %}</p>
+      <div class="al-progress" aria-label="{{ joined }} / {{ classmates|length }} sinfdosh qo'shildi">
+        <div class="al-progress-bar"><i style="width: {% widthratio joined classmates|length|default:1 100 %}%"></i></div>
+        <span><b>{{ joined }}</b> / {{ classmates|length }} sinfdosh shu yerda</span>
+      </div>
+    </div>
+    {% if is_owner %}<a class="al-hero-settings" href="{% url 'album_settings' album.key %}" aria-label="Albom sozlamalari" title="Sozlamalar">{% include "shajara/_icon.html" with name="settings" %}</a>{% endif %}
+  </section>
+
+  <nav class="al-tabs" aria-label="Albom bo'limlari">
+    <a href="#sinfdoshlar">Sinfdoshlar <small>{{ classmates|length }}</small></a>
+    <a href="#ustozlar">Ustozlar <small>{{ teachers|length }}</small></a>
+    <a href="#xotiralar">Xotiralar <small>{{ memories|length }}</small></a>
+  </nav>
+
+  {# ----------------------------------------------------------- classmates #}
+  <section class="al-section" id="sinfdoshlar">
+    <header class="al-section-head">
+      <h2>Sinfdoshlar</h2>
+      <p>Suratga bossangiz — «o'shanda» va «hozir» almashadi.</p>
+    </header>
+
+    <div class="al-wall">
+      {% for c in classmates %}
+      <article class="al-face{% if not c.user_id %} is-waiting{% endif %}{% if me and c.pk == me.pk %} is-me{% endif %}" id="karta-{{ c.pk }}" style="--i: {{ forloop.counter0 }}">
+        <button class="al-face-pic{% if c.then_photo and c.now_photo %} can-flip{% endif %}" type="button" {% if not c.then_photo or not c.now_photo %}tabindex="-1"{% endif %} aria-label="{{ c.name }}: o'shanda va hozir">
+          {% if c.then_photo %}<img class="is-then" src="{% url 'album_picture' album.key 'then' c.pk %}?v={{ c.then_photo.name|slice:'-12:' }}" alt="{{ c.name }} — o'shanda" loading="lazy">{% endif %}
+          {% if c.now_photo %}<img class="is-now" src="{% url 'album_picture' album.key 'now' c.pk %}?v={{ c.now_photo.name|slice:'-12:' }}" alt="{{ c.name }} — hozir" loading="lazy">{% endif %}
+          {% if not c.then_photo and not c.now_photo %}<span class="al-face-initial">{{ c.name|slice:":1"|upper }}</span>{% endif %}
+          {% if c.then_photo and c.now_photo %}<span class="al-face-badge" data-then="{{ album.grad_year }}" data-now="Hozir">{{ album.grad_year }}</span>{% endif %}
+        </button>
+        <div class="al-face-text">
+          <b>{{ c.name }}{% if me and c.pk == me.pk %} <small>(siz)</small>{% endif %}</b>
+          {% if c.about %}<small>{{ c.about }}</small>{% elif not c.user_id %}<small class="al-wait">Hali kelmadi</small>{% endif %}
+        </div>
+        {% if not c.user_id %}
+        <div class="al-face-invite">
+          <a class="al-mini al-mini-tg" href="{{ c.share_tg }}" target="_blank" rel="noopener">{% include "shajara/_tg_icon.html" %}Chaqirish</a>
+          <button class="al-mini" type="button" data-copy="{{ c.invite_url }}" aria-label="{{ c.first_name }} uchun havolani nusxalash">{% include "shajara/_icon.html" with name="copy" %}</button>
+        </div>
+        {% endif %}
+        {% if c.user_id == request.user.id or is_owner or not c.user_id %}
+        <a class="al-face-edit" href="{% url 'album_card' album.key c.pk %}" aria-label="{{ c.name }} kartochkasini ochish">{% include "shajara/_icon.html" with name="edit" %}</a>
+        {% endif %}
+      </article>
+      {% endfor %}
+    </div>
+
+    {% if can_add %}
+    <details class="pf-card al-add"{% if classmates|length < 3 %} open{% endif %}>
+      <summary>{% include "shajara/_icon.html" with name="plus" %}Sinfdoshlarni qo'shish</summary>
+      <form method="post" action="{% url 'album_add' album.key %}">
+        {% csrf_token %}
+        <label class="al-field"><span>Har qatorga bitta ism — jurnaldagidek</span>
+          <textarea class="pf-input" name="names" rows="6" placeholder="Aliyev Jasur&#10;Karimova Dilnoza&#10;Rahimov Sardor"></textarea>
+        </label>
+        <button class="pf-btn pf-btn-primary" type="submit">Qo'shish</button>
+      </form>
+    </details>
+    {% endif %}
+
+    <div class="pf-card al-classlink">
+      <div>
+        <b>Butun sinf uchun bitta havola</b>
+        <small>Sinf guruhiga tashlang — ro'yxatda yo'qlar ham o'zi qo'shiladi.</small>
+      </div>
+      <div class="al-classlink-btns">
+        <a class="pf-btn pf-btn-primary" href="{{ class_tg }}" target="_blank" rel="noopener">{% include "shajara/_tg_icon.html" %}Telegram</a>
+        <button class="pf-btn" type="button" data-copy="{{ class_url }}">{% include "shajara/_icon.html" with name="copy" %}Nusxalash</button>
+      </div>
+    </div>
+  </section>
+
+  {# ------------------------------------------------------------- teachers #}
+  <section class="al-section" id="ustozlar">
+    <header class="al-section-head">
+      <h2>Ustozlar</h2>
+      <p>Bir og'iz rahmat — yillar o'tib ham qadrli.</p>
+    </header>
+    {% if teachers %}
+    <div class="al-teachers">
+      {% for t in teachers %}
+      <a class="al-teacher" href="{% url 'album_card' album.key t.pk %}" id="karta-{{ t.pk }}">
+        <span class="al-teacher-pic">{% if t.then_photo %}<img src="{% url 'album_picture' album.key 'then' t.pk %}?v={{ t.then_photo.name|slice:'-12:' }}" alt="" loading="lazy">{% elif t.now_photo %}<img src="{% url 'album_picture' album.key 'now' t.pk %}?v={{ t.now_photo.name|slice:'-12:' }}" alt="" loading="lazy">{% else %}{% include "shajara/_icon.html" with name="teacher" %}{% endif %}</span>
+        <span class="al-teacher-text">
+          <b>{{ t.name }}</b>
+          {% if t.subject %}<small>{{ t.subject }}</small>{% endif %}
+          <span class="al-thanks-btn">🌷 Ustozimga rahmat{% if t.n_thanks %} · {{ t.n_thanks }}{% endif %}</span>
+        </span>
+      </a>
+      {% endfor %}
+    </div>
+    {% else %}
+    <p class="al-empty">Sinf rahbaringizdan boshlang — ismini va fanini yozing.</p>
+    {% endif %}
+    {% if can_add %}
+    <details class="pf-card al-add"{% if not teachers %} open{% endif %}>
+      <summary>{% include "shajara/_icon.html" with name="plus" %}Ustoz qo'shish</summary>
+      <form method="post" action="{% url 'album_add' album.key %}" class="al-row al-row-end">
+        {% csrf_token %}
+        <input type="hidden" name="kind" value="ustoz">
+        <label class="al-field"><span>Ism-sharifi</span><input class="pf-input" name="name" maxlength="120" placeholder="Masalan: Xolida opa Rasulova" required></label>
+        <label class="al-field"><span>Fani</span><input class="pf-input" name="subject" maxlength="80" placeholder="Sinf rahbari, Matematika"></label>
+        <button class="pf-btn pf-btn-primary" type="submit">Qo'shish</button>
+      </form>
+    </details>
+    {% endif %}
+  </section>
+
+  {# ------------------------------------------------------------- memories #}
+  <section class="al-section" id="xotiralar">
+    <header class="al-section-head">
+      <h2>Xotiralar</h2>
+      <p>«Esingizdami...?» — kim qayerga qochgan, qaysi o'qituvchi nima degan.</p>
+    </header>
+
+    <details class="pf-card al-add al-compose"{% if not memories %} open{% endif %}>
+      <summary>{% include "shajara/_icon.html" with name="edit" %}Xotira yozish</summary>
+      <form method="post" action="{% url 'album_memory_add' album.key %}" enctype="multipart/form-data">
+        {% csrf_token %}
+        <div class="al-row">
+          <label class="al-field"><span>Sarlavha <small>(ixtiyoriy)</small></span><input class="pf-input" name="title" maxlength="120" placeholder="Bitiruv kechasi"></label>
+          <label class="al-field"><span>Qachon <small>(ixtiyoriy)</small></span><input class="pf-input" name="when" maxlength="60" placeholder="9-sinf, bahor"></label>
+        </div>
+        <label class="al-field"><span>Xotira</span>
+          <textarea class="pf-input" name="text" rows="4" required placeholder="Esingizdami, fizika darsida..."></textarea>
+        </label>
+        {% if classmates or teachers %}
+        <fieldset class="al-tagpick">
+          <legend>Kimlar bor edi? <small>— belgilang, ular ham ko'radi</small></legend>
+          {% for c in classmates %}{% if not me or c.pk != me.pk %}<label><input type="checkbox" name="tagged" value="{{ c.pk }}"><span>{{ c.first_name }}</span></label>{% endif %}{% endfor %}
+          {% for t in teachers %}<label><input type="checkbox" name="tagged" value="{{ t.pk }}"><span>{{ t.name }}</span></label>{% endfor %}
+        </fieldset>
+        {% endif %}
+        <label class="al-field al-file"><span>Surat <small>(ixtiyoriy)</small></span><input type="file" name="photo" accept="image/*"></label>
+        <button class="pf-btn pf-btn-primary" type="submit">Saqlash</button>
+      </form>
+    </details>
+
+    <div class="al-feed">
+      {% for m in memories %}
+      <article class="pf-card al-memory" id="xotira-{{ m.pk }}">
+        <header class="al-memory-head">
+          <span class="al-avatar">{% if m.author_card and m.author_card.now_photo %}<img src="{% url 'album_picture' album.key 'now' m.author_card.pk %}?v={{ m.author_card.now_photo.name|slice:'-12:' }}" alt="" loading="lazy">{% elif m.author_card and m.author_card.then_photo %}<img src="{% url 'album_picture' album.key 'then' m.author_card.pk %}?v={{ m.author_card.then_photo.name|slice:'-12:' }}" alt="" loading="lazy">{% else %}{{ m.author_card.name|default:m.author.username|slice:":1"|upper }}{% endif %}</span>
+          <span><b>{{ m.author_card.name|default:m.author.get_full_name|default:m.author.username }}</b><small>{% if m.when %}{{ m.when }} · {% endif %}{{ m.created_at|date:"j.m.Y" }}</small></span>
+        </header>
+        {% if m.title %}<h3>{{ m.title }}</h3>{% endif %}
+        <p class="al-memory-text">{{ m.text|linebreaksbr }}</p>
+        {% if m.photo %}<img class="al-memory-pic" src="{% url 'album_picture' album.key 'memory' m.pk %}?v={{ m.photo.name|slice:'-12:' }}" alt="{{ m.title|default:'Xotira surati' }}" loading="lazy">{% endif %}
+        {% if m.tagged.all %}<p class="al-tags">{% for t in m.tagged.all %}<a href="#karta-{{ t.pk }}">{{ t.first_name }}</a>{% endfor %}</p>{% endif %}
+        <footer class="al-memory-foot">
+          <button class="al-remember{% if m.mine %} is-on{% endif %}" type="button" data-url="{% url 'album_remember' album.key m.pk %}" aria-pressed="{% if m.mine %}true{% else %}false{% endif %}">
+            <span class="al-remember-ic">✋</span> Esimda! <b>{{ m.n_remember }}</b>
+          </button>
+          {% if m.author_id == request.user.id or is_owner %}
+          <form method="post" action="{% url 'album_memory_delete' album.key m.pk %}" onsubmit="return confirm('Xotira o\'chirilsinmi?')">
+            {% csrf_token %}<button class="al-link-btn" type="submit">O'chirish</button>
+          </form>
+          {% endif %}
+        </footer>
+      </article>
+      {% empty %}
+      <p class="al-empty">Birinchi xotirani siz yozing — qolganlar ortidan keladi.</p>
+      {% endfor %}
+    </div>
+  </section>
+</main>
+<div class="al-toast" role="status" aria-live="polite" hidden></div>
+<script src="{% static_v 'js/album.js' %}" defer></script>
+{% endblock %}

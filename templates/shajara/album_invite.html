@@ -1,0 +1,65 @@
+{% extends "shajara/base.html" %}
+{% load assets %}
+{% block title %}{% if card %}{{ card.first_name }}, sizni sinfdoshlaringiz kutmoqda{% else %}{{ album.title }}{% endif %} — e-Shajara{% endblock %}
+{% block extra_head %}
+<link rel="stylesheet" href="{% static_v 'css/album.css' %}">
+<meta name="description" content="{{ album.title }} — {{ album.subtitle }}. {{ joined }} sinfdosh allaqachon albomda.">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="e-Shajara">
+<meta property="og:title" content="{% if card %}{{ card.first_name }}, sizni {{ album.class_name }} sinfdoshlaringiz kutmoqda!{% else %}{{ album.title }} — sinfdoshlar albomi{% endif %}">
+<meta property="og:description" content="{{ album.school }}, {{ album.grad_year }}-yil bitiruvchilari. {{ joined }} kishi allaqachon shu yerda.">
+<meta property="og:url" content="{{ request.build_absolute_uri }}">
+{% if picture %}<meta property="og:image" content="{{ request.scheme }}://{{ request.get_host }}{{ picture }}">{% endif %}
+{% endblock %}
+{% block body %}
+<main class="pf-center al-invite">
+  <div class="pf-card al-invite-card">
+    <a href="{% if request.user.is_authenticated %}{% url 'my_trees' %}{% else %}{% url 'landing' %}{% endif %}" class="pf-kicker al-invite-brand">e-Shajara · Sinfdoshlar albomi</a>
+
+    {% if picture %}
+    <div class="al-invite-pic{% if card and card.then_photo %} is-face{% endif %}"><img src="{{ picture }}" alt="" width="600" height="400"></div>
+    {% else %}
+    <div class="al-invite-year">{{ album.grad_year }}</div>
+    {% endif %}
+
+    {% if taken %}
+      <h1 class="pf-h1">Bu taklif allaqachon ishlatilgan</h1>
+      <p class="al-intro-lead">«{{ card.name }}» kartochkasiga boshqa hisob ulangan. Agar bu siz bo'lsangiz — o'sha hisob bilan kiring, aks holda albom muallifidan butun sinf havolasini so'rang.</p>
+      <div class="pf-actions"><a class="pf-btn" href="{% url 'my_trees' %}">Bosh sahifa</a></div>
+    {% else %}
+      {% if card %}
+      <h1 class="pf-h1">{{ card.first_name }}, sizni sinfdoshlaringiz kutmoqda!</h1>
+      {% else %}
+      <h1 class="pf-h1">{{ album.school }} · {{ album.class_name }}</h1>
+      {% endif %}
+      <p class="al-invite-sub">{{ album.school }} · {{ album.class_name }} · {{ album.grad_year }}-yil bitiruvchilari{% if album.city %} · {{ album.city }}{% endif %}</p>
+      <div class="al-progress al-progress-dark" aria-label="{{ joined }} / {{ total }} sinfdosh qo'shildi">
+        <div class="al-progress-bar"><i style="width: {% widthratio joined total|default:1 100 %}%"></i></div>
+        <span><b>{{ joined }}</b> / {{ total }} sinfdosh allaqachon shu yerda</span>
+      </div>
+      <p class="al-intro-lead">«O'shanda» va «hozir» suratlari, ustozlarga rahmat va maktab xotiralari — bir joyda.</p>
+
+      {% if request.user.is_authenticated %}
+      <form method="post" class="al-join">
+        {% csrf_token %}
+        {% if not card %}
+        <label class="al-field"><span>Ismingiz (maktabdagidek)</span><input class="pf-input" name="name" value="{{ suggest_name }}" maxlength="120" required></label>
+        {% endif %}
+        <button class="pf-btn pf-btn-primary pf-btn-lg" type="submit">{% include "shajara/_icon.html" with name="check" %}{% if card %}Ha, bu menman — qo'shilish{% else %}Albomga qo'shilish{% endif %}</button>
+        <p class="pf-help">Siz @{{ request.user.username }} sifatida qo'shilasiz.</p>
+      </form>
+      {% elif tg_join %}
+      <div class="pf-actions">
+        <a class="pf-btn pf-btn-primary pf-btn-lg" href="{% url 'telegram_start' %}?next={{ request.path|urlencode }}">{% include "shajara/_tg_icon.html" %}Telegram orqali qo'shilish</a>
+      </div>
+      <p class="pf-help">Parol bilan: <a href="{% url 'login' %}?next={{ request.path|urlencode }}">kirish</a> · <a href="{% url 'register' %}?usul=parol&next={{ request.path|urlencode }}">ro'yxatdan o'tish</a></p>
+      {% else %}
+      <div class="pf-actions">
+        <a class="pf-btn pf-btn-primary" href="{% url 'register' %}?next={{ request.path|urlencode }}">{% include "shajara/_icon.html" with name="plus" %}Ro'yxatdan o'tib qo'shilish</a>
+        <a class="pf-btn" href="{% url 'login' %}?next={{ request.path|urlencode }}">Hisobim bor — kirish</a>
+      </div>
+      {% endif %}
+    {% endif %}
+  </div>
+</main>
+{% endblock %}

@@ -1,0 +1,34 @@
+{% extends "shajara/base.html" %}
+{% load assets %}
+{% block title %}Sinfdoshlar albomi — e-Shajara{% endblock %}
+{% block extra_head %}<link rel="stylesheet" href="{% static_v 'css/album.css' %}">{% endblock %}
+{% block body %}
+{% include "shajara/_header.html" %}
+<main class="pf-shell al-shell">
+  {% for message in messages %}
+  <div class="pf-alert{% if message.tags == 'success' %} pf-alert-good{% elif message.tags == 'error' %} pf-alert-bad{% endif %}">{{ message }}</div>
+  {% endfor %}
+
+  <section class="al-intro">
+    <p class="pf-kicker">Sinfdoshlar albomi</p>
+    <h1 class="pf-h1">Maktab yillaringiz — bir joyda</h1>
+    <p class="al-intro-lead">Sinfdoshlaringizni yig'ing: «o'shanda» va «hozir» suratlari, ustozlarga rahmat va «Esingizdami?» deb boshlanadigan xotiralar.</p>
+    <a class="pf-btn pf-btn-primary pf-btn-lg" href="{% url 'album_create' %}">{% include "shajara/_icon.html" with name="plus" %}Sinf albomini ochish</a>
+  </section>
+
+  {% if albums %}
+  <section class="al-list" aria-label="Albomlarim">
+    {% for a in albums %}
+    <a class="al-tile" href="{% url 'album' a.key %}">
+      <span class="al-tile-pic">{% if a.cover %}<img src="{% url 'album_picture' a.key 'cover' 0 %}?v={{ a.cover.name|slice:'-12:' }}" alt="" loading="lazy">{% else %}<span class="al-tile-year">{{ a.grad_year }}</span>{% endif %}</span>
+      <span class="al-tile-text">
+        <b>{{ a.school }} · {{ a.class_name }}</b>
+        <small>{{ a.subtitle }}{% if a.city %} · {{ a.city }}{% endif %}</small>
+        <small>{{ a.n_cards }} kartochka</small>
+      </span>
+    </a>
+    {% endfor %}
+  </section>
+  {% endif %}
+</main>
+{% endblock %}

@@ -1,0 +1,34 @@
+{% extends "shajara/base.html" %}
+{% load assets %}
+{% block title %}Sozlamalar — {{ album.title }}{% endblock %}
+{% block extra_head %}<link rel="stylesheet" href="{% static_v 'css/album.css' %}">{% endblock %}
+{% block body %}
+{% include "shajara/_header.html" %}
+<main class="pf-shell pf-shell-narrow al-shell">
+  {% for message in messages %}
+  <div class="pf-alert{% if message.tags == 'success' %} pf-alert-good{% elif message.tags == 'error' %} pf-alert-bad{% endif %}">{{ message }}</div>
+  {% endfor %}
+  <a class="al-back" href="{% url 'album' album.key %}">← {{ album.title }}</a>
+  <h1 class="pf-h1">Albom sozlamalari</h1>
+
+  <form class="pf-card al-form" method="post" enctype="multipart/form-data">
+    {% csrf_token %}
+    <label class="al-field"><span>Maktab</span><input class="pf-input" name="school" value="{{ album.school }}" maxlength="150" required></label>
+    <div class="al-row">
+      <label class="al-field"><span>Sinf</span><input class="pf-input" name="class_name" value="{{ album.class_name }}" maxlength="20" required></label>
+      <label class="al-field"><span>Bitirgan yil</span><input class="pf-input" name="grad_year" value="{{ album.grad_year }}" type="number" inputmode="numeric" required></label>
+    </div>
+    <label class="al-field"><span>Shahar / tuman</span><input class="pf-input" name="city" value="{{ album.city }}" maxlength="100"></label>
+    <label class="al-field al-file"><span>Sinf surati{% if album.cover %} <small>(yangisini tanlasangiz almashadi)</small>{% endif %}</span><input type="file" name="cover" accept="image/*"></label>
+    <button class="pf-btn pf-btn-primary" type="submit">Saqlash</button>
+  </form>
+
+  <form class="pf-card al-form al-delete" method="post">
+    {% csrf_token %}<input type="hidden" name="action" value="delete">
+    <b>Albomni o'chirish</b>
+    <small>Barcha kartochkalar, suratlar va xotiralar butunlay o'chadi. Tasdiqlash uchun sinf nomini yozing: <b>{{ album.class_name }}</b></small>
+    <input class="pf-input" name="confirm" autocomplete="off" placeholder="{{ album.class_name }}">
+    <button class="pf-btn al-btn-danger" type="submit">O'chirish</button>
+  </form>
+</main>
+{% endblock %}

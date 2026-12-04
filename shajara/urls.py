@@ -1,6 +1,6 @@
 from django.urls import include, path, re_path, register_converter
 
-from . import collab_views, export_views, homiylik_views, maps_views, photos, public_views, pwa, quiz, telegram_views, views
+from . import album_views, collab_views, export_views, homiylik_views, maps_views, photos, public_views, pwa, quiz, telegram_views, views
 from .converters import TreeKeyConverter
 
 register_converter(TreeKeyConverter, "treekey")
@@ -22,6 +22,20 @@ urlpatterns = [
     path("sw.js", pwa.service_worker_view, name="service_worker"),
     path("ilova/hodisa/", pwa.app_event_view, name="app_event"),
     path("shajaralarim/", views.my_trees_view, name="my_trees"),
+    path("albom/", album_views.album_list_view, name="albums"),
+    path("albom/yangi/", album_views.album_create_view, name="album_create"),
+    path("albom/taklif/<str:token>/", album_views.album_invite_view, name="album_invite"),
+    path("albom/sinf/<str:token>/", album_views.album_join_view, name="album_join"),
+    path("albom/taklif/<str:token>/<str:kind>.jpg", album_views.invite_picture_view, name="album_invite_picture"),
+    path("albom/<str:key>/", album_views.album_view, name="album"),
+    path("albom/<str:key>/qoshish/", album_views.album_add_view, name="album_add"),
+    path("albom/<str:key>/sozlamalar/", album_views.album_settings_view, name="album_settings"),
+    path("albom/<str:key>/karta/<int:pk>/", album_views.album_card_view, name="album_card"),
+    path("albom/<str:key>/karta/<int:pk>/rahmat/", album_views.thanks_add_view, name="album_thanks"),
+    path("albom/<str:key>/xotira/", album_views.memory_add_view, name="album_memory_add"),
+    path("albom/<str:key>/xotira/<int:pk>/esimda/", album_views.memory_remember_view, name="album_remember"),
+    path("albom/<str:key>/xotira/<int:pk>/ochirish/", album_views.memory_delete_view, name="album_memory_delete"),
+    path("albom/<str:key>/rasm/<str:kind>/<int:pk>.jpg", album_views.picture_view, name="album_picture"),
     path("royxatdan-otish/", views.register_view, name="register"),
     path("royxatdan-otish/username/", views.username_suggest_view, name="username_suggest"),
     path("maxfiylik/", public_views.legal_view, {"page": "maxfiylik"}, name="privacy"),

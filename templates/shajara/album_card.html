@@ -1,0 +1,94 @@
+{% extends "shajara/base.html" %}
+{% load assets %}
+{% block title %}{{ card.name }} — {{ album.title }}{% endblock %}
+{% block extra_head %}<link rel="stylesheet" href="{% static_v 'css/album.css' %}">{% endblock %}
+{% block body %}
+{% include "shajara/_header.html" %}
+<main class="pf-shell pf-shell-narrow al-shell">
+  {% for message in messages %}
+  <div class="pf-alert{% if message.tags == 'success' %} pf-alert-good{% elif message.tags == 'error' %} pf-alert-bad{% endif %}">{{ message }}</div>
+  {% endfor %}
+  <a class="al-back" href="{% url 'album' album.key %}#{% if card.is_teacher %}ustozlar{% else %}karta-{{ card.pk }}{% endif %}">← {{ album.title }}</a>
+
+  <section class="al-card-head">
+    <div class="al-pair">
+      <figure>
+        {% if card.then_photo %}<img src="{% url 'album_picture' album.key 'then' card.pk %}?v={{ card.then_photo.name|slice:'-12:' }}" alt="O'shanda">{% else %}<span class="al-pair-empty">{% if card.is_teacher %}{% include "shajara/_icon.html" with name="teacher" %}{% else %}{{ card.name|slice:":1"|upper }}{% endif %}</span>{% endif %}
+        <figcaption>O'shanda · {{ album.grad_year }}</figcaption>
+      </figure>
+      <figure>
+        {% if card.now_photo %}<img src="{% url 'album_picture' album.key 'now' card.pk %}?v={{ card.now_photo.name|slice:'-12:' }}" alt="Hozir">{% else %}<span class="al-pair-empty">?</span>{% endif %}
+        <figcaption>Hozir</figcaption>
+      </figure>
+    </div>
+    <p class="pf-kicker">{% if card.is_teacher %}Ustoz{% if card.subject %} · {{ card.subject }}{% endif %}{% elif card.user_id %}Sinfdosh{% else %}Hali qo'shilmagan{% endif %}</p>
+    <h1 class="pf-h1">{{ card.name }}</h1>
+    {% if card.about %}<p class="al-intro-lead">{{ card.about }}</p>{% endif %}
+  </section>
+
+  {% if invite_url %}
+  <section class="pf-card al-invite-box">
+    <b>{{ card.first_name }}ni albomga chaqiring</b>
+    <small>Bu havola faqat unga: ochganda o'z ismi va surati bilan kutib oladi.</small>
+    <div class="al-classlink-btns">
+      <a class="pf-btn pf-btn-primary" href="{{ share_tg }}" target="_blank" rel="noopener">{% include "shajara/_tg_icon.html" %}Telegram'da yuborish</a>
+      <button class="pf-btn" type="button" data-copy="{{ invite_url }}">{% include "shajara/_icon.html" with name="copy" %}Havolani nusxalash</button>
+    </div>
+  </section>
+  {% endif %}
+
+  {% if card.is_teacher %}
+  <section class="al-section" id="rahmat">
+    <header class="al-section-head"><h2>🌷 Ustozimga rahmat</h2></header>
+    <form class="pf-card al-add" method="post" action="{% url 'album_thanks' album.key card.pk %}">
+      {% csrf_token %}
+      <label class="al-field"><span>{{ card.name }}ga bir og'iz so'z</span>
+        <textarea class="pf-input" name="text" rows="3" maxlength="500" required placeholder="Ustoz, bizga bergan sabog'ingiz uchun rahmat..."></textarea>
+      </label>
+      <button class="pf-btn pf-btn-primary" type="submit">Rahmat aytish</button>
+    </form>
+    <div class="al-feed">
+      {% for th in card.thanks.all %}
+      <blockquote class="pf-card al-thank">
+        <p>{{ th.text|linebreaksbr }}</p>
+        <footer>— {{ th.author.get_full_name|default:th.author.username }}, {{ th.created_at|date:"j.m.Y" }}</footer>
+      </blockquote>
+      {% empty %}
+      <p class="al-empty">Birinchi bo'lib rahmat ayting.</p>
+      {% endfor %}
+    </div>
+  </section>
+  {% endif %}
+
+  {% if editable %}
+  <section class="al-section">
+    <header class="al-section-head"><h2>{% if card.user_id == request.user.id %}Kartochkangiz{% else %}Kartochkani to'ldirish{% endif %}</h2>
+      {% if not card.user_id %}<p>{{ card.first_name }} hali kelmagan — eski suratini siz qo'yib qo'ying, havolani ochganda o'zini ko'rib quvonadi.</p>{% endif %}
+    </header>
+    <form class="pf-card al-form" method="post" enctype="multipart/form-data">
+      {% csrf_token %}
+      <label class="al-field"><span>Ism-familiya</span><input class="pf-input" name="name" value="{{ card.name }}" maxlength="120" required></label>
+      {% if card.is_teacher %}
+      <label class="al-field"><span>Fani</span><input class="pf-input" name="subject" value="{{ card.subject }}" maxlength="80"></label>
+      {% endif %}
+      <label class="al-field"><span>Hozir qayerda, kim <small>(ixtiyoriy)</small></span><input class="pf-input" name="about" value="{{ card.about }}" maxlength="160" placeholder="Toshkentda, shifokor · 3 farzand"></label>
+      <div class="al-row">
+        <label class="al-field al-file"><span>O'shanda surati</span><input type="file" name="then_photo" accept="image/*">
+          {% if card.then_photo %}<span class="al-check"><input type="checkbox" name="remove_then_photo" value="1"> olib tashlash</span>{% endif %}</label>
+        <label class="al-field al-file"><span>Hozirgi surat</span><input type="file" name="now_photo" accept="image/*">
+          {% if card.now_photo %}<span class="al-check"><input type="checkbox" name="remove_now_photo" value="1"> olib tashlash</span>{% endif %}</label>
+      </div>
+      <button class="pf-btn pf-btn-primary" type="submit">Saqlash</button>
+    </form>
+    {% if is_owner and card.user_id != request.user.id %}
+    <form method="post" class="al-danger" onsubmit="return confirm('{{ card.name|escapejs }} albomdan olib tashlansinmi?')">
+      {% csrf_token %}<input type="hidden" name="action" value="delete">
+      <button class="al-link-btn" type="submit">Albomdan olib tashlash</button>
+    </form>
+    {% endif %}
+  </section>
+  {% endif %}
+</main>
+<div class="al-toast" role="status" aria-live="polite" hidden></div>
+<script src="{% static_v 'js/album.js' %}" defer></script>
+{% endblock %}

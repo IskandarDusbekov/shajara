@@ -816,6 +816,11 @@ ACTIVITY_CHOICES = [
     ("story_edit", "Hikoyani tahrirladi"),
     ("story_delete", "Hikoyani o'chirdi"),
     ("photo_add", "Surat qo'shdi"),
+    ("album_create", "Sinfdoshlar albomini ochdi"),
+    ("album_add", "Albomga sinfdosh qo'shdi"),
+    ("album_join", "Sinfdoshlar albomiga qo'shildi"),
+    ("album_memory", "Sinf xotirasini yozdi"),
+    ("album_delete", "Sinfdoshlar albomini o'chirdi"),
     ("photo_edit", "Surat izohini o'zgartirdi"),
     ("photo_delete", "Suratni o'chirdi"),
     ("comment_add", "Izoh qoldirdi"),
@@ -1649,3 +1654,140 @@ class AppInstall(models.Model):
 
     def __str__(self):
         return f"{self.get_platform_display()} — {self.user or 'mehmon'}"
+
+
+# ------------------------------------------------------ Sinfdoshlar albomi --
+
+SURNAME_ENDINGS = ("ov", "ova", "ev", "eva", "iy", "zoda")
+
+
+def album_key():
+    return secrets.token_urlsafe(9)
+
+
+def album_picture_to(instance, filename):
+    """Random names under albums/, which nginx refuses: pictures go out only
+    through album_views.picture_view, which checks the visitor's membership."""
+    return f"albums/{secrets.token_hex(16)}.jpg"
+
+
+class Album(models.Model):
+    """A class of graduates keeping their school years together: teachers,
+    everyone's «then and now» pictures and the memories they share."""
+
+    key = models.CharField(max_length=20, unique=True, default=album_key, editable=False)
+    school = models.CharField("Maktab", max_length=150)
+    city = models.CharField("Shahar / tuman", max_length=100, blank=True)
+    class_name = models.CharField("Sinf", max_length=20)
+    grad_year = models.PositiveSmallIntegerField("Bitirgan yili")
+    cover = models.ImageField("Sinf surati", upload_to=album_picture_to, blank=True)
+    # One link for the whole class («Ro'yxatda yo'qman» — joins as a new card).
+    join_token = models.CharField(max_length=40, unique=True, default=make_invite_token, editable=False)
+    owner = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.CASCADE, related_name="albums")
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ["-created_at"]
+        verbose_name = "Sinfdoshlar albomi"
+        verbose_name_plural = "Sinfdoshlar albomlari"
+
+    def __str__(self):
+        return self.title
+
+    @property
+    def title(self):
+        return f"{self.school} · {self.class_name}"
+
+    @property
+    def subtitle(self):
+        return f"{self.grad_year}-yil bitiruvchilari"
+
+    @property
+    def years_since(self):
+        return max(0, timezone.localdate().year - self.grad_year)
+
+
+class AlbumMember(models.Model):
+    """One card on the album: a classmate or a teacher. Made by whoever added
+    the name; it becomes someone's own once they join through its invite."""
+
+    album = models.ForeignKey(Album, on_delete=models.CASCADE, related_name="cards")
+    user = models.ForeignKey(settings.AUTH_USER_MODEL, null=True, blank=True, on_delete=models.SET_NULL,
+                             related_name="album_cards")
+    name = models.CharField("Ism-familiya", max_length=120)
+    is_teacher = models.BooleanField("Ustoz", default=False)
+    subject = models.CharField("Fani", max_length=80, blank=True, help_text="Masalan: Sinf rahbari, Matematika")
+    about = models.CharField("Hozir", max_length=160, blank=True, help_text="Masalan: Toshkentda, shifokor")
+    then_photo = models.ImageField("O'shanda", upload_to=album_picture_to, blank=True)
+    now_photo = models.ImageField("Hozir", upload_to=album_picture_to, blank=True)
+    invite_token = models.CharField(max_length=40, unique=True, default=make_invite_token, editable=False)
+    added_by = models.ForeignKey(settings.AUTH_USER_MODEL, null=True, on_delete=models.SET_NULL, related_name="+")
+    joined_at = models.DateTimeField(null=True, blank=True)
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ["name"]
+        verbose_name = "Albom kartochkasi"
+        verbose_name_plural = "Albom kartochkalari"
+
+    def __str__(self):
+        return f"{self.name} ({self.album})"
+
+    @property
+    def first_name(self):
+        """What to call them by. Class lists are written surname first
+        («Karimova Dilnoza»), but people also type «Dilnoza Karimova»: skip
+        a leading word that looks like a surname."""
+        words = self.name.split()
+        if not words:
+            return self.name
+        if len(words) > 1 and words[0].lower().rstrip(".").endswith(SURNAME_ENDINGS):
+            return words[1]
+        return words[0]
+
+
+class AlbumMemory(models.Model):
+    """«Esimda»: a moment from school one classmate remembers, with a picture
+    and the classmates who were there."""
+
+    album = models.ForeignKey(Album, on_delete=models.CASCADE, related_name="memories")
+    author = models.ForeignKey(settings.AUTH_USER_MODEL, null=True, on_delete=models.SET_NULL, related_name="+")
+    title = models.CharField("Sarlavha", max_length=120, blank=True)
+    when = models.CharField("Qachon", max_length=60, blank=True)
+    text = models.TextField("Xotira")
+    photo = models.ImageField("Surat", upload_to=album_picture_to, blank=True)
+    tagged = models.ManyToManyField(AlbumMember, blank=True, related_name="memories_in")
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ["-created_at"]
+        verbose_name = "Sinf xotirasi"
+        verbose_name_plural = "Sinf xotiralari"
+
+    def __str__(self):
+        return self.title or self.text[:40]
+
+
+class MemoryRemember(models.Model):
+    """«Esimda!» — one classmate saying they remember it too."""
+
+    memory = models.ForeignKey(AlbumMemory, on_delete=models.CASCADE, related_name="remembers")
+    user = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.CASCADE, related_name="+")
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        unique_together = ("memory", "user")
+
+
+class TeacherThanks(models.Model):
+    """«Ustozimga rahmat»: a word of thanks left on a teacher's card."""
+
+    teacher = models.ForeignKey(AlbumMember, on_delete=models.CASCADE, related_name="thanks")
+    author = models.ForeignKey(settings.AUTH_USER_MODEL, null=True, on_delete=models.SET_NULL, related_name="+")
+    text = models.CharField("Rahmat so'zi", max_length=500)
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ["-created_at"]
+        verbose_name = "Ustozga rahmat"
+        verbose_name_plural = "Ustozlarga rahmatlar"

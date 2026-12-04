@@ -1,0 +1,44 @@
+{% extends "shajara/base.html" %}
+{% load assets %}
+{% block title %}Sinf albomini ochish — e-Shajara{% endblock %}
+{% block extra_head %}<link rel="stylesheet" href="{% static_v 'css/album.css' %}">{% endblock %}
+{% block body %}
+{% include "shajara/_header.html" %}
+<main class="pf-shell pf-shell-narrow al-shell">
+  <a class="al-back" href="{% url 'albums' %}">← Albomlar</a>
+  <p class="pf-kicker">Sinfdoshlar albomi</p>
+  <h1 class="pf-h1">Sinf albomini ochish</h1>
+  <p class="al-intro-lead">Bir daqiqa: maktab, sinf va bitirgan yil. Keyin sinfdoshlar ismini yozib, har biriga shaxsiy havola yuborasiz.</p>
+
+  {% if error %}<div class="pf-alert pf-alert-bad">{{ error }}</div>{% endif %}
+
+  <form class="pf-card al-form" method="post" enctype="multipart/form-data">
+    {% csrf_token %}
+    <label class="al-field"><span>Maktab</span>
+      <input class="pf-input" name="school" value="{{ v.school }}" placeholder="Masalan: 21-maktab" maxlength="150" required autofocus>
+    </label>
+    <div class="al-row">
+      <label class="al-field"><span>Sinf</span>
+        <input class="pf-input" name="class_name" value="{{ v.class_name }}" placeholder="11-«B»" maxlength="20" required>
+      </label>
+      <label class="al-field"><span>Bitirgan yil</span>
+        <input class="pf-input" name="grad_year" value="{{ v.grad_year }}" placeholder="2008" inputmode="numeric" min="1940" max="{{ this_year|add:1 }}" type="number" required>
+      </label>
+    </div>
+    <label class="al-field"><span>Shahar / tuman <small>(ixtiyoriy)</small></span>
+      <input class="pf-input" name="city" value="{{ v.city }}" placeholder="Masalan: Samarqand" maxlength="100">
+    </label>
+    <label class="al-field"><span>Sizning ismingiz</span>
+      <input class="pf-input" name="my_name" value="{{ v.my_name }}" placeholder="Ism-familiya (maktabdagidek)" maxlength="120" required>
+    </label>
+    <div class="pf-seg al-seg" role="radiogroup" aria-label="Siz kimsiz">
+      <label><input type="radio" name="i_am" value="sinfdosh" checked><span>Bitiruvchiman</span></label>
+      <label><input type="radio" name="i_am" value="ustoz"><span>Ustozman</span></label>
+    </div>
+    <label class="al-field al-file"><span>Sinf surati <small>(ixtiyoriy — bitiruv surati bo'lsa ajoyib)</small></span>
+      <input type="file" name="cover" accept="image/*">
+    </label>
+    <button class="pf-btn pf-btn-primary pf-btn-lg" type="submit">Albomni ochish</button>
+  </form>
+</main>
+{% endblock %}
