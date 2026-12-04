@@ -14,7 +14,7 @@ from urllib.parse import quote
 
 from django.contrib import messages
 from django.contrib.auth.decorators import login_required
-from django.db import IntegrityError
+from django.db import IntegrityError, transaction
 from django.db.models import F, Q
 from django.http import HttpResponseForbidden
 from django.shortcuts import get_object_or_404, redirect, render
@@ -160,6 +160,8 @@ def invite_accept_view(request, token):
         return render(request, "shajara/invite.html", context, status=410)
 
     if not request.user.is_authenticated:
+        from . import telegram_bot
+        context["tg_join"] = telegram_bot.signup_open()
         return render(request, "shajara/invite.html", context)
 
     current = tree_role(request.user, tree)
@@ -168,20 +170,8 @@ def invite_accept_view(request, token):
         return render(request, "shajara/invite.html", context)
 
     if request.method == "POST":
-        try:
-            TreeMember.objects.create(tree=tree, user=request.user, role=invite.role, invited_by=invite.created_by)
-        except IntegrityError:
-            pass
-        else:
-            TreeInvite.objects.filter(pk=invite.pk).update(uses=F("uses") + 1)
-            log_activity(request, "member_join", tree=tree,
-                         detail=f"{tree.name} — {invite.get_role_display()}")
-            card = _bind_to_card(tree, invite, request.user)
-            _tell_inviter(request, invite, card)
-            # Someone who came to a relative's tree is not starting their own:
-            # the «create your first tree» guide would only lead them astray.
-            from .models import UserProfile
-            UserProfile.objects.update_or_create(user=request.user, defaults={"tour_done": True})
+        joined, card = join_by_invite(invite, request.user, request=request)
+        if joined:
             # One clear welcome on the map, once (see index_view).
             request.session["joined_welcome"] = tree.url_key
             if not card:
@@ -246,17 +236,46 @@ def _bind_to_card(tree, invite, user):
     return person
 
 
-def _tell_inviter(request, invite, card):
+def join_by_invite(invite, user, request=None):
+    """`user` joins the invite's tree (from the invite page, or straight from
+    the Telegram bot when they signed up through «Telegram orqali qo'shilish»).
+    Returns (joined, card): card is the person they became, for a personal invite."""
+    tree = invite.tree
+    if not invite.is_active or tree_role(user, tree) is not None:
+        return False, None
+    try:
+        with transaction.atomic():
+            TreeMember.objects.create(tree=tree, user=user, role=invite.role, invited_by=invite.created_by)
+    except IntegrityError:
+        return False, None
+    tree.__dict__.pop("_role_cache", None)      # tree_role() remembered «not a member» a moment ago
+    TreeInvite.objects.filter(pk=invite.pk).update(uses=F("uses") + 1)
+    log_activity(request, "member_join", user=user, tree=tree, detail=f"{tree.name} — {invite.get_role_display()}")
+    card = _bind_to_card(tree, invite, user)
+    if request is not None:
+        site = request.build_absolute_uri("/").rstrip("/")
+    else:
+        from .telegram_bot import _site
+        site = _site()
+    _tell_inviter(invite, user, card, site)
+    # Someone who came to a relative's tree is not starting their own:
+    # the «create your first tree» guide would only lead them astray.
+    from .models import UserProfile
+    UserProfile.objects.update_or_create(user=user, defaults={"tour_done": True})
+    return True, card
+
+
+def _tell_inviter(invite, user, card, site):
     """A Telegram line to whoever made the invite: their relative came."""
     inviter = invite.created_by
     account = getattr(inviter, "telegram", None) if inviter else None
-    if not account or account.blocked_at or inviter.pk == request.user.pk:
+    if not account or account.blocked_at or inviter.pk == user.pk:
         return
     from django.utils.html import escape
     from .messaging import send_one
-    who = escape(card.full_name if card else (request.user.first_name or request.user.username))
-    url = request.build_absolute_uri(reverse("person_detail", args=[invite.tree.url_key, card.pk]) if card
-                                     else reverse("index", args=[invite.tree.url_key]))
+    who = escape(card.full_name if card else (user.first_name or user.username))
+    url = site + (reverse("person_detail", args=[invite.tree.url_key, card.pk]) if card
+                  else reverse("index", args=[invite.tree.url_key]))
     text = (f"🎉 <b>{who}</b> «{escape(invite.tree.name)}» shajarasiga qo'shildi — siz taklif qilgan edingiz.\n\n"
             f"Endi u o'z oilasi shoxini o'zi to'ldira oladi. Rahmat, oilani birlashtiryapsiz! 🌿\n{url}")
     try:

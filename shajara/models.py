@@ -1175,6 +1175,11 @@ class TelegramAuthRequest(models.Model):
     role = models.CharField(max_length=12, blank=True)
     source = models.CharField(max_length=20, blank=True)
     source_ref = models.CharField(max_length=120, blank=True)
+    # Started from an invite page («Telegram orqali qo'shilish»): once the
+    # person confirms in the bot they join that tree at once, and the bot
+    # gives them a button that opens it — in whatever browser.
+    invite = models.ForeignKey("TreeInvite", null=True, blank=True, on_delete=models.SET_NULL, related_name="+")
+    next_url = models.CharField(max_length=300, blank=True)
     created_at = models.DateTimeField(auto_now_add=True)
 
     @property
@@ -1203,16 +1208,19 @@ class LoginLink(models.Model):
     created_by = models.ForeignKey(settings.AUTH_USER_MODEL, null=True, on_delete=models.SET_NULL, related_name="+")
     created_at = models.DateTimeField(auto_now_add=True)
     used_at = models.DateTimeField(null=True, blank=True)
+    # Where the link opens after signing in (the bot's «Shajarani ochish»).
+    next_url = models.CharField(max_length=300, blank=True)
 
     @property
     def is_valid(self):
         return self.used_at is None and timezone.now() - self.created_at <= LOGIN_LINK_TTL
 
     @classmethod
-    def issue(cls, user, created_by):
+    def issue(cls, user, created_by, next_url=""):
         # One live link per person: a new one cancels the old.
         cls.objects.filter(user=user, used_at__isnull=True).update(used_at=timezone.now())
-        return cls.objects.create(token=secrets.token_urlsafe(24), user=user, created_by=created_by)
+        return cls.objects.create(token=secrets.token_urlsafe(24), user=user, created_by=created_by,
+                                  next_url=next_url[:300])
 
 
 class Broadcast(models.Model):

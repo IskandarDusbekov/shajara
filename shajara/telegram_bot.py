@@ -319,12 +319,56 @@ def _on_contact(chat_id, sender, contact):
     user, created = create_or_get_user(sender, contact, req)
     req.user = user
     req.is_new_user = created
+    tree = _join_invite(req)          # before CONFIRMED: the waiting page must see the tree
     req.status = TelegramAuthRequest.CONFIRMED
     req.save(update_fields=["user", "is_new_user", "status"])
     if created:
         fetch_photo_later(tg_id)
-    send(chat_id, admin_text("bot_registered") + "\n\nKeyingi safar ham saytga shu bot orqali kirasiz.",
+    send(chat_id, ("✅ Ro'yxatdan o'tdingiz!" if req.invite_id else admin_text("bot_registered"))
+         + "\n\nKeyingi safar ham saytga shu bot orqali kirasiz.",
          reply_markup={"remove_keyboard": True})
+    _send_open_button(chat_id, req, tree)
+
+
+def _join_invite(req):
+    """A sign-in started from an invite page («Telegram orqali qo'shilish»):
+    the person joins that tree now. Returns the tree they are in, or None."""
+    if not req.invite_id or not req.user_id:
+        return None
+    from .models import TreeInvite
+    from .tree import tree_role
+    invite = TreeInvite.objects.select_related("tree", "created_by", "person").filter(pk=req.invite_id).first()
+    if invite is None:
+        return None
+    from .collab_views import join_by_invite
+    try:
+        join_by_invite(invite, req.user)
+    except Exception:
+        logger.exception("Taklif orqali qo'shib bo'lmadi (so'rov %s)", req.pk)
+    return invite.tree if tree_role(req.user, invite.tree) is not None else None
+
+
+def _send_open_button(chat_id, req, tree=None):
+    """A button that opens the site already signed in. The browser they
+    started in may be gone — Telegram's in-app browser often closes when the
+    bot opens — and then the waiting page never finishes."""
+    from django.urls import reverse
+    from .models import LoginLink
+    if tree is not None:
+        target = reverse("index", args=[tree.url_key]) + "?xush=1"
+        text = (f"🌳 Siz «{_esc(tree.name)}» shajarasiga qo'shildingiz!\n\n"
+                "Pastdagi tugmani bosing — shajara ochiladi va nimadan boshlashni ko'rsatadi.")
+        label = "🌳 Shajarani ochish"
+    else:
+        target = reverse("telegram_finish") if req.is_new_user else (req.next_url or reverse("my_trees"))
+        text = "Brauzer o'zi ochilmasa, pastdagi tugmani bosing."
+        label = "🌐 Saytni ochish"
+    try:
+        link = LoginLink.issue(req.user, None, next_url=target)
+        send(chat_id, text, reply_markup={"inline_keyboard": [[
+            {"text": label, "url": f"{_site()}{reverse('login_link', args=[link.token])}"}]]})
+    except Exception:
+        logger.exception("Kirish tugmasini yuborib bo'lmadi (so'rov %s)", req.pk)
 
 
 def _on_callback(query):
@@ -334,7 +378,7 @@ def _on_callback(query):
     message = query.get("message") or {}
     chat_id = message.get("chat", {}).get("id")
     req = TelegramAuthRequest.objects.filter(token=token).first()
-    note = ""
+    note, confirmed, tree = "", None, None
     if req is None or req.is_expired or req.status != TelegramAuthRequest.PENDING or req.telegram_id != sender.get("id"):
         note = "Bu so'rovning muddati tugagan. Saytda tugmani qayta bosing."
     elif action == CONFIRM:
@@ -343,11 +387,13 @@ def _on_callback(query):
             note = "Hisob topilmadi. Saytda tugmani qayta bosing."
         else:
             req.user = account.user
+            tree = _join_invite(req)
             req.status = TelegramAuthRequest.CONFIRMED
             req.save(update_fields=["user", "status"])
             if not account.photo:
                 fetch_photo_later(account.telegram_id)
-            note = "✅ Tasdiqlandi. Brauzerga qayting — sahifa o'zi ochiladi."
+            note = "✅ Tasdiqlandi."
+            confirmed = req
     else:
         req.status = TelegramAuthRequest.REJECTED
         req.save(update_fields=["status"])
@@ -355,6 +401,8 @@ def _on_callback(query):
     call("answerCallbackQuery", callback_query_id=query.get("id"))
     if chat_id and message.get("message_id"):
         call("editMessageText", chat_id=chat_id, message_id=message["message_id"], text=note)
+    if confirmed is not None and chat_id:
+        _send_open_button(chat_id, confirmed, tree)
 
 
 # ------------------------------------------------------ linking old accounts --

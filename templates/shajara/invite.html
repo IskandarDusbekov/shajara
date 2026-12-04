@@ -62,6 +62,18 @@
           <a class="pf-btn" href="{% url 'my_trees' %}">Keyinroq</a>
         </form>
         <p class="pf-help">Siz @{{ request.user.username }} sifatida qo'shilasiz.</p>
+      {% elif tg_join %}
+        {% comment %}One button: the bot signs them up (or in, if they have an account) and
+        puts them in the tree at once; its «Shajarani ochish» button opens the map.{% endcomment %}
+        <div class="pf-actions">
+          <a class="pf-btn pf-btn-primary pf-btn-lg" href="{% url 'telegram_start' %}?taklif={{ invite.token }}&rol={% if tree.is_learning %}talaba{% else %}oila{% endif %}&next={{ request.path|urlencode }}">{% include "shajara/_tg_icon.html" %}Telegram orqali qo'shilish</a>
+        </div>
+        <ol class="pf-help" style="text-align:left; max-width:340px; margin:10px auto 0; padding-left:20px; line-height:1.7;">
+          <li>Telegram ochiladi — <b>Start</b> ni bosing.</li>
+          <li><b>«📱 Raqamni yuborish»</b> ni bosing.</li>
+          <li>Botdagi <b>«🌳 Shajarani ochish»</b> tugmasini bosing — tamom.</li>
+        </ol>
+        <p class="pf-help">Hisobingiz bo'lsa ham shu tugma. Parol bilan: <a href="{% url 'login' %}?next={{ request.path|urlencode }}">kirish</a> · <a href="{% url 'register' %}?usul=parol&next={{ request.path|urlencode }}{% if tree.is_learning %}&rol=talaba{% else %}&rol=oila{% endif %}">ro'yxatdan o'tish</a></p>
       {% else %}
         <div class="pf-actions">
           <a class="pf-btn pf-btn-primary" href="{% url 'register' %}?next={{ request.path|urlencode }}{% if tree.is_learning %}&rol=talaba{% else %}&rol=oila{% endif %}">{% include "shajara/_icon.html" with name="plus" %}Ro'yxatdan o'tib qo'shilish</a>

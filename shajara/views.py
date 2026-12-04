@@ -9,9 +9,9 @@ from django.contrib.auth.views import LoginView
 from django.core.paginator import Paginator
 from django.db import IntegrityError, transaction
 from django.db.models import Count, Q
-from django.http import HttpResponse, HttpResponseForbidden, JsonResponse
+from django.http import Http404, HttpResponse, HttpResponseForbidden, JsonResponse
 from django.shortcuts import get_object_or_404, redirect, render
-from django.urls import reverse
+from django.urls import resolve, reverse
 from django.template.loader import render_to_string
 from django.utils import timezone
 from django.utils.http import url_has_allowed_host_and_scheme
@@ -668,7 +668,20 @@ def login_link_view(request, token):
         logout(request)
     login(request, link.user, backend="django.contrib.auth.backends.ModelBackend")
     log_activity(request, "login_link", detail=f"admin: {link.created_by.username}" if link.created_by
-                 else "parolni tiklash (Telegram)")
+                 else ("bot tugmasi" if link.next_url else "parolni tiklash (Telegram)"))
+    if link.next_url.startswith("/") and not link.next_url.startswith("//"):
+        # The bot's «Shajarani ochish» / «Saytni ochish»: straight there.
+        from urllib.parse import urlsplit
+        parts = urlsplit(link.next_url)
+        if "xush=1" in parts.query:
+            try:
+                match = resolve(parts.path)
+            except Http404:
+                match = None
+            if match and match.url_name == "index":
+                request.session["joined_welcome"] = str(match.kwargs["tree_key"])
+            return redirect(parts.path)
+        return redirect(link.next_url)
     from .models import TelegramAccount
     if TelegramAccount.objects.filter(user=link.user).exists():
         messages.success(request, "Xush kelibsiz! Xohlasangiz, quyida yangi parol o'rnating.")

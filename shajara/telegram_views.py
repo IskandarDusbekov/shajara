@@ -35,8 +35,13 @@ def start_view(request):
         return redirect("login" if purpose == "login" else "register")
     role = request.GET.get("rol", "")
     source, source_ref = acquisition.for_signup(request.session)
+    from .models import TreeInvite
+    invite = TreeInvite.objects.filter(token=request.GET.get("taklif") or "-").select_related("tree").first()
+    if invite is not None and not invite.is_active:
+        invite = None
     req = TelegramAuthRequest.issue(purpose, role=role if role in _ROLES else "",
-                                    source=source, source_ref=source_ref)
+                                    source=source, source_ref=source_ref, invite=invite,
+                                    next_url=safe_next(request))
     request.session[SESSION_TOKEN] = req.token
     request.session[SESSION_NEXT] = safe_next(request)
     return render(request, "shajara/telegram_wait.html", {
@@ -71,6 +76,12 @@ def status_view(request):
         next_url = request.session.get(SESSION_NEXT, "")
         login(request, req.user, backend="django.contrib.auth.backends.ModelBackend")
         request.session.pop(SESSION_TOKEN, None)
+        tree = _joined_tree(req)
+        if tree is not None:
+            # Came by an invite: the bot already put them in the tree — straight
+            # to its map and the welcome, no region questions.
+            request.session["joined_welcome"] = tree.url_key
+            return JsonResponse({"status": "ok", "redirect": reverse("index", args=[tree.url_key])})
         # login() starts a fresh session; carry where to go next across it.
         if req.is_new_user:
             request.session["tg_finish_next"] = next_url
@@ -82,6 +93,18 @@ def status_view(request):
     if req.status == TelegramAuthRequest.CONTACT:
         return JsonResponse({"status": "contact"})
     return JsonResponse({"status": "confirm" if req.telegram_id else "pending"})
+
+
+def _joined_tree(req):
+    """The tree this sign-in joined (see telegram_bot._after_auth), if any."""
+    if not req.invite_id or not req.user_id:
+        return None
+    from .models import TreeInvite
+    from .tree import tree_role
+    invite = TreeInvite.objects.filter(pk=req.invite_id).select_related("tree").first()
+    if invite is None or tree_role(req.user, invite.tree) is None:
+        return None
+    return invite.tree
 
 
 def _link_status(request, req):

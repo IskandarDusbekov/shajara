@@ -2002,6 +2002,75 @@ class TelegramSignupTests(TestCase):
         self.assertEqual(self.poll()["status"], "rejected")
         self.assertNotIn("_auth_user_id", self.client.session)
 
+    def _invite(self):
+        from datetime import timedelta
+        from django.utils import timezone
+        from .models import Family, TreeInvite
+        owner = User.objects.create_user("egasi", first_name="Ega")
+        root = person("Ota", "Karimov", added_by=owner)
+        son = person("Guli", "Karimova", gender="ayol", added_by=owner,
+                     child_family=Family.objects.create(father=root))
+        tree = Tree.objects.create(owner=owner, root_person=root, name="Karimovlar")
+        invite = TreeInvite.objects.create(tree=tree, person=son, role="muharrir", created_by=owner,
+                                           expires_at=timezone.now() + timedelta(days=30))
+        return tree, son, invite
+
+    def open_button_url(self):
+        for method, p in reversed(self.sent):
+            for row in (p.get("reply_markup") or {}).get("inline_keyboard", []):
+                for button in row:
+                    if "url" in button:
+                        return button["url"].replace("https://e-shajara.uz", "")
+        return None
+
+    def test_invite_page_one_telegram_button_joins_new_person_at_once(self):
+        from .models import TreeMember, UserProfile
+        tree, card, invite = self._invite()
+        page = self.client.get(reverse("invite_accept", args=[invite.token]))
+        self.assertContains(page, "Telegram orqali qo'shilish")
+        self.assertContains(page, f"taklif={invite.token}")
+        req = self.start(f"?taklif={invite.token}&rol=oila&next=/taklif/{invite.token}/")
+        self.assertEqual(req.invite, invite)
+        self.hook(self.tg_message(text=f"/start {req.token}"))
+        self.hook(self.tg_message(contact={"user_id": 777, "phone_number": "998901234567", "first_name": "Guli"}))
+        member = TreeMember.objects.get(tree=tree)                       # joined in the bot, no second click
+        self.assertEqual(member.person, card)
+        self.assertTrue(UserProfile.objects.get(user=member.user).tour_done)
+        self.assertTrue(any("Karimovlar" in p.get("text", "") for m, p in self.sent if m == "sendMessage"))
+        # the browser that started goes straight to the map, with the welcome, no region questions
+        d = self.poll()
+        self.assertEqual(d, {"status": "ok", "redirect": reverse("index", args=[tree.url_key])})
+        self.assertContains(self.client.get(d["redirect"]), "Xush kelibsiz, Guli!")
+
+    def test_bot_button_opens_the_tree_when_the_browser_is_gone(self):
+        from .models import TreeMember
+        tree, card, invite = self._invite()
+        req = self.start(f"?taklif={invite.token}")
+        self.hook(self.tg_message(text=f"/start {req.token}"))
+        self.hook(self.tg_message(contact={"user_id": 777, "phone_number": "998901234567", "first_name": "Guli"}))
+        url = self.open_button_url()
+        self.assertIn("/kirish/havola/", url)
+        phone = self.client_class()                                       # Telegram closed the first browser
+        r = phone.get(url)
+        self.assertRedirects(r, reverse("index", args=[tree.url_key]), fetch_redirect_response=False)
+        self.assertEqual(int(phone.session["_auth_user_id"]), TreeMember.objects.get(tree=tree).user_id)
+        self.assertContains(phone.get(reverse("index", args=[tree.url_key])), "Xush kelibsiz, Guli!")
+        self.assertRedirects(phone.get(url), reverse("login"), fetch_redirect_response=False)   # once only
+
+    def test_existing_account_confirms_and_joins_too(self):
+        from .models import TelegramAccount, TreeMember
+        tree, card, invite = self._invite()
+        user = User.objects.create_user("bor_hisob", first_name="Guli")
+        TelegramAccount.objects.create(user=user, telegram_id=555)
+        req = self.start(f"?taklif={invite.token}")
+        self.hook(self.tg_message(tg_id=555, text=f"/start {req.token}"))
+        self.assertFalse(TreeMember.objects.exists())                     # nothing before they confirm
+        self.hook({"update_id": 3, "callback_query": {"id": "q", "data": f"ok:{req.token}", "from": {"id": 555},
+                                                      "message": {"message_id": 9, "chat": {"id": 555}}}})
+        self.assertEqual(TreeMember.objects.get(tree=tree).user, user)
+        self.assertIn("/kirish/havola/", self.open_button_url())
+        self.assertEqual(self.poll()["redirect"], reverse("index", args=[tree.url_key]))
+
     def test_webhook_needs_the_secret(self):
         self.assertEqual(self.hook({}, secret="wrong").status_code, 404)
         self.assertEqual(self.hook({}, header="wrong").status_code, 404)
