@@ -17,7 +17,7 @@ from reportlab.lib.styles import ParagraphStyle
 from reportlab.lib.units import cm
 from reportlab.lib.utils import ImageReader
 from reportlab.platypus import (
-    CondPageBreak, Flowable, Frame, KeepTogether, NextPageTemplate, PageBreak, PageTemplate, Paragraph, Spacer,
+    BaseDocTemplate, CondPageBreak, Flowable, Frame, KeepTogether, NextPageTemplate, PageBreak, PageTemplate, Paragraph, Spacer,
     Table, TableStyle,
 )
 
@@ -183,9 +183,18 @@ class Plate(Flowable):
         c.line(W / 2 + 0.5 * cm, y - 0.9 * cm, W / 2 + 3 * cm, y - 0.9 * cm)
         B.star8(c, W / 2, y - 0.9 * cm, 4, fill=GOLD)
         if self.caption:
-            c.setFillColor(colors.Color(0.98, 0.94, 0.85, alpha=0.8))
-            c.setFont(i, 7.5)
-            c.drawRightString(W - 1.8 * cm, 1.75 * cm, B.plain(self.caption)[:150])
+            # a dark band at the foot, so the caption reads on any picture
+            from reportlab.lib.utils import simpleSplit
+            lines = simpleSplit(B.plain(self.caption), i, 10.5, W - 4.4 * cm)[:2]
+            band = 0.55 * cm + 0.5 * cm * len(lines)
+            c.setFillColor(colors.black)
+            c.setFillAlpha(0.6)
+            c.rect(1.45 * cm, 1.45 * cm, W - 2.9 * cm, band, stroke=0, fill=1)
+            c.setFillAlpha(1)
+            c.setFillColor(CREAM)
+            c.setFont(i, 10.5)
+            for n, line in enumerate(lines):
+                c.drawCentredString(W / 2, 1.45 * cm + band - 0.6 * cm - n * 0.5 * cm, line)
 
     def _cover_text(self, c, W, H, db, dr, i, r):
         self._centered(c, "AVLODLAR TARIXI", db, 11, H - 6.2 * cm, GOLD, spacing=4)
@@ -234,7 +243,13 @@ class Mounted(Flowable):
         inner_w = min(avail_w, self.width_avail) - 1.2 * cm
         k = min(inner_w / w, self.max_h / h)
         self.iw, self.ih = w * k, h * k
-        self.cap_h = 0.9 * cm if self.caption else 0.2 * cm
+        from reportlab.lib.utils import simpleSplit
+        f = B.book_fonts()
+        r, _, i, _ = f["names"]
+        self.cap_lines = simpleSplit(B.plain(self.caption), i, 10.5, self.iw)[:3] if self.caption else []
+        self.src_lines = simpleSplit(B.plain(self.source), r, 8, self.iw)[:2] if self.caption and self.source else []
+        self.cap_h = (0.5 * cm * len(self.cap_lines) + 0.36 * cm * len(self.src_lines) + 0.3 * cm
+                      if self.cap_lines else 0.2 * cm)
         self.w, self.h = self.iw + 0.9 * cm, self.ih + 0.9 * cm + self.cap_h
         self.x0 = (min(avail_w, self.width_avail) - self.w) / 2
         return min(avail_w, self.width_avail), self.h + 0.4 * cm
@@ -256,14 +271,17 @@ class Mounted(Flowable):
         buf, _ = self.got
         buf.seek(0)
         c.drawImage(ImageReader(buf), x + 0.45 * cm, y + self.cap_h + 0.45 * cm, self.iw, self.ih)
-        if self.caption:
+        if self.cap_lines:
+            top = y + self.cap_h + 0.1 * cm
             c.setFillColor(INK)
-            c.setFont(i, 8.8)
-            c.drawCentredString(x + self.w / 2, y + 0.55 * cm, B.plain(self.caption)[:110])
-            if self.source:
-                c.setFillColor(SOFT)
-                c.setFont(r, 6.5)
-                c.drawCentredString(x + self.w / 2, y + 0.22 * cm, B.plain(self.source)[:130])
+            c.setFont(i, 10.5)
+            for n, line in enumerate(self.cap_lines):
+                c.drawCentredString(x + self.w / 2, top - 0.5 * cm * (n + 1), line)
+            c.setFillColor(SOFT)
+            c.setFont(r, 8)
+            base = top - 0.5 * cm * len(self.cap_lines)
+            for n, line in enumerate(self.src_lines):
+                c.drawCentredString(x + self.w / 2, base - 0.36 * cm * (n + 1), line)
         c.restoreState()
 
 
@@ -359,7 +377,16 @@ def styles():
                                 alignment=TA_CENTER)
     s["album"] = ParagraphStyle("t_album", fontName=db, fontSize=11, leading=14, textColor=RED,
                                 alignment=TA_CENTER, spaceBefore=8, spaceAfter=6)
-    s["album_cap"] = ParagraphStyle("t_album_cap", fontName=i, fontSize=8, leading=10.5, textColor=INK,
+    s["m_name"] = ParagraphStyle("t_m_name", fontName=db, fontSize=14, leading=18, textColor=RED, spaceAfter=2)
+    s["m_years"] = ParagraphStyle("t_m_years", fontName=i, fontSize=10, leading=13, textColor=SOFT, spaceAfter=2)
+    s["m_fact"] = ParagraphStyle("t_m_fact", fontName=r, fontSize=9.5, leading=13, textColor=INK)
+    s["m_story_h"] = ParagraphStyle("t_m_story_h", fontName=db, fontSize=9, leading=12, textColor=RED,
+                                    spaceBefore=6, spaceAfter=3, leftIndent=14)
+    s["m_story"] = ParagraphStyle("t_m_story", parent=s["body"], fontName=i, fontSize=10.5, leading=15.5,
+                                  leftIndent=14, rightIndent=8, spaceAfter=4)
+    s["m_author"] = ParagraphStyle("t_m_author", fontName=r, fontSize=8.5, leading=11, textColor=SOFT,
+                                   alignment=2, spaceAfter=6)
+    s["album_cap"] = ParagraphStyle("t_album_cap", fontName=i, fontSize=9.5, leading=12.5, textColor=INK,
                                     alignment=TA_CENTER)
     return s
 
@@ -407,9 +434,150 @@ def album(photos, st):
     return [CondPageBreak(7 * cm), Paragraph("Oila albomidan", st["album"]), grid]
 
 
-def chapter(content, people=None):
+GENERATION_KEYS = ("nasl-boshi", "avlod-")
+
+
+def portrait(p):
+    """The person's own picture: the profile photo, else the first in the album."""
+    if p.photo:
+        got = _plain(p.photo)
+        if got:
+            return got, None
+    for ph in p.photos.all():
+        if getattr(ph, "deleted_at", None):
+            continue
+        got = _plain(ph.image)
+        if got:
+            return got, ph.id
+    return None, None
+
+
+def member(p, st, t):
+    """One person of a generation: picture, years, what they did, their
+    own text and what the family remembers of them."""
+    got, photo_id = portrait(p)
+    head = [Paragraph(t(p.full_name), st["m_name"])]
+    span = B.life_span(p)
+    if span:
+        head.append(Paragraph(B.clean(span), st["m_years"]))
+    facts = [x for x in (p.occupation, p.location) if x]
+    if facts:
+        head.append(Paragraph(t(" · ".join(facts)), st["m_fact"]))
+    if got:
+        buf, (w, h) = got
+        k = min(3.2 * cm / w, 4.2 * cm / h)
+        img = Table([[B.Image(buf, width=w * k, height=h * k)]], colWidths=[w * k + 0.4 * cm])
+        img.setStyle(TableStyle([
+            ("BACKGROUND", (0, 0), (-1, -1), MOUNT), ("BOX", (0, 0), (-1, -1), 0.6, PAPER_EDGE),
+            ("ALIGN", (0, 0), (-1, -1), "CENTER"), ("TOPPADDING", (0, 0), (-1, -1), 4),
+            ("BOTTOMPADDING", (0, 0), (-1, -1), 4), ("LEFTPADDING", (0, 0), (-1, -1), 2),
+            ("RIGHTPADDING", (0, 0), (-1, -1), 2),
+        ]))
+        top = Table([[img, head]], colWidths=[3.9 * cm, TEXT_W - 3.9 * cm])
+        top.setStyle(TableStyle([("VALIGN", (0, 0), (-1, -1), "MIDDLE"), ("LEFTPADDING", (0, 0), (-1, -1), 0)]))
+        out = [CondPageBreak(5.5 * cm), KeepTogether(top)]
+    else:
+        out = [CondPageBreak(3 * cm), KeepTogether(head)]
+    for par in (p.bio or "").split("\n"):
+        if par.strip():
+            out.append(Paragraph(t(par), st["body"]))
+    for s in p.stories.select_related("author").order_by("created_at"):
+        title = " · ".join(t(x) for x in (s.title, s.when) if x)
+        if title:
+            out.append(Paragraph(title, st["m_story_h"]))
+        for par in s.text.split("\n"):
+            if par.strip():
+                out.append(Paragraph(t(par), st["m_story"]))
+        if s.author:
+            who = s.author.get_full_name() or s.author.username
+            out.append(Paragraph("— " + t(who), st["m_author"]))
+    if len(out) > 2:            # a person with words of their own gets a rule after them
+        out += [Spacer(1, 4), B.Ornament(2.5 * cm, color=GOLD), Spacer(1, 6)]
+    else:
+        out.append(Spacer(1, 10))
+    return out, photo_id
+
+
+def members(section, people, st, t, used_photos):
+    """«Bu avlod vakillari»: every person of a generation chapter at length."""
+    ids = [pid for pid in section.get("people") or [] if pid in people]
+    if not ids:
+        return []
+    out = [CondPageBreak(6 * cm), Spacer(1, 6), Paragraph("BU AVLOD VAKILLARI", st["kicker"]),
+           B.Ornament(3 * cm, color=GOLD), Spacer(1, 8)]
+    for pid in ids:
+        part, photo_id = member(people[pid], st, t)
+        if photo_id:
+            used_photos.add(photo_id)
+        out += part
+    return out
+
+
+def contents_page(st):
+    from reportlab.platypus.tableofcontents import TableOfContents
+    toc = TableOfContents(dotsMinLevel=0)
+    toc.levelStyles = [ParagraphStyle("t_toc", parent=st["body"], alignment=0, fontSize=11.5, leading=20,
+                                      spaceAfter=2)]
+    return [Spacer(1, 2 * cm), Paragraph("MUNDARIJA", st["kicker"]), B.Ornament(4 * cm, color=GOLD),
+            Spacer(1, 14), toc]
+
+
+def closing_page(st, t, code, verify_url, tree_url):
+    import datetime
+    out = [PageBreak(), Spacer(1, 3 * cm), Paragraph("KITOB HAQIDA", st["kicker"]), B.Ornament(4 * cm, color=GOLD),
+           Spacer(1, 14),
+           Paragraph("Bu kitob e-Shajara platformasida oilangiz shajarasidagi ma’lumotlar, oila a’zolari yozgan "
+                     "xotiralar va tarixchilar tekshirgan tarixiy bloklar asosida tuzildi.", st["open"]),
+           Spacer(1, 10)]
+    if verify_url:
+        verify = Table([[B.qr_drawing(verify_url, 3.2 * cm),
+                         Paragraph(f"<b>Nusxa kodi: {B.clean(code)}</b><br/>Tuzilgan sana: "
+                                   f"{B.long_date(datetime.date.today())}<br/>QR-kodni skanerlab, nusxa haqiqiyligini "
+                                   f"tekshirishingiz mumkin.<br/>{B.clean(verify_url)}", st["fact_v"])]],
+                       colWidths=[3.8 * cm, TEXT_W - 3.8 * cm])
+        verify.setStyle(TableStyle([("VALIGN", (0, 0), (-1, -1), "MIDDLE"), ("LEFTPADDING", (0, 0), (-1, -1), 0)]))
+        out += [verify, Spacer(1, 12)]
+    if tree_url:
+        out.append(Paragraph(f"e-Shajara · {B.clean(tree_url)}", st["small"]))
+    return out
+
+
+class TarixDoc(BaseDocTemplate):
+    """The history as a book of its own: no free-book pages before it."""
+
+    def __init__(self, buf, running_head, **kw):
+        super().__init__(buf, pagesize=(PAGE_W, PAGE_H), leftMargin=MARGIN_X, rightMargin=MARGIN_X,
+                         topMargin=MARGIN_TOP, bottomMargin=MARGIN_BOTTOM, **kw)
+        self.tarix_title = running_head
+        self.addPageTemplates(page_templates(self))
+
+    def afterFlowable(self, flowable):
+        if isinstance(flowable, B.ChapterMark) and flowable.toc:
+            self.notify("TOCEntry", (0, B.clean(flowable.title), self.page, flowable.key))
+            self.canv.addOutlineEntry(B.plain(flowable.title), flowable.key, level=0, closed=True)
+
+
+def build(tree, content, *, code="", verify_url="", tree_url=""):
+    """The PDF bytes of the «Avlodlar tarixi» volume alone."""
+    people = B.Lineage(tree.root_person).people
+    with B._BUILD_LOCK:
+        B.use_theme("classic")
+        story = chapter(content, people=people, standalone=True)
+        st = styles()
+        story += closing_page(st, lambda x: B.clean(B.typo(x)), code, verify_url, tree_url)
+        family = content.get("family") or content.get("title", "") or tree.name
+        buf = BytesIO()
+        doc = TarixDoc(buf, f"{family} · Avlodlar tarixi", title=B.plain(f"{family} — Avlodlar tarixi"),
+                       author="e-Shajara", subject="Avlodlar tarixi", creator="e-Shajara")
+        doc.multiBuild(story)
+        return buf.getvalue()
+
+
+def chapter(content, people=None, standalone=False):
     """The flowables of the history volume. `people` maps a person id to the
-    Person, for the album pages; without it there is no album."""
+    Person, for the album pages; without it there is no album. A
+    `standalone` volume opens on its cover and has its own contents page
+    and every generation's people at length."""
     st = styles()
 
     def t(text):
@@ -418,9 +586,12 @@ def chapter(content, people=None):
     family = content.get("family") or content.get("title", "")
     stats = [(v, l) for v, l in content.get("stats") or []]
     cover_lines = [content.get("tagline", ""), content.get("subtitle", "")]
-    out = [NextPageTemplate("tarix_plate"), PageBreak(), B.ChapterMark("Avlodlar tarixi"),
-           Plate(None, title=family, lines=[x for x in cover_lines if x], stats=stats, leather=True),
-           NextPageTemplate("tarix"), PageBreak()]
+    cover = Plate(None, title=family, lines=[x for x in cover_lines if x], stats=stats, leather=True)
+    if standalone:
+        out = [cover, NextPageTemplate("tarix"), PageBreak()] + contents_page(st) + [PageBreak()]
+    else:
+        out = [NextPageTemplate("tarix_plate"), PageBreak(), B.ChapterMark("Avlodlar tarixi"), cover,
+               NextPageTemplate("tarix"), PageBreak()]
 
     # the prologue on a page of its own
     opening = content.get("prologue") or {}
@@ -441,15 +612,16 @@ def chapter(content, people=None):
     for no, section in enumerate(content["sections"], start=1):
         kicker = f"{B.roman(no)} bob"
         field = picture_field(section.get("image")) if section.get("image") else None
+        mark = [B.ChapterMark(f"{B.roman(no)}. {B.typo(section['title'])}")] if standalone else []
         if field is not None:
             cap = section["image"].get("title", "")
             if section["image"].get("source"):
                 cap += " · " + section["image"]["source"]
-            out += [NextPageTemplate("tarix_plate"), PageBreak(),
+            out += [NextPageTemplate("tarix_plate"), PageBreak()] + mark + [
                     Plate(field, kicker=kicker, title=B.typo(section["title"]), caption=B.typo(cap)),
                     NextPageTemplate("tarix"), PageBreak()]
         else:
-            out += [PageBreak(), Spacer(1, 1.2 * cm), Paragraph(kicker.upper(), st["kicker"]),
+            out += [PageBreak()] + mark + [Spacer(1, 1.2 * cm), Paragraph(kicker.upper(), st["kicker"]),
                     Paragraph(t(section["title"]), st["h1"]), B.Ornament(4 * cm, color=GOLD), Spacer(1, 10)]
         first_p = True
         for b in section.get("blocks", []):
@@ -482,8 +654,12 @@ def chapter(content, people=None):
                 head = b.get("head", [])
                 rows = [[Paragraph(t(h).upper(), st["cell_head"]) for h in head]]
                 rows += [[Paragraph(t(c), st["cell"]) for c in row] for row in b.get("rows", [])]
-                widths = ([1.4 * cm, None, 5.2 * cm] if len(head) == 3 and section["key"] == "dunyoda"
-                          else [None] * len(head))
+                if len(head) == 3 and section["key"] == "dunyoda":
+                    widths = [1.4 * cm, None, 5.2 * cm]
+                elif len(head) == 3 and section["key"] == "zamon":
+                    widths = [3.4 * cm, (TEXT_W - 3.4 * cm) / 2, (TEXT_W - 3.4 * cm) / 2]
+                else:
+                    widths = [None] * len(head)
                 table = Table(rows, colWidths=widths, repeatRows=1)
                 table.setStyle(TableStyle([
                     ("LINEBELOW", (0, 0), (-1, 0), 0.9, GOLD), ("LINEBELOW", (0, 1), (-1, -1), 0.3, PAPER_EDGE),
@@ -492,6 +668,8 @@ def chapter(content, people=None):
                     ("VALIGN", (0, 0), (-1, -1), "TOP"),
                 ]))
                 out += [table, Spacer(1, 10)]
+        if people and standalone and section.get("key", "").startswith(GENERATION_KEYS):
+            out += members(section, people, st, t, used_photos)
         if people:
             photos = []
             for pid in section.get("people") or []:
@@ -509,5 +687,6 @@ def chapter(content, people=None):
             out += album(photos, st)
     if content.get("note"):
         out += [Spacer(1, 14), B.Ornament(3 * cm, color=GOLD), Paragraph(t(content["note"]), st["small"])]
-    out += [NextPageTemplate("body")]
+    if not standalone:
+        out += [NextPageTemplate("body")]
     return out

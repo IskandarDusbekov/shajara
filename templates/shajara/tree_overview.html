@@ -43,6 +43,12 @@
           {% include "shajara/_share_box.html" with url=yetti.share_url text=yetti.text card=yetti.card_url %}
         </div>
 
+        {% if avlod_hook %}
+        <a class="av-hook" href="{% url 'avlod' tree.url_key %}">
+          <span class="av-hook-ic" aria-hidden="true">📜</span>
+          <span class="av-hook-txt"><small>Bilasizmi?</small>{{ avlod_hook }}<b>Oilangiz tarixini bepul ko'ring →</b></span>
+        </a>
+        {% endif %}
         <div class="pf-actions">
           <a class="pf-btn pf-btn-primary" href="{% url 'index' tree.url_key %}">{% include "shajara/_icon.html" with name="map" %}Xaritani ochish</a>
           {% if tree.is_learning %}<a class="pf-btn pf-btn-edu" href="{% url 'tree_quiz' tree.url_key %}">{% include "shajara/_icon.html" with name="quiz" %}O'zingizni sinang</a>

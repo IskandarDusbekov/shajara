@@ -519,7 +519,7 @@ def tree_overview_view(request, tree_key):
     paginator = Paginator(comment_qs, 8)
     page_obj = paginator.get_page(request.GET.get("page"))
     role = tree_role(request.user, tree)
-    levels, _, _ = compute_levels(tree.root_person)
+    levels, overview_people, _ = compute_levels(tree.root_person)
     generations = (max(levels.values()) - min(levels.values()) + 1) if levels else 0
     best = (
         QuizAttempt.objects.filter(tree=tree, user=request.user).order_by("-score", "-created_at").first()
@@ -544,7 +544,16 @@ def tree_overview_view(request, tree_key):
         "page_obj": page_obj,
         "comment_form": CommentForm(),
         "avlod_on": config.get("avlod_open") or request.user.is_staff,
+        "avlod_hook": overview_hook(tree, overview_people, role, request.user),
     }))
+
+
+def overview_hook(tree, people, role, user):
+    if not role or tree.is_learning or not (config.get("avlod_open") or user.is_staff):
+        return ""
+    from .avlod_hooks import tree_hooks
+    hooks = tree_hooks(tree, people)
+    return hooks[0] if hooks else ""
 
 
 @require_POST
@@ -823,8 +832,14 @@ def index_view(request, tree_key):
     if just_added not in people:
         just_added = None
 
+    avlod_hooks = []
+    if role and not tree.is_learning and (config.get("avlod_open") or request.user.is_staff):
+        from .avlod_hooks import tree_hooks
+        avlod_hooks = tree_hooks(tree, people)
+
     return private_response(render(request, "shajara/tree.html", {
         "tree": tree, "root": root, "rows": rows_list, "just_added": just_added,
+        "avlod_hooks": avlod_hooks,
         "can_write": role is not None,
         "waiting": waiting[:3], "waiting_count": len(waiting), "welcome": welcome,
         "families_json": families_json_for(families),
@@ -935,6 +950,31 @@ def paid_history(tree, user=None):
     return None
 
 
+class pdf_slot:
+    """One book at a time for a person: a second click while the first
+    book is still being made gets «wait», not a second build in the queue."""
+
+    def __init__(self, request, what):
+        self.key = f"pdf-busy:{request.user.pk}:{what}"
+
+    def __enter__(self):
+        from django.core.cache import cache
+        self.got = cache.add(self.key, 1, 180)
+        return self.got
+
+    def __exit__(self, *exc):
+        if self.got:
+            from django.core.cache import cache
+            cache.delete(self.key)
+
+
+def pdf_busy():
+    response = HttpResponse("Kitob hali tayyorlanmoqda — bir oz kuting, u o'zi yuklanadi.", status=429,
+                            content_type="text/plain; charset=utf-8")
+    response["Retry-After"] = "10"
+    return response
+
+
 @login_required
 def tree_pdf_view(request, tree_key):
     """The tree as a printable book (see book.py). Anyone who can see the
@@ -953,13 +993,16 @@ def tree_pdf_view(request, tree_key):
         (m.user.get_full_name() or f"@{m.user.username}", "Muharrir")
         for m in tree.members.filter(role="muharrir").select_related("user")
     ]
-    pdf, _ = build_book(
-        tree, code=record.pretty_code,
-        verify_url=request.build_absolute_uri(reverse("verify_export", args=[record.code])),
-        tree_url=request.build_absolute_uri(reverse("tree_overview", args=[tree.url_key])),
-        contributors=contributors, sources=tree.source_list, style=style,
-        history=paid_history(tree, request.user),
-    )
+    with pdf_slot(request, f"tree-{tree.pk}") as free:
+        if not free:
+            return pdf_busy()
+        # «Avlodlar tarixi» is a book of its own (avlod_pdf_view), not part of this one
+        pdf, _ = build_book(
+            tree, code=record.pretty_code,
+            verify_url=request.build_absolute_uri(reverse("verify_export", args=[record.code])),
+            tree_url=request.build_absolute_uri(reverse("tree_overview", args=[tree.url_key])),
+            contributors=contributors, sources=tree.source_list, style=style,
+        )
     response = HttpResponse(pdf, content_type="application/pdf")
     slug = slugify(tree.name) or "shajara"
     disposition = "inline" if request.GET.get("korish") else "attachment"
@@ -1355,7 +1398,13 @@ def add_relative_view(request, tree_key):
                 membership.save(update_fields=["person"])
                 messages.success(request, f"Xush kelibsiz, {new_person.first_name}! Endi o'z oilangizni qo'shing.")
             else:
-                messages.success(request, f"{new_person.first_name} shajaraga qo'shildi — zo'r, shajarangiz o'sib bormoqda!")
+                text = f"{new_person.first_name} shajaraga qo'shildi — zo'r, shajarangiz o'sib bormoqda!"
+                if (config.get("avlod_open") or request.user.is_staff) and not tree.is_learning:
+                    from .avlod_hooks import person_hook
+                    hook = person_hook(new_person)
+                    if hook:
+                        text += " 📜 " + hook
+                messages.success(request, text)
             if request.POST.get("save_next"):
                 # carry on with the same person: another child, the other parent…
                 anchor.refresh_from_db()

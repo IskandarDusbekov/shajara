@@ -257,6 +257,69 @@ class BuildTests(TestCase):
         self.tree.name = "Karimovlar"
         self.assertEqual(avlod.build(self.tree, {}, drafts=True)["family"], "Karimovlar")
 
+    def test_then_and_now(self):
+        c = avlod.build(self.tree, {}, drafts=True)
+        zamon = next(s for s in c["sections"] if s["key"] == "zamon")
+        body = json.dumps(zamon, ensure_ascii=False)
+        self.assertIn("Hokimiyat tepasida", body)
+        self.assertIn("aholi ro'yxatida", body)
+        self.assertTrue(any(b["t"] == "table" for b in zamon["blocks"]))
+
+    def test_corrections_survive_a_rebuild(self):
+        c = avlod.build(self.tree, {}, drafts=True)
+        blocks = [b for s in c["sections"] for b in s["blocks"]]
+        self.assertTrue(all(b.get("bid") for b in blocks))
+        p = next(b for b in blocks if b["t"] == "p")
+        gone = next(b for b in blocks if b["t"] == "person")
+        edits = {p["bid"]: "Bizning tuzatishimiz.", gone["bid"]: None}
+        again = avlod.apply_edits(avlod.build(self.tree, {}, drafts=True), edits)
+        body = texts(again)
+        self.assertIn("Bizning tuzatishimiz.", body)
+        self.assertNotIn(gone["text"], body)
+        edited = next(b for s in again["sections"] for b in s["blocks"] if b.get("bid") == p["bid"])
+        self.assertTrue(edited["edited"])
+        # the family's words are never sent to the AI
+        from . import avlod_ai
+        self.assertNotIn("Bizning tuzatishimiz.", json.dumps(avlod_ai._items(again, avlod_ai.Mask(
+            avlod.Family(self.tree, {})))))
+
+    def test_hooks_while_building(self):
+        from .avlod_hooks import person_hook, tree_hooks
+        from .tree import compute_levels
+        _, people, _ = compute_levels(self.tree.root_person)
+        hooks = tree_hooks(self.tree, people)
+        self.assertTrue(hooks)
+        dated = [p for p in people.values() if p.display_year]
+        self.assertTrue(person_hook(dated[0]))
+
+    @override_settings(SITE_URL="https://e-shajara.uz")
+    def test_telegram_invitation(self):
+        from . import avlod_telegram
+        msg = avlod_telegram.message(self.user)
+        self.assertIn("tarixidan", msg["text"])
+        self.assertIn("/tarix/?tg=1", msg["url"])
+        self.assertLessEqual(len(msg["text"]), 1024)
+        self.assertNotIn("Mirziyoyev", msg["text"])
+        stranger = User.objects.create_user("yangi", password="x")
+        msg = avlod_telegram.message(stranger)
+        self.assertIn("Bobongiz tug'ilganda", msg["text"])
+        self.assertTrue(msg["url"].endswith(reverse("tree_create")))
+        AvlodTarixi.objects.create(tree=self.tree, status="paid")
+        self.assertIsNone(avlod_telegram.message(self.user))
+
+    def test_history_book_alone(self):
+        from io import BytesIO
+
+        from pypdf import PdfReader
+
+        from . import book_tarix
+        c = avlod.build(self.tree, {}, drafts=True)
+        pdf = book_tarix.build(self.tree, c, code="T-1", verify_url="http://x/t", tree_url="http://x")
+        text = "".join(p.extract_text() or "" for p in PdfReader(BytesIO(pdf)).pages)
+        self.assertIn("MUNDARIJA", text)
+        self.assertIn("BU AVLOD VAKILLARI", text)
+        self.assertIn("KITOB HAQIDA", text)
+
     def test_book_takes_the_paid_chapter(self):
         from .book import build_book
         c = avlod.build(self.tree, {}, drafts=True)
@@ -341,6 +404,10 @@ class PagesTests(TestCase):
         self.client.post(pay, {"boshlash": "1"})
         rec.refresh_from_db()
         self.assertEqual((rec.status, rec.amount), ("pending", 39_000))
+        self.assertIsNotNone(rec.pay_clicked_at)
+        self.client.get(pay)
+        rec.refresh_from_db()
+        self.assertIsNotNone(rec.card_seen_at)
         chek = SimpleUploadedFile("chek.png", b"\x89PNG\r\n\x1a\n" + b"0" * 100, content_type="image/png")
         self.client.post(pay, {"chek": chek})
         rec.refresh_from_db()
@@ -361,6 +428,48 @@ class PagesTests(TestCase):
         self.assertNotContains(r, "To'liq bobni ochish")
         r = self.client.get(reverse("tree_pdf", args=[self.tree.url_key]))
         self.assertEqual(r.status_code, 200)
+        self.assertNotIn(b"Avlodlar tarixi", b"".join(r) if r.streaming else r.content)
+        # the history is a book of its own, with nothing of the free book in it
+        r = self.client.get(reverse("avlod_pdf", args=[self.tree.url_key]))
+        self.assertEqual(r.status_code, 200)
+        self.assertTrue(r.content.startswith(b"%PDF"))
+        self.assertIn("avlodlar-tarixi.pdf", r["Content-Disposition"])
+        rec.refresh_from_db()
+        self.assertEqual(rec.pdf_count, 1)
+        from .models import ActivityLog
+        kinds = set(ActivityLog.objects.filter(tree=self.tree).values_list("action", flat=True))
+        self.assertTrue({"avlod_view", "avlod_pay", "avlod_card", "avlod_claim", "avlod_pdf"} <= kinds)
+        self.client.force_login(self.staff)
+        r = self.client.get(reverse("boshqaruv:avlod") + "?bosqich=kitob")
+        self.assertContains(r, "Tarix kitobini (PDF) yasadi")
+        self.assertContains(r, "📕 1")
+        self.client.force_login(self.owner)
+        # a second click while the first book is still being made waits
+        from django.core.cache import cache
+        cache.add(f"pdf-busy:{self.owner.pk}:tarix-{self.tree.pk}", 1, 60)
+        self.assertEqual(self.client.get(reverse("avlod_pdf", args=[self.tree.url_key])).status_code, 429)
+        cache.delete(f"pdf-busy:{self.owner.pk}:tarix-{self.tree.pk}")
+
+        # the family corrects a sentence and removes a block; the page and the stored chapter follow
+        rec.refresh_from_db()
+        blocks = [b for sec in rec.content["sections"] for b in sec["blocks"]]
+        p = next(b for b in blocks if b["t"] == "p")
+        gone = next(b for b in blocks if b["t"] == "person")
+        r = self.client.post(reverse("avlod_edit", args=[self.tree.url_key]),
+                             json.dumps({"edits": {p["bid"]: "Oilamiz bu yerga 1920-yilda ko'chib kelgan.",
+                                                   gone["bid"]: None, "title:kirish": "Bizning ildizimiz"}}),
+                             content_type="application/json")
+        self.assertEqual(r.json(), {"ok": True, "changed": 3})
+        r = self.client.get(self.url)
+        self.assertContains(r, "Oilamiz bu yerga 1920-yilda ko")
+        self.assertContains(r, "Bizning ildizimiz")
+        self.assertNotContains(r, gone["text"][:40])
+        self.assertContains(r, "av-edit-start")
+        # a stranger cannot
+        self.client.force_login(self.stranger)
+        r = self.client.post(reverse("avlod_edit", args=[self.tree.url_key]), "{}", content_type="application/json")
+        self.assertIn(r.status_code, (403, 404))
+        self.client.force_login(self.owner)
 
         # updating is free and not counted; a double click is one run
         rb = reverse("avlod_rebuild", args=[self.tree.url_key])
@@ -468,7 +577,7 @@ class PictureTests(TestCase):
         TarixRasm.objects.all().delete()          # the starting set: these tests bring their own pictures
 
     def test_starting_set_is_there(self):
-        self.assertEqual(self.seeded, 15)
+        self.assertEqual(self.seeded, 33)
 
     def tearDown(self):
         import shutil

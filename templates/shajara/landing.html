@@ -1,5 +1,5 @@
 {% extends "shajara/site/_base.html" %}
-{% load site %}
+{% load site assets %}
 {% block title %}{{ page_seo.title|default:"e-Shajara — oila shajarasini birga tuzing, yetti avlodni saqlang" }}{% endblock %}
 {% block og_title %}{{ page_seo.title|default:"e-Shajara — yetti otangni bilasanmi?" }}{% endblock %}
 {% block robots %}{% if page_seo.noindex %}noindex, follow{% else %}index, follow, max-image-preview:large{% endif %}{% endblock %}
@@ -60,6 +60,10 @@
         </div>
       </div>
 
+      <a class="float float-photo" href="{% if avlod_on %}#avlodlar-tarixi{% else %}{% url 'register' %}?rol=oila{% endif %}" tabindex="-1">
+        <img src="{% static_v 'img/avlod/hero-eski.jpg' %}" alt="" width="520" height="480" loading="eager">
+        <span><b>Bobolaringiz zamoni</b><small>Registon, Samarqand · 1905–1915</small></span>
+      </a>
       <div class="float float-join">
         <span class="float-av">D</span>
         <span><b>Dilbar xola qo'shildi</b><small>3 ta farzandini kiritdi · hozirgina</small></span>
@@ -112,6 +116,44 @@
     </ol>
   </div>
 </section>
+
+{% if avlod_on %}
+{# ====================================================== AVLODLAR TARIXI #}
+<section class="section avt-land" id="avlodlar-tarixi">
+  <div class="wrap avt-grid">
+    <div class="avt-copy" data-reveal>
+      <p class="eyebrow"><span class="eyebrow-dot"></span>Yangi · Avlodlar tarixi</p>
+      <h2 class="h2">Bobongiz tug'ilganda bu yerlar qanday edi?</h2>
+      <p class="lead">Shajarangizdagi ism va yillardan e-Shajara oilangiz tarixini kitob qilib yozadi. Har bir avlod
+        o'z zamoni bilan: qaysi davlatda tug'ilgani, hokimiyatda kim bo'lgani, qanday urush va o'zgarishlarni
+        ko'rgani, shahar o'shanda qancha edi-yu bugun qancha.</p>
+      <ul class="avt-points">
+        <li><b>Har avlodga alohida bob</b> — bobongiz, otangiz va siz o'z davringiz bilan</li>
+        <li><b>Siyosat va taraqqiyot</b> — «o'sha payt va bugun» solishtiruvi</li>
+        <li><b>Asl eski suratlar</b> — 1865–1915-yillardagi Turkiston fotolari</li>
+        <li><b>Charm muqovali PDF kitob</b> — nevaralarga meros, chop etishga tayyor</li>
+      </ul>
+      <a class="btn btn-gold btn-lg" href="{% url 'register' %}?rol=oila">Shajarani boshlash — bepul</a>
+      <p class="avt-note">Tarixning birinchi bobi bepul. Qolganini xohlasangiz ochasiz.</p>
+    </div>
+    <figure class="avt-book" data-reveal aria-label="Avlodlar tarixi kitobidan namuna">
+      <div class="avt-plate">
+        <img src="{% static_v 'img/avlod/namuna-bob.jpg' %}" alt="Qovun-tarvuz rastasi, Samarqand, 1905–1915" loading="lazy">
+        <span class="avt-plate-no">VIII bob</span>
+        <span class="avt-plate-title">Zamon, siyosat va taraqqiyot</span>
+        <small class="avt-plate-cap">Qovun-tarvuz rastasi, Samarqand · S. M. Prokudin-Gorskiy, 1905–1915</small>
+      </div>
+      <div class="avt-page">
+        <p class="avt-h">1915 · Bobojon tug'ilgan yil</p>
+        <p>Bobojon tug'ilganda bu yerlar Rossiya imperiyasining Turkiston general-gubernatorligi edi. Maktabga borganida
+          xat arab yozuvida yozilardi.</p>
+        <p class="avt-person">O'shanda hali radio ham, televizor ham yo'q edi. Toshkentda bugungidan to'qqiz baravar kam odam yashardi.</p>
+        <p class="avt-sample">Namuna · har bir oilaga o'z ismlari bilan yoziladi</p>
+      </div>
+    </figure>
+  </div>
+</section>
+{% endif %}
 
 {# ========================================================= HOW IT WORKS #}
 <section class="section" id="qanday">

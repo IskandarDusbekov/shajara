@@ -856,7 +856,13 @@ ACTIVITY_CHOICES = [
     ("donation_claim", "Donat: «to'ladim» dedi"),
     ("admin_donation", "Admin: donatni tasdiqladi yoki o'zgartirdi"),
     ("avlod_view", "Avlodlar tarixi: ochdi"),
+    ("avlod_pay", "Avlodlar tarixi: to'lov sahifasiga o'tdi"),
+    ("avlod_card", "Avlodlar tarixi: karta raqamini ko'rdi"),
     ("avlod_claim", "Avlodlar tarixi: «to'ladim» dedi"),
+    ("avlod_cancel", "Avlodlar tarixi: to'lovni bekor qildi"),
+    ("avlod_pdf", "Avlodlar tarixi: tarix kitobini yasadi"),
+    ("avlod_tg", "Avlodlar tarixi: Telegram xabaridan keldi"),
+    ("avlod_edit", "Avlodlar tarixi: oila tuzatdi"),
     ("admin_avlod", "Admin: Avlodlar tarixi"),
 ]
 
@@ -1237,7 +1243,8 @@ class Broadcast(models.Model):
     """A Telegram message the admin panel sent: to many people, to one person,
     or an automatic reminder. Each recipient gets a BroadcastDelivery row."""
 
-    KIND_CHOICES = [("broadcast", "Ommaviy"), ("personal", "Shaxsiy"), ("reminder", "Eslatma")]
+    KIND_CHOICES = [("broadcast", "Ommaviy"), ("personal", "Shaxsiy"), ("reminder", "Eslatma"),
+                    ("avlod", "Avlodlar tarixi taklifi")]
     STATUS_CHOICES = [
         ("draft", "Qoralama"), ("sending", "Yuborilmoqda"), ("done", "Yuborildi"), ("stopped", "To'xtatildi"),
     ]
@@ -2021,10 +2028,18 @@ class AvlodTarixi(models.Model):
                                      related_name="+")
     note = models.CharField("Izoh (admin uchun)", max_length=300, blank=True)
     content = models.JSONField("Yaratilgan bob", default=dict, blank=True)
+    # the family's own corrections: block id -> new text ({"title", "text"} for
+    # a fact box), or None for a block they removed; kept across rebuilds
+    edits = models.JSONField("Oila tuzatishlari", default=dict, blank=True)
     generated_at = models.DateTimeField(null=True, blank=True)
     free_rebuilds = models.PositiveSmallIntegerField("Bepul qayta yaratish", default=1)
     preview_opened_at = models.DateTimeField("Bepul qismni ochgan", null=True, blank=True)
     pay_clicked_at = models.DateTimeField("To'lov tugmasini bosgan", null=True, blank=True)
+    card_seen_at = models.DateTimeField("Karta raqamini ko'rgan", null=True, blank=True)
+    cancelled_at = models.DateTimeField("To'lovni bekor qilgan", null=True, blank=True)
+    pdf_at = models.DateTimeField("Tarix kitobini birinchi yasagan", null=True, blank=True)
+    pdf_count = models.PositiveIntegerField("Tarix kitobi necha marta yasalgan", default=0)
+    tg_came_at = models.DateTimeField("Telegram xabaridan kelgan", null=True, blank=True)
     # opened with one use of a package instead of its own payment
     paket = models.ForeignKey("AvlodPaket", null=True, blank=True, on_delete=models.SET_NULL, related_name="uses",
                               verbose_name="Paket")

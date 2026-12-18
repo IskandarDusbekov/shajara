@@ -201,6 +201,8 @@ def _items(content, mask):
                 after_heading = False
                 continue
             after_heading = False
+            if b.get("edited"):                    # the family's own words: never sent
+                continue
             if t in ("p", "person") and b.get("text"):
                 items[f"{si}.{bi}"] = mask.hide(b["text"])
     return items

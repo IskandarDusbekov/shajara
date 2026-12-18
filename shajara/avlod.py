@@ -24,6 +24,7 @@ sentence.
 import datetime
 import hashlib
 import random
+import json
 import re
 from collections import Counter, defaultdict, deque
 
@@ -1113,6 +1114,13 @@ def build(tree, answers=None, drafts=False, today=None, blocks=None, pictures=No
               f"hisoblangan; «taxminan» deb yozilganlari — taxminiy."),
             {"t": "table", "head": ["Yil", "Dunyoda", f"{family_name} oilasida"], "rows": world}]})
 
+    # -- the state, the rulers and the city: then and now
+    from . import avlod_zamon
+    zamon = avlod_zamon.section(fam, gen_levels, line_at, members, region, fam.today)
+    if zamon:
+        zamon["image"] = pics.cover(first, first + 40)
+        sections.append(zamon)
+
     # -- everyday life of each era
     life = rich.daily_life(fam, people, fam.today)
     if life:
@@ -1166,7 +1174,7 @@ def build(tree, answers=None, drafts=False, today=None, blocks=None, pictures=No
               "keyingi safar bob yanada to'liq bo'ladi."),
             {"t": "list", "items": qs}]})
 
-    return {
+    return ensure_ids({
         "version": VERSION,
         "title": f"{family_name} — {len(levels)} avlod, bir ildiz",
         "subtitle": subtitle,
@@ -1179,7 +1187,7 @@ def build(tree, answers=None, drafts=False, today=None, blocks=None, pictures=No
         "people": len(people),
         "built": fam.today.isoformat(),
         "drafts": any(not b.is_verified for b in blocks),
-    }
+    })
 
 
 LETTERS = [
@@ -1230,6 +1238,79 @@ def questions(fam, limit=10):
         elif w.born and w.born < 1950 and not w.p.bio.strip() and w.level <= f.level + 1:
             out.append(f"{w.full} haqida qanday xotira bor? Uning bir odati yoki aytgan gapi esingizdami?")
     return out[:limit]
+
+
+# ------------------------------------------------- the family's edits --
+
+EDITABLE = ("p", "h", "person", "fact", "list")
+
+
+def ensure_ids(content):
+    """Give every block a «bid»: made from its section and its text as the
+    template wrote it, so a correction finds the same block after the
+    chapter is written again (the AI pass keeps the bid it was given)."""
+    import hashlib
+    for s in content.get("sections", []):
+        seen = Counter()
+        for b in s.get("blocks", []):
+            if b.get("bid"):
+                continue
+            raw = json.dumps([s.get("key"), b.get("t"), b.get("title"), b.get("text"), b.get("items"),
+                              b.get("id"), b.get("head")], ensure_ascii=False)
+            bid = hashlib.sha1(raw.encode("utf-8")).hexdigest()[:10]
+            seen[bid] += 1
+            b["bid"] = bid if seen[bid] == 1 else f"{bid}-{seen[bid]}"
+    return content
+
+
+def clean_edit(block, value):
+    """The new value for one block as the page sent it; None if unusable."""
+    def text(x, limit=4000):
+        x = re.sub(r"[ 	]+", " ", str(x or "")).strip()
+        return x[:limit]
+    t = block.get("t")
+    if t in ("p", "h", "person"):
+        v = text(value)
+        return v or None
+    if t == "fact" and isinstance(value, dict):
+        title, body = text(value.get("title"), 200), text(value.get("text"))
+        return {"title": title, "text": body} if body else None
+    if t == "list" and isinstance(value, list):
+        items = [text(x, 600) for x in value if text(x, 600)]
+        return items[:60] or None
+    return None
+
+
+def apply_edits(content, edits):
+    """The chapter with the family's corrections: changed texts, removed
+    blocks and renamed sections. Blocks they changed are marked «edited»
+    and are never sent to the AI."""
+    edits = edits or {}
+    if not edits:
+        return content
+    for s in content.get("sections", []):
+        title = edits.get("title:" + s.get("key", ""))
+        if isinstance(title, str) and title.strip():
+            s["title"] = title.strip()[:200]
+        kept = []
+        for b in s.get("blocks", []):
+            if b.get("bid") not in edits:
+                kept.append(b)
+                continue
+            value = edits[b["bid"]]
+            if value is None:
+                continue                    # removed by the family
+            t = b.get("t")
+            if t == "fact" and isinstance(value, dict):
+                b["title"], b["text"] = value.get("title", b.get("title")), value.get("text", b.get("text"))
+            elif t == "list" and isinstance(value, list):
+                b["items"] = value
+            elif isinstance(value, str):
+                b["text"] = value
+            b["edited"] = True
+            kept.append(b)
+        s["blocks"] = kept
+    return content
 
 
 # ----------------------------------------------------------- free part --

@@ -3,7 +3,9 @@ from .models import ConnectionRequest
 
 def pending_requests(request):
     if not request.user.is_authenticated:
-        return {"pending_count": 0, "tour_pending": False}
+        from . import config
+        # the landing page shows «Avlodlar tarixi» once it is open to everyone
+        return {"pending_count": 0, "tour_pending": False, "avlod_on": config.get("avlod_open")}
     count = ConnectionRequest.objects.filter(to_user=request.user, status="pending").count()
     profile = getattr(request.user, "profile", None)
     from .models import TelegramAccount

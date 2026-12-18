@@ -6,7 +6,7 @@ from django.contrib import messages
 from django.contrib.auth.decorators import login_required
 from django.db import transaction
 from django.db.models import F
-from django.http import Http404, HttpResponseForbidden
+from django.http import Http404, HttpResponse, HttpResponseForbidden
 from django.shortcuts import get_object_or_404, redirect, render
 from django.utils import timezone
 from django.views.decorators.http import require_POST
@@ -112,7 +112,7 @@ def rebuild(rec, drafts=False):
     """Write the chapter from the template at once; the AI pass (which can
     take a minute or two) runs after, in the background, and replaces it
     only if nobody rebuilt the chapter in the meantime."""
-    content = avlod.build(rec.tree, rec.answers, drafts=drafts)
+    content = avlod.apply_edits(avlod.build(rec.tree, rec.answers, drafts=drafts), rec.edits)
     polish = rec.is_paid and avlod_ai.ready()      # the free part is never sent anywhere
     if polish:
         content["ai"] = {"pending": True, "model": config.get("avlod_ai_model")}
@@ -152,6 +152,9 @@ def _polish(pk, stamp):
     content.pop("ai", None)
     content = avlod_ai.polish(content, rec.tree, rec.answers)
     avlod_ai.log_call(rec, content)
+    # corrections made while the AI was thinking still win
+    edits = AvlodTarixi.objects.filter(pk=pk).values_list("edits", flat=True).first() or {}
+    content = avlod.apply_edits(avlod.ensure_ids(content), edits)
     # only if the chapter was not written again while the AI was thinking
     AvlodTarixi.objects.filter(pk=pk, generated_at=stamp).update(content=content, updated_at=timezone.now())
 
@@ -174,6 +177,10 @@ def avlod_view(request, tree_key):
         rec.preview_opened_at = timezone.now()
         rec.save(update_fields=["preview_opened_at"])
         log_activity(request, "avlod_view", tree=tree, detail=tree.name)
+    if request.GET.get("tg") and not rec.tg_came_at:
+        rec.tg_came_at = timezone.now()
+        rec.save(update_fields=["tg_came_at"])
+        log_activity(request, "avlod_tg", tree=tree, detail=tree.name)
 
     if rec.is_paid:
         content = rec.content or rebuild(rec, drafts_for(request.user))
@@ -193,6 +200,7 @@ def avlod_view(request, tree_key):
             user=request.user, status__in=("pending", "claimed")).first(),
         "asked": bool(rec.answers), "role": tree_role(request.user, tree),
         "is_staff": request.user.is_staff, "page": "avlod",
+        "can_edit": can_edit(request.user, tree, rec),
     }))
 
 
@@ -211,13 +219,12 @@ def avlod_pay_view(request, tree_key):
         size = request.POST.get("paket", "")
         if size.isdigit() and int(size) in PACKS and rec.status in ("free", "rejected"):
             paket = AvlodPaket.objects.create(user=request.user, size=int(size), amount=pack_price(int(size)), tree=tree)
-            rec.pay_clicked_at = rec.pay_clicked_at or timezone.now()
-            rec.save(update_fields=["pay_clicked_at", "updated_at"])
+            _clicked(request, rec, f"{size} talik paket")
             return redirect("avlod_paket", pk=paket.pk)
         if request.POST.get("boshlash") and rec.status in ("free", "rejected"):
             rec.status, rec.amount, rec.user = "pending", price(), request.user
-            rec.pay_clicked_at = rec.pay_clicked_at or timezone.now()
-            rec.save(update_fields=["status", "amount", "user", "pay_clicked_at", "updated_at"])
+            rec.save(update_fields=["status", "amount", "user", "updated_at"])
+            _clicked(request, rec, f"{rec.amount} so'm")
             return redirect("avlod_pay", tree_key=tree.url_key)
         if rec.status == "pending":
             receipt = request.FILES.get("chek")
@@ -226,6 +233,8 @@ def avlod_pay_view(request, tree_key):
                 claim(rec, receipt, request.user)
                 log_activity(request, "avlod_claim", tree=tree, detail=f"{rec.amount} so'm")
                 return redirect("avlod_pay", tree_key=tree.url_key)
+    if rec.status == "pending" and card:
+        card_seen(request, rec)
     return private_response(render(request, "shajara/avlod_pay.html", {
         "tree": tree, "rec": rec, "card": card, "card_owner": owner, "error": error, "price": price(),
         "offers": offers(), "page": "avlod",
@@ -241,8 +250,26 @@ def avlod_cancel_view(request, tree_key):
     rec = _record(tree, request.user)
     if rec.status == "pending":
         rec.status = "free"
-        rec.save(update_fields=["status", "updated_at"])
+        rec.cancelled_at = timezone.now()
+        rec.save(update_fields=["status", "cancelled_at", "updated_at"])
+        log_activity(request, "avlod_cancel", tree=tree, detail=tree.name)
     return redirect("avlod", tree_key=tree.url_key)
+
+
+def _clicked(request, rec, detail):
+    """The first press of a pay button: one line in the activity log."""
+    if not rec.pay_clicked_at:
+        rec.pay_clicked_at = timezone.now()
+        rec.save(update_fields=["pay_clicked_at"])
+        log_activity(request, "avlod_pay", tree=rec.tree, detail=detail)
+
+
+def card_seen(request, rec):
+    """The card number was on the screen: the step before paying."""
+    if not rec.card_seen_at:
+        rec.card_seen_at = timezone.now()
+        rec.save(update_fields=["card_seen_at"])
+        log_activity(request, "avlod_card", tree=rec.tree, detail=f"{rec.amount} so'm")
 
 
 @login_required
@@ -271,6 +298,101 @@ def avlod_rebuild_view(request, tree_key):
     messages.success(request, "Bob shajaradagi eng so'nggi ma'lumotlar bilan qayta yozildi."
                      + ("" if staff else f" Yana {rec.free_rebuilds} marta tekin yangilash mumkin."))
     return redirect("avlod", tree_key=tree.url_key)
+
+
+def can_edit(user, tree, rec):
+    """The family's owner and editors correct their own paid chapter."""
+    return rec.is_paid and (tree_role(user, tree) in ("owner", "muharrir") or user.is_staff)
+
+
+@login_required
+@require_POST
+def avlod_edit_view(request, tree_key):
+    """Corrections from the page: {"edits": {bid: text | {"title","text"} |
+    [items] | null}, "title:<section>": text}. They are stored apart from the
+    chapter so «Bobni yangilash» keeps them."""
+    import json
+
+    from django.http import JsonResponse
+    tree = _tree(request, tree_key)
+    if tree is None:
+        return HttpResponseForbidden("Bu shajara sizga ko'rinmaydi.")
+    rec = _record(tree, request.user)
+    if not can_edit(request.user, tree, rec) or not rec.content:
+        return JsonResponse({"ok": False, "error": "Tahrirlash faqat to'liq bob ochilgandan keyin mumkin."},
+                            status=403)
+    try:
+        sent = json.loads(request.body or b"{}").get("edits") or {}
+    except (ValueError, AttributeError):
+        return JsonResponse({"ok": False, "error": "Noto'g'ri so'rov."}, status=400)
+    if not isinstance(sent, dict) or len(sent) > 500:
+        return JsonResponse({"ok": False, "error": "Noto'g'ri so'rov."}, status=400)
+    blocks = {b.get("bid"): b for sec in rec.content.get("sections", []) for b in sec.get("blocks", [])}
+    keys = {sec.get("key") for sec in rec.content.get("sections", [])}
+    edits = dict(rec.edits or {})
+    changed = 0
+    for key, value in sent.items():
+        key = str(key)[:80]
+        if key.startswith("title:"):
+            if key[6:] in keys and isinstance(value, str) and value.strip():
+                edits[key] = value.strip()[:200]
+                changed += 1
+            continue
+        block = blocks.get(key)
+        if block is None:
+            continue
+        if value is None:
+            edits[key] = None
+        else:
+            if block.get("t") not in avlod.EDITABLE:
+                continue
+            clean = avlod.clean_edit(block, value)
+            if clean is None:
+                continue
+            edits[key] = clean
+        changed += 1
+    if changed:
+        rec.edits = edits
+        rec.content = avlod.apply_edits(rec.content, edits)
+        rec.save(update_fields=["edits", "content", "updated_at"])
+        log_activity(request, "avlod_edit", tree=tree, detail=f"{tree.name}: {changed} ta tuzatish")
+    return JsonResponse({"ok": True, "changed": changed})
+
+
+@login_required
+def avlod_pdf_view(request, tree_key):
+    """«Avlodlar tarixi» as a PDF book of its own, for a family that has paid
+    (and the admins). The free family book is a separate download."""
+    from django.urls import reverse
+    from django.utils.text import slugify
+
+    from . import book_tarix
+    from .views import paid_history, pdf_busy, pdf_slot, record_export
+
+    tree = _tree(request, tree_key)
+    if tree is None:
+        return HttpResponseForbidden("Bu shajara sizga ko'rinmaydi.")
+    content = paid_history(tree, request.user)
+    if not content or not content.get("sections"):
+        return redirect("avlod", tree_key=tree.url_key)
+    with pdf_slot(request, f"tarix-{tree.pk}") as free:
+        if not free:
+            return pdf_busy()
+        gens = sum(1 for s in content["sections"] if s.get("key", "").startswith(book_tarix.GENERATION_KEYS))
+        record = record_export(request, tree, "pdf", int(content.get("people") or 0), gens)
+        pdf = book_tarix.build(
+            tree, content, code=record.pretty_code,
+            verify_url=request.build_absolute_uri(reverse("verify_export", args=[record.code])),
+            tree_url=request.build_absolute_uri(reverse("avlod", args=[tree.url_key])),
+        )
+    response = HttpResponse(pdf, content_type="application/pdf")
+    slug = slugify(tree.name) or "shajara"
+    disposition = "inline" if request.GET.get("korish") else "attachment"
+    response["Content-Disposition"] = f'{disposition}; filename="{slug}-avlodlar-tarixi.pdf"'
+    log_activity(request, "avlod_pdf", tree=tree, detail=f"{tree.name} ({record.pretty_code})")
+    AvlodTarixi.objects.filter(tree=tree).update(pdf_count=F("pdf_count") + 1)
+    AvlodTarixi.objects.filter(tree=tree, pdf_at=None).update(pdf_at=timezone.now())
+    return private_response(response)
 
 
 @login_required
@@ -325,6 +447,9 @@ def avlod_paket_view(request, pk):
         if request.POST.get("bekor") and paket.status == "pending":
             back = paket.tree
             paket.delete()
+            if back:
+                AvlodTarixi.objects.filter(tree=back).update(cancelled_at=timezone.now())
+            log_activity(request, "avlod_cancel", tree=back, detail=f"{paket.size} talik paket")
             return redirect("avlod", tree_key=back.url_key) if back else redirect("dashboard")
         if paket.status == "pending":
             receipt = request.FILES.get("chek")
@@ -334,6 +459,9 @@ def avlod_paket_view(request, pk):
                 log_activity(request, "avlod_claim", tree=paket.tree, detail=f"{paket.size} talik paket, "
                                                                             f"{paket.amount} so'm")
                 return redirect("avlod_paket", pk=paket.pk)
+    rec = AvlodTarixi.objects.filter(tree=paket.tree).first() if paket.tree else None
+    if paket.status == "pending" and card and rec:
+        card_seen(request, rec)
     return private_response(render(request, "shajara/avlod_paket.html", {
         "paket": paket, "tree": paket.tree, "card": card, "card_owner": owner, "error": error, "page": "avlod",
     }))
@@ -362,7 +490,7 @@ def confirm(rec_id, admin):
         rec.save(update_fields=["status", "paid_at", "confirmed_by", "free_rebuilds", "updated_at"])
     rebuild(rec, drafts=config.get("avlod_drafts"))
     _tell_buyer(rec, "📜 To'lovingiz tasdiqlandi! «{tree}» oilasining «Avlodlar tarixi» bobi tayyor — "
-                     "uni saytda o'qishingiz mumkin, PDF kitobga ham qo'shildi.\n{url}")
+                     "uni saytda o'qishingiz va alohida PDF kitob qilib yuklab olishingiz mumkin.\n{url}")
     return rec
 
 
