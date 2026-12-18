@@ -307,6 +307,14 @@ class BuildTests(TestCase):
         AvlodTarixi.objects.create(tree=self.tree, status="paid")
         self.assertIsNone(avlod_telegram.message(self.user))
 
+    def test_start_page_cards_and_old_photos(self):
+        self.client.force_login(self.user)        # the old photographs come with the migrations
+        r = self.client.get(reverse("my_trees"))
+        self.assertContains(r, "Oxirgi shajaralar")
+        self.assertContains(r, "tc-card is-oilaviy")
+        self.assertContains(r, "bs-tarix-link")
+        self.assertContains(r, "tug&#x27;ilgan yil")
+
     def test_history_book_alone(self):
         from io import BytesIO
 

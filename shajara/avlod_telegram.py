@@ -43,11 +43,12 @@ def _region_key(user):
     return REGION_KEYS.get(getattr(profile, "region", "") or "", "")
 
 
-def picture(year=None, region=""):
+def picture(year=None, region="", rng=None, avoid=()):
     """An old public-domain photograph for that year, from the family's
     region when there is one; any old photograph otherwise."""
     qs = TarixRasm.objects.filter(is_active=True, license="pd").exclude(image="")
-    items = list(qs)
+    items = [p for p in qs if p.pk not in avoid] or list(qs)
+    rng = rng or random
     if not items:
         return None
 
@@ -58,7 +59,7 @@ def picture(year=None, region=""):
                  [p for p in items if fits(p)], items):
         if pool:
             top = max(p.weight for p in pool)
-            return random.choice([p for p in pool if p.weight >= top - 1])
+            return rng.choice([p for p in pool if p.weight >= top - 1])
     return None
 
 

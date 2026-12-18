@@ -361,9 +361,25 @@ def my_trees_view(request):
     from .models import Album
     my_albums = list((Album.objects.filter(cards__user=request.user) | Album.objects.filter(owner=request.user))
                      .distinct().order_by("-created_at")[:6])
+    # The latest trees as cards: the one worked on last comes first.
+    cards = sorted(owned + shared, key=lambda t: t.updated_at, reverse=True)[:6]
+    for t in cards:
+        if not hasattr(t, "people"):
+            stats = tree_stats(t)
+            t.generations, t.people = stats["generations"], stats["people"]
+    feed = family_feed(request.user, all_ids)
+    from .avlod_hooks import feed_posts
+    try:
+        posts = feed_posts(request.user, [t for t in cards if t.kind == "oilaviy"] or cards)
+    except Exception:                            # a picture must never break the start page
+        posts = []
+    # Old photographs between the news, like posts in a feed: after the 1st, 4th, 7th...
+    lenta = [{"kind": "act", "item": item} for item in feed]
+    for i, post in enumerate(posts):
+        lenta.insert(min(len(lenta), 1 + i * 4), {"kind": "tarix", "item": post})
     return render(request, "shajara/my_trees.html", {
-        "story_trees": story_trees, "my_albums": my_albums,
-        "feed": family_feed(request.user, all_ids),
+        "story_trees": story_trees, "my_albums": my_albums, "cards": cards, "lenta": lenta,
+        "feed": feed,
         "quick_start": profile.role not in ("oqituvchi", "talaba", "abituriyent", "ixlosmand"),
         "trees": owned, "shared_trees": shared, "kind": kind, "profile": profile,
         "show_kind_tabs": len(kinds) > 1 or bool(kind),

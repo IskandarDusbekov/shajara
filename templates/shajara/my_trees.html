@@ -180,6 +180,35 @@
     </a>
   </nav>
 
+  {% if cards %}
+  <section class="mt-section" aria-labelledby="cards-title">
+    <h2 class="pf-h2" id="cards-title">{% include "shajara/_icon.html" with name="leaf" %}Oxirgi shajaralar</h2>
+    <div class="tc-grid">
+      {% for t in cards %}
+      <article class="tc-card is-{{ t.kind }}">
+        <a class="tc-main" href="{% url 'index' t.url_key %}">
+          <span class="tc-cover">
+            {% if t.preview_image %}<img src="{% url 'tree_preview' t.url_key %}" alt="" loading="lazy">
+            {% else %}<span class="tc-initial" aria-hidden="true">{{ t.name|first|upper }}</span>{% endif %}
+            <span class="tc-badge">{% if t.kind == "talimiy" %}Ta'limiy{% else %}Oilaviy{% endif %}{% if t.my_role %} · a'zo{% endif %}</span>
+          </span>
+          <span class="tc-body">
+            <b class="tc-name">{{ t.name }}</b>
+            <span class="tc-stats"><span><b>{{ t.people|default:0 }}</b> kishi</span><span><b>{{ t.generations|default:0 }}</b> avlod</span>{% if t.num_members > 1 %}<span><b>{{ t.num_members }}</b> a'zo</span>{% endif %}</span>
+            <span class="tc-meta">{% if t.my_role %}@{{ t.owner.username }} · {% endif %}yangilandi {{ t.updated_at|qachon }}</span>
+          </span>
+        </a>
+        <span class="tc-actions">
+          <a href="{% url 'index' t.url_key %}">{% include "shajara/_icon.html" with name="map" %}Xarita</a>
+          <a href="{% url 'tree_overview' t.url_key %}">Haqida</a>
+          {% if avlod_on and t.kind == "oilaviy" %}<a class="tc-tarix" href="{% url 'avlod' t.url_key %}">📜 Tarixi</a>{% endif %}
+        </span>
+      </article>
+      {% endfor %}
+    </div>
+  </section>
+  {% endif %}
+
   {% if not my_albums %}
   <a class="mt-album-promo" href="{% url 'album_create' %}">
     <span class="mt-album-pics" aria-hidden="true"><i></i><i></i><i></i></span>
@@ -193,9 +222,27 @@
 
   <section class="mt-section" aria-labelledby="feed-title">
     <h2 class="pf-h2" id="feed-title">{% include "shajara/_icon.html" with name="clock" %}Oila yangiliklari</h2>
-    {% if feed %}
+    {% if lenta %}
     <ol class="bs-feed">
-      {% for item in feed %}
+      {% for row in lenta %}{% with item=row.item %}
+      {% if row.kind == "tarix" %}
+      <li class="bs-post bs-tarix">
+        <a class="bs-tarix-link" href="{% if not item.tree %}{% url 'tree_create' %}{% elif avlod_on and item.tree.kind == 'oilaviy' and not item.generic %}{% url 'avlod' item.tree.url_key %}{% else %}{% url 'index' item.tree.url_key %}{% endif %}">
+          <figure class="bs-tarix-photo">
+            <img src="{{ item.pic.image.url }}" alt="{{ item.pic.title }}" loading="lazy">
+            <figcaption>{{ item.pic.title }}</figcaption>
+          </figure>
+          <span class="bs-tarix-body">
+            <span class="bs-tarix-kicker">📜 {{ item.kicker }}</span>
+            <span class="bs-tarix-text">{{ item.text }}</span>
+            <span class="bs-tarix-foot">
+              <span class="bs-tarix-cta">{% if item.generic %}Shajarani to'ldirish →{% elif avlod_on %}Oilangiz tarixi →{% else %}Shajarani ochish →{% endif %}</span>
+              {% if item.pic.source %}<small>{{ item.pic.source }}</small>{% endif %}
+            </span>
+          </span>
+        </a>
+      </li>
+      {% else %}
       <li class="bs-post">
         <a class="bs-post-link" href="{% url 'index' item.tree.url_key %}">
           <span class="bs-av{% if item.who == 'Siz' %} is-me{% endif %}">{{ item.initial }}</span>
@@ -207,9 +254,11 @@
           <span class="bs-post-ic">{% include "shajara/_icon.html" with name=item.icon %}</span>
         </a>
       </li>
-      {% endfor %}
+      {% endif %}
+      {% endwith %}{% endfor %}
     </ol>
-    {% else %}
+    {% endif %}
+    {% if not feed %}
     <div class="bs-empty">
       <p><b>Hali yangilik yo'q.</b> Shajarangizni oching va qarindosh qo'shing yoki havola orqali yaqinlaringizni taklif qiling: ular nima qo'shsa, shu yerda ko'rinadi.</p>
       {% if story_trees %}<a class="pf-btn pf-btn-primary pf-btn-sm" href="{% url 'index' story_trees.0.url_key %}">{% include "shajara/_icon.html" with name="map" %}{{ story_trees.0.name }} — ochish</a>{% endif %}
