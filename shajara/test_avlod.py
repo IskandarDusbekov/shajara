@@ -195,6 +195,25 @@ class BuildTests(TestCase):
         self.assertTrue(all(len(s["blocks"]) <= 1 for s in pv[1:]))
         self.assertNotIn("front orti", json.dumps(pv, ensure_ascii=False))
 
+    def test_generations_without_sons_in_law_and_name_lists(self):
+        c = avlod.build(self.tree, {}, drafts=True)
+        fam = avlod.Family(self.tree)
+        kuyov = {pid for pid, partner in fam.lin.married_to.items()
+                 if fam.people[pid].male and not fam.people[partner].male}
+        names = {w.name for w in fam.people.values()}
+        for sec in c["sections"]:
+            if sec["key"].startswith("avlod-"):
+                self.assertFalse(kuyov & set(sec["people"]), sec["title"])
+                self.assertFalse(any(n in sec["title"] for n in names), sec["title"])
+                self.assertNotIn("tug'ildi.", json.dumps(sec["blocks"], ensure_ascii=False))
+
+    def test_names_are_tidied(self):
+        self.assertEqual(avlod.tidy("ŞAXZODA"), "Shaxzoda")
+        self.assertEqual(avlod.tidy("BİLOL"), "Bilol")
+        self.assertEqual(avlod.tidy("MUZAFFAR HAMROYEV"), "Muzaffar Hamroyev")
+        self.assertEqual(avlod.tidy("Ustolar qişloği"), "Ustolar qishlog'i")
+        self.assertEqual(avlod.tidy("Ali"), "Ali")
+
     def test_prologue_opens_the_book(self):
         c = avlod.build(self.tree, {}, drafts=True)
         pro = c["prologue"]
@@ -444,6 +463,12 @@ class PictureTests(TestCase):
         self.staff = User.objects.create_user("admin", password="x", is_staff=True)
         root = import_tree_json(self.owner, json.loads(SAMPLE.read_text(encoding="utf-8")))
         self.tree = Tree.objects.create(owner=self.owner, root_person=root, name="Karimovlar shajarasi")
+        from .models import TarixRasm
+        self.seeded = TarixRasm.objects.count()
+        TarixRasm.objects.all().delete()          # the starting set: these tests bring their own pictures
+
+    def test_starting_set_is_there(self):
+        self.assertEqual(self.seeded, 15)
 
     def tearDown(self):
         import shutil

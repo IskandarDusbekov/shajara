@@ -265,6 +265,21 @@ AI_LEAK = [
 ]
 
 
+LATIN_FIX = str.maketrans({"Ş": "Sh", "ş": "sh", "İ": "I", "ı": "i", "Ç": "Ch", "ç": "ch", "Ğ": "G'",
+                          "ğ": "g'", "Ö": "O'", "ö": "o'", "Ü": "U", "ü": "u", "Ñ": "Ng", "ñ": "ng"})
+
+
+def tidy(text):
+    """Names as a book prints them: Turkish letters typed for Uzbek ones
+    («ŞAXZODA», «BİLOL») put right, and a name typed in capitals written
+    «Shaxzoda» — a book does not shout."""
+    text = (text or "").translate(LATIN_FIX).replace("I\u0307", "I").replace("i\u0307", "i").strip()
+    letters = [c for c in text if c.isalpha()]
+    if letters and sum(c.isupper() for c in letters) > len(letters) * 0.6 and len(letters) > 1:
+        text = re.sub(r"[^\W\d_][^\s-]*", lambda m: m.group(0)[0].upper() + m.group(0)[1:].lower(), text)
+    return text
+
+
 def ai_leak(text):
     """The first phrase that gives away a chatbot's answer, or ''."""
     low = (text or "").lower().replace("‘", "'").replace("’", "'").replace("ʻ", "'").replace("ʼ", "'")
@@ -283,8 +298,8 @@ class Who:
         from .book import _year
         self.p = p
         self.id = p.id
-        self.name = (p.first_name or "").strip() or "Noma'lum"
-        self.full = p.full_name.strip() or self.name
+        self.name = tidy(p.first_name) or "Noma'lum"
+        self.full = tidy(p.full_name) or self.name
         self.male = p.gender != "ayol"
         self.level = level
         y = _year(p.display_year)
@@ -333,7 +348,7 @@ class Who:
 
 class Place:
     def __init__(self, name, level, guess=False, region=""):
-        self.name, self.level, self.guess, self.region = name, level, guess, region
+        self.name, self.level, self.guess, self.region = tidy(name), level, guess, region
 
     @property
     def loc(self):
@@ -812,6 +827,21 @@ LIVED = {
 LIVED_ORDER = ["ikkinchi-jahon", "qatagon-1937", "inqilob-1917", "mustaqillik-1991", "kolxozlashtirish",
                "mardikorlik-1916", "rossiya-bosqini", "fargona-kanali-1939", "afgon-1979", "toshkent-zilzila-1966"]
 
+SCENE = [
+    (1865, ["Karvon yo'llari bo'yida qo'ng'iroq ovozi, bozor tongda ochilib kun botishi bilan tinardi.",
+            "Tong saharda guzarlardan azon taralar, ariq bo'yida tut daraxtlari soya solib turardi."]),
+    (1917, ["Ko'chalarda arava g'ildiragi g'ichirlar, guzar choyxonasida kattalar shahardan kelgan xabarlarni muhokama qilardi.",
+            "Ariqlarda suv shildirar, bozorda endi temir yo'l olib kelgan mollar paydo bo'la boshlagan edi."]),
+    (1941, ["Qishloqda yangi so'zlar — «kolxoz», «sovet», «savod» — eshitila boshlagan, ammo hayot hali "
+            "tuproq va mehnat bilan o'lchanardi.",
+            "Mahallada kim nima deyishini o'ylab gapirish kerak bo'lgan, notinch kunlar edi."]),
+    (1960, ["Uylarda chiroq kam, nonga navbat ko'p, xonadonlarda frontdan xat kutilardi.",
+            "Dalada ayollar va bolalar ishlar, kechqurunlari radio yangiliklarini butun mahalla tinglardi."]),
+    (1991, ["Kuz kelsa butun qishloq paxtaga chiqar, kechqurunlari hovlida samovar qaynardi.",
+            "Mahallada to'y-hashar birga qilinar, eshiklar kunduzi yopilmasdi."]),
+    (9999, ["Mamlakat yangi bayroq ostida, yangi umidlar bilan yashay boshlagan edi."]),
+]
+
 AGE_OF = [
     (1865, ["Turkistonda hali xonliklar zamoni edi: hayot karvon yo'llari, bozorlar va mahalla tartibi bilan o'lchanardi."]),
     (1900, ["O'lka endigina Rossiya imperiyasi tarkibiga kirgan, eski va yangi zamon bir-biriga to'qnashayotgan yillar edi."]),
@@ -832,20 +862,27 @@ def prologue(fam, tid, lived_keys, people, levels):
     where = place.name if place and place.level != "generic" else ""
     when = (f"Taxminan {decade(f.born)}-yillar" if f.guess else f"{f.born}-yil") if f.born else ""
     kicker = " · ".join(x for x in (when, where) if x)
-    age = next(lines for until, lines in AGE_OF if (f.born or 1900) < until)
-    begins = (f"Bu hikoya {locative(where)} boshlanadi." if where else "Bu hikoya ona yurtda boshlanadi.")
+    year = f.born or 1900
+    age = next(lines for until, lines in AGE_OF if year < until)
+    scene = next(lines for until, lines in SCENE if year < until)
+    first = pick(scene, tid, "scene")       # the year and the place stand above it, in the kicker
+    here = "Aynan shu yerda" if where else "Ana shunday zamonda"
     if f.born:
-        born = (f"Shu yerda, ehtimol, {f.full} dunyoga keldi." if (f.guess or (place and place.guess))
-                else f"Shu yerda {f.full} dunyoga keldi.")
+        born = (f"{here}, ehtimol, {f.full} dunyoga keldi." if (f.guess or (place and place.guess))
+                else f"{here} {f.full} dunyoga keldi.")
     else:
-        born = f"Oilaning eng qadimgi ma'lum ajdodi — {f.full}."
+        born = f"Shu zaminda oilaning eng qadimgi ma'lum ajdodi — {f.full} yashagan."
     # the four heaviest, told in the order they happened
     keep = sorted((k for k in lived_keys if k in LIVED), key=LIVED_ORDER.index)[:4]
     lived = [LIVED[k] for k in lived_keys if k in keep]
-    ahead = (f"U hali bilmasdi: undan tarqalgan oila bir kun kelib {people} kishiga, {levels} avlodga yetadi"
-             + (f", avlodlari esa {join_and(lived)}ni boshdan kechiradi." if lived else "."))
-    return {"kicker": kicker, "text": [f"{begins} {pick(age, tid, 'age')} {born}", ahead,
-                                       "Bu — o'sha oilaning hikoyasi."]}
+    ahead = [f"Hech kim bilmasdi: shu bir odamdan tarqalgan oila bir kun kelib {people} kishiga, "
+             f"{levels} avlodga yetadi."]
+    if lived:
+        ahead.append(f"Uning farzandlari va nevaralari {join_and(lived)}ni boshdan kechiradi — "
+                     "kimdir yo'qotadi, kimdir qaytadan quradi, kimdir yo'lni davom ettiradi.")
+    return {"kicker": kicker, "text": [f"{first} {pick(age, tid, 'age')} {born}", " ".join(ahead),
+                                       "Bu sahifalarda — ular qanday yashagani, nimalarni yo'qotib, nimalarni "
+                                       "saqlab qolgani. Bu — sizning oilangizning hikoyasi."]}
 
 
 def build(tree, answers=None, drafts=False, today=None, blocks=None, pictures=None):
@@ -913,7 +950,12 @@ def build(tree, answers=None, drafts=False, today=None, blocks=None, pictures=No
 
     # -- which events go with which generation
     gen_levels = [lv for lv in levels if lv >= fam.founder.level][:MAX_GENERATION_SECTIONS + 1]
-    members = {lv: sorted((w for w in people.values() if w.level == lv), key=lambda w: (w.id not in fam.lin.number, w.id))
+    # A generation is the family's own people and the brides who came into it;
+    # a son-in-law belongs to his own family's story.
+    kuyov = {pid for pid, partner in fam.lin.married_to.items()
+             if people[pid].male and not people[partner].male}
+    members = {lv: sorted((w for w in people.values() if w.level == lv and w.id not in kuyov),
+                          key=lambda w: (w.id not in fam.lin.number, w.id))
                for lv in gen_levels}
     line = fam.line_to_root()
     line_at = {people[x].level: people[x] for x in line if x in people}
@@ -1006,15 +1048,17 @@ def build(tree, answers=None, drafts=False, today=None, blocks=None, pictures=No
                      "image": pics.cover(*young, blocks=load[f.level])})
 
     # -- 3…k. one section per generation
+    used_eras = {rich.era_title(f.born)} if f.born else set()
     for n, lv in enumerate(gen_levels[1:], start=2):
         group = members[lv]
         if not group:
             continue
         born = [w.born for w in group if w.born]
-        names = [w.name for w in group if w.id in fam.lin.number][:6] or [w.name for w in group][:6]
-        more = len(group) - len(names)
-        gb = [P(f"Bu avlodda {len(group)} kishi bor: {join_and(names)}"
-                + (f" va yana {more} kishi" if more > 0 else "") + "."
+        own = sum(1 for w in group if w.id in fam.lin.number)
+        brides = len(group) - own
+        gb = [P(f"Bu avlodda {len(group)} kishi bor"
+                + (f" — {own} nafari oilada tug'ilgan, {brides} nafari kelin bo'lib kelgan" if own and brides else "")
+                + "."
                 + (f" Ular taxminan {decade(min(born))}–{decade(max(born))}-yillarda tug'ilgan." if born and
                    decade(min(born)) != decade(max(born)) else
                    f" Ular taxminan {decade(min(born))}-yillarda tug'ilgan." if born else ""))]
@@ -1030,20 +1074,21 @@ def build(tree, answers=None, drafts=False, today=None, blocks=None, pictures=No
             if kid_years:
                 gb.append(P(f"{lead.name}ning bolaligi dunyo voqealari bilan:"))
                 gb.append({"t": "list", "items": kid_years})
-        births = rich.birth_lines(group)
-        if births:
-            gb.append(P(" ".join(births)))
         gb += event_blocks(lv)
         for title, text in facts_at.get(lv, []):
             gb.append({"t": "fact", "title": title, "text": text})
         from .book import ordinal_generation
-        heads = join_and(names[:2])
-        era = rich.era_title(lead.born) if lead and lead.born else ""
+        # the era most of the generation was born in; two chapters with one
+        # title read as a mistake, so a repeated one is left out
+        mid = sorted(born)[len(born) // 2] if born else (lead.born if lead else None)
+        era = rich.era_title(mid) if mid else ""
+        if era in used_eras:
+            era = ""
+        used_eras.add(era)
         born_any = [w.born for w in group if w.born]
         young = (min(born_any) + 5, max(born_any) + 35) if born_any else (None, None)
         sections.append({"key": f"avlod-{n}", "people": [w.id for w in group],
-                         "title": f"{ordinal_generation(n)}: {heads}"
-                         + (f" — {era}" if era else ""), "blocks": gb,
+                         "title": ordinal_generation(n) + (f": {era}" if era else ""), "blocks": gb,
                          "image": pics.cover(*young, blocks=load[lv])})
 
     # -- the founder's children: the branches

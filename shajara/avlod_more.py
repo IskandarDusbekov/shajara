@@ -147,6 +147,10 @@ def era_of_life(born):
 
 
 def era_title(born):
+    if born < 1700:
+        return "sulolalar va karvon yo'llari zamoni"
+    if born < 1850:
+        return "xonliklar zamoni"
     if born < 1900:
         return "imperiya va inqilob davri"
     if born < 1935:
@@ -155,6 +159,8 @@ def era_title(born):
         return "tinch davr va paxta yillari"
     if born < 1985:
         return "sovetdan mustaqillikka"
+    if born < 2005:
+        return "mustaqillik farzandlari"
     return "yangi asr bolalari"
 
 
@@ -436,6 +442,34 @@ def join(items):
 
 
 # ------------------------------------------------------------ pictures --
+
+def seed_pictures(model, blocks):
+    """The starting set of old public-domain photographs (shajara/seed/tarix_rasm),
+    added once; a picture already there (by its source link) is left alone. The
+    files keep fixed names, so running it again writes nothing new."""
+    import json
+    from pathlib import Path
+    from django.core.files import File
+    from django.core.files.storage import default_storage
+    folder = Path(__file__).resolve().parent / "seed" / "tarix_rasm"
+    rows = json.loads((folder / "rasmlar.json").read_text(encoding="utf-8"))
+    added = 0
+    for row in rows:
+        if model.objects.filter(source_url=row["source_url"]).exists():
+            continue
+        name = f"tarix-rasm/seed-{row['file']}"
+        if not default_storage.exists(name):
+            with open(folder / row["file"], "rb") as fh:
+                name = default_storage.save(name, File(fh))
+        obj = model(title=row["title"], source=row["source"], source_url=row["source_url"], license=row["license"],
+                    role=row["role"], region=row["region"], year_from=row["year_from"], year_to=row["year_to"],
+                    weight=row["weight"], is_active=True,
+                    block=blocks.objects.filter(key=row["block"]).first() if row["block"] else None)
+        obj.image.name = name
+        obj.save()
+        added += 1
+    return added
+
 
 def load_pictures():
     from .models import TarixRasm
