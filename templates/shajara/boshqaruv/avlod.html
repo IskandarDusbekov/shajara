@@ -1,0 +1,76 @@
+{% extends "shajara/boshqaruv/base.html" %}
+{% load site %}
+{% block adm_title %}Avlodlar tarixi{% endblock %}
+{% block adm_crumb %}Avlodlar tarixi{% endblock %}
+{% block adm_content %}
+<header class="adm-head">
+  <div>
+    <h1 class="adm-title">Avlodlar tarixi</h1>
+    <p class="adm-sub">Shajaradan va tekshirilgan tarixiy bloklardan avtomatik yoziladigan pullik bob. Kartaga tushgan pulni tekshirib tasdiqlang — bob o'sha zahoti yoziladi va xaridorga Telegram'dan xabar boradi.</p>
+  </div>
+  <div class="head-actions">
+    <a class="btn" href="{% url 'boshqaruv:avlod_blocks' %}">Tarixiy bloklar ({{ blocks_ok }}/{{ blocks_total }} tekshirilgan)</a>
+    <a class="btn" href="{% url 'boshqaruv:config' %}">Narx va sozlamalar</a>
+  </div>
+</header>
+
+{% if not is_open %}<div class="panel" style="margin-bottom:12px;"><b>Hali yopiq.</b> Bo'limni hozircha faqat adminlar ko'radi: istalgan shajarada «Shajara haqida» → «📜 Oilangiz tarixini ko'ring». Bloklarni tekshirib bo'lgach, «Sozlamalar → Avlodlar tarixi»da oching.</div>{% endif %}
+{% if blocks_ok < blocks_total %}<div class="panel" style="margin-bottom:12px;"><b>{{ blocks_total }} ta blokdan {{ blocks_ok }} tasi tekshirilgan.</b> Oddiy foydalanuvchilar bobida faqat tekshirilganlari chiqadi (agar «tekshirilmaganlar ham» sozlamasi yoqilmagan bo'lsa). Har birini 2 ta manba bilan solishtiring.</div>{% endif %}
+<div class="panel" style="margin-bottom:12px;"><b>{% if ai_ready %}🤖{% else %}○{% endif %} {{ ai_status }}</b> AIga ism, joy va aniq yillar yuborilmaydi; tarixiy matnlar ham yuborilmaydi. AI faqat to'langan bobda ishlaydi.</div>
+
+<section class="kpi-grid" aria-label="Ko'rsatkichlar">
+  <div class="kpi"><span class="kpi-label">Bepul qismni ochgan</span><span class="kpi-value">{{ funnel.opened }}</span><span class="kpi-foot">shajara</span></div>
+  <div class="kpi"><span class="kpi-label">To'lov tugmasini bosgan</span><span class="kpi-value">{{ funnel.clicked }}</span><span class="kpi-foot">shajara</span></div>
+  <div class="kpi"><span class="kpi-label">To'lagan</span><span class="kpi-value">{{ funnel.paid }}</span><span class="kpi-foot">{{ funnel.rate }}% ochganlardan{% if funnel.opened and funnel.rate < 5 %} — 5% dan kam: bepul qismni kuchaytiring{% endif %}</span></div>
+  <div class="kpi"><span class="kpi-label">Tushum</span><span class="kpi-value">{{ funnel.income|som }}</span><span class="kpi-foot">so'm · hozirgi narx {{ price|som }}</span></div>
+</section>
+
+<form class="filters" method="get">
+  <select class="f-select" name="holat" aria-label="Holat">
+    <option value="" {% if not status %}selected{% endif %}>To'lovga o'tganlar</option>
+    {% for key, label, n in statuses %}<option value="{{ key }}" {% if status == key %}selected{% endif %}>{{ label }} ({{ n }})</option>{% endfor %}
+  </select>
+  <button class="btn" type="submit">Qo'llash</button>
+</form>
+
+<div class="panel panel-flush">
+  <div class="table-wrap">
+    <table class="table">
+      <thead><tr><th>Shajara</th><th class="num">Summa</th><th>Holat</th><th>Vaqt</th><th></th></tr></thead>
+      <tbody>
+        {% for r in page %}
+        <tr>
+          <td>
+            <b><a href="{% url 'avlod' r.tree.url_key %}" target="_blank" rel="noopener">{{ r.tree.name }}</a></b>
+            <small class="muted" style="display:block;">{% if r.user %}<a href="{% url 'boshqaruv:user_detail' r.user_id %}">@{{ r.user.username }}</a>{% else %}—{% endif %}{% if r.note %} · {{ r.note }}{% endif %}</small>
+            {% if r.receipt %}<a class="tag tag-good" href="{% url 'boshqaruv:avlod_receipt' r.pk %}" target="_blank" rel="noopener" style="text-decoration:none; margin-top:4px;">🧾 Chekni ko'rish</a>{% endif %}
+          </td>
+          <td class="num nowrap"><b>{{ r.amount|som }}</b></td>
+          <td class="nowrap">
+            {% if r.status == "paid" %}<span class="tag tag-good">To'langan</span>
+            {% elif r.status == "claimed" %}<span class="tag tag-admin">Tekshirilmoqda</span>
+            {% elif r.status == "rejected" %}<span class="tag tag-bad">Rad etilgan</span>
+            {% else %}<span class="tag">{{ r.get_status_display }}</span>{% endif %}
+          </td>
+          <td class="nowrap muted">{% if r.paid_at %}{{ r.paid_at|date:"d.m.y H:i" }}{% elif r.claimed_at %}{{ r.claimed_at|date:"d.m.y H:i" }}{% else %}{{ r.updated_at|date:"d.m.y H:i" }}{% endif %}{% if r.confirmed_by %}<small style="display:block;">@{{ r.confirmed_by.username }}</small>{% endif %}</td>
+          <td class="nowrap">
+            <form method="post" action="{% url 'boshqaruv:avlod_action' r.pk %}" style="display:flex; gap:6px; justify-content:flex-end;">
+              {% csrf_token %}<input type="hidden" name="next" value="{{ request.get_full_path }}">
+              {% if r.status == "claimed" or r.status == "pending" %}
+              <button class="btn btn-primary" name="action" value="confirm" onclick="return confirm('{{ r.amount|som }} so\'m kartaga tushganini tekshirdingizmi?');">Tasdiqlash</button>
+              <button class="btn btn-danger" name="action" value="reject" onclick="return confirm('Rad etasizmi? Pul tushmagan bo\'lsa.');">Rad etish</button>
+              {% elif r.status == "paid" %}
+              <button class="btn btn-ghost" name="action" value="rebuild">Qayta yozish</button>
+              {% endif %}
+            </form>
+          </td>
+        </tr>
+        {% empty %}
+        <tr><td colspan="5" class="muted" style="padding:20px;">Hozircha yo'q.</td></tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</div>
+{% include "shajara/boshqaruv/_pagination.html" %}
+{% endblock %}

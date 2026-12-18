@@ -855,6 +855,9 @@ ACTIVITY_CHOICES = [
     ("admin_config", "Admin: sayt sozlamalarini o'zgartirdi"),
     ("donation_claim", "Donat: «to'ladim» dedi"),
     ("admin_donation", "Admin: donatni tasdiqladi yoki o'zgartirdi"),
+    ("avlod_view", "Avlodlar tarixi: ochdi"),
+    ("avlod_claim", "Avlodlar tarixi: «to'ladim» dedi"),
+    ("admin_avlod", "Admin: Avlodlar tarixi"),
 ]
 
 
@@ -1857,3 +1860,126 @@ class ReunionVote(models.Model):
 
     class Meta:
         unique_together = [("option", "user")]
+
+
+# ------------------------------------------------------- Avlodlar tarixi --
+# shajara/avlod.py: a family's history chapter, put together from the tree
+# and from checked history blocks. No AI, no made-up facts.
+
+TARIX_KIND_CHOICES = [
+    ("voqea", "Tarixiy voqea"),
+    ("hudud", "Hudud (ona yurt)"),
+    ("dunyo", "Dunyoda"),
+    ("kundalik", "Kundalik hayot"),
+]
+
+TARIX_REGION_CHOICES = [
+    ("uz", "Butun O'zbekiston"),
+    ("samarqand", "Samarqand"),
+    ("fargona_vodiysi", "Farg'ona vodiysi"),
+    ("toshkent", "Toshkent"),
+    ("buxoro", "Buxoro"),
+    ("xorazm", "Xorazm"),
+    ("qashqadaryo", "Qashqadaryo"),
+    ("surxondaryo", "Surxondaryo"),
+    ("jizzax_sirdaryo", "Jizzax va Sirdaryo"),
+    ("navoiy", "Navoiy"),
+    ("qoraqalpogiston", "Qoraqalpog'iston"),
+]
+
+
+class TarixBlok(models.Model):
+    """One checked piece of history: an event with a sentence for every age
+    («{ism} 16 yoshda edi…»), or a region's story. The text is the same for
+    every family; only the slots are filled from the tree."""
+
+    key = models.SlugField("Kalit", max_length=60, unique=True)
+    kind = models.CharField("Turi", max_length=10, choices=TARIX_KIND_CHOICES, default="voqea", db_index=True)
+    title = models.CharField("Sarlavha", max_length=150)
+    year_from = models.IntegerField("Boshlangan yil", null=True, blank=True)
+    year_to = models.IntegerField("Tugagan yil", null=True, blank=True)
+    region = models.CharField("Hudud", max_length=20, choices=TARIX_REGION_CHOICES, default="uz")
+    weight = models.PositiveSmallIntegerField("Muhimligi", default=2, choices=[(3, "Juda muhim"), (2, "Oddiy"),
+                                                                              (1, "Joy bo'lsa")],
+                                              help_text="Bobda joy kam bo'lsa, avval muhimlari olinadi.")
+    text = models.TextField("Asosiy matn", help_text="Faktning o'zi, hamma oila uchun bir xil.")
+    # {age_key: [sentence, ...]} for events; {place_level: [...]} for regions
+    variants = models.JSONField("Variantlar", default=dict, blank=True)
+    sources = models.TextField("Manbalar", blank=True, help_text="Har qatorda bitta manba.")
+    verified_by = models.CharField("Kim tekshirgan", max_length=100, blank=True)
+    verified_at = models.DateTimeField("Tekshirilgan sana", null=True, blank=True)
+    is_active = models.BooleanField("Ishlatilsin", default=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        ordering = ["kind", "year_from", "key"]
+        verbose_name = "Tarixiy blok"
+        verbose_name_plural = "Tarixiy bloklar"
+
+    def __str__(self):
+        return self.title
+
+    @property
+    def is_verified(self):
+        return bool(self.verified_by.strip()) and len(self.source_list) >= 2
+
+    @property
+    def source_list(self):
+        return [line.strip() for line in self.sources.splitlines() if line.strip()]
+
+    @property
+    def years_label(self):
+        if self.year_from and self.year_to and self.year_to != self.year_from:
+            return f"{self.year_from}–{self.year_to}"
+        return str(self.year_from or "")
+
+
+AVLOD_STATUS_CHOICES = [
+    ("free", "Bepul ko'rinish"),
+    ("pending", "To'lanmagan"),
+    ("claimed", "Tekshirilmoqda"),
+    ("paid", "To'langan"),
+    ("rejected", "Rad etilgan"),
+]
+
+
+def avlod_receipt_to(instance, filename):
+    ext = (filename.rsplit(".", 1)[-1] if "." in filename else "jpg").lower()[:5]
+    return f"people/cheklar/avlod/{timezone.now():%Y/%m}/{secrets.token_hex(8)}.{ext}"
+
+
+class AvlodTarixi(models.Model):
+    """One tree's «Avlodlar tarixi»: the questionnaire, the payment and the
+    chapter as it was built (so it reads the same every time it is opened)."""
+
+    tree = models.OneToOneField(Tree, on_delete=models.CASCADE, related_name="avlod_tarixi")
+    user = models.ForeignKey(settings.AUTH_USER_MODEL, null=True, on_delete=models.SET_NULL, related_name="+",
+                             verbose_name="Kim ochgan / to'lagan")
+    answers = models.JSONField("Savolnoma", default=dict, blank=True)
+    status = models.CharField(max_length=10, choices=AVLOD_STATUS_CHOICES, default="free", db_index=True)
+    amount = models.PositiveIntegerField("Narx (so'm)", default=0)
+    receipt = models.FileField("Chek", upload_to=avlod_receipt_to, blank=True)
+    claimed_at = models.DateTimeField(null=True, blank=True)
+    paid_at = models.DateTimeField(null=True, blank=True, db_index=True)
+    confirmed_by = models.ForeignKey(settings.AUTH_USER_MODEL, null=True, blank=True, on_delete=models.SET_NULL,
+                                     related_name="+")
+    note = models.CharField("Izoh (admin uchun)", max_length=300, blank=True)
+    content = models.JSONField("Yaratilgan bob", default=dict, blank=True)
+    generated_at = models.DateTimeField(null=True, blank=True)
+    free_rebuilds = models.PositiveSmallIntegerField("Bepul qayta yaratish", default=1)
+    preview_opened_at = models.DateTimeField("Bepul qismni ochgan", null=True, blank=True)
+    pay_clicked_at = models.DateTimeField("To'lov tugmasini bosgan", null=True, blank=True)
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        ordering = ["-created_at"]
+        verbose_name = "Avlodlar tarixi"
+        verbose_name_plural = "Avlodlar tarixi"
+
+    def __str__(self):
+        return f"{self.tree} — {self.get_status_display()}"
+
+    @property
+    def is_paid(self):
+        return self.status == "paid"

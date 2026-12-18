@@ -1491,18 +1491,20 @@ def place_text(p):
     return ", ".join(x for x in (p.birth_village, p.birth_district, region) if x)
 
 
-def build_book(tree, *, code, verify_url, tree_url, contributors, sources=(), style="classic"):
-    """Return the PDF bytes for `tree`, in one of BOOK_THEMES."""
+def build_book(tree, *, code, verify_url, tree_url, contributors, sources=(), style="classic", history=None):
+    """Return the PDF bytes for `tree`, in one of BOOK_THEMES. `history` is
+    the paid «Avlodlar tarixi» chapter (avlod.build), set after the
+    generations."""
     with _BUILD_LOCK:
         use_theme(style)
         try:
             return _build_book(tree, code=code, verify_url=verify_url, tree_url=tree_url,
-                               contributors=contributors, sources=sources)
+                               contributors=contributors, sources=sources, history=history)
         finally:
             use_theme("classic")
 
 
-def _build_book(tree, *, code, verify_url, tree_url, contributors, sources):
+def _build_book(tree, *, code, verify_url, tree_url, contributors, sources, history=None):
     fam = Lineage(tree.root_person)
     st = make_styles()
     people = fam.people
@@ -1738,6 +1740,10 @@ def _build_book(tree, *, code, verify_url, tree_url, contributors, sources):
                 if idx < len(described) - 1:
                     story.append(Rule(space=5))
 
+    # ---------------------------------------------------- avlodlar tarixi --
+    if history and history.get("sections"):
+        story += history_chapter(history, st)
+
     # ------------------------------------------------------------- sources --
     if learning:
         story += [PageBreak(), ChapterMark("Manbalar"), P("Manbalar", st["h1"]), Ornament(), Spacer(1, 8)]
@@ -1792,6 +1798,57 @@ def _build_book(tree, *, code, verify_url, tree_url, contributors, sources):
                        creator="e-Shajara")
     doc.multiBuild(story)
     return buf.getvalue(), {"people": len(people), "generations": len(gens)}
+
+
+def typo(text):
+    """The site's plain apostrophes as the book sets them: o‘, g‘ and ’."""
+    text = re.sub(r"([OoGg])'", r"\1‘", str(text or ""))
+    return text.replace("'", "’")
+
+
+def history_chapter(content, st):
+    """«Avlodlar tarixi» (see avlod.py) as a chapter of the book."""
+    P = Paragraph
+
+    def t(text):
+        return clean(typo(text))
+
+    out = [PageBreak(), ChapterMark("Avlodlar tarixi"), Spacer(1, 0.6 * cm),
+           P("AVLODLAR TARIXI", st["kicker"]), P(dclean(typo(content.get("title", ""))), st["h1"]), Ornament(6 * cm),
+           P(t(content.get("subtitle", "")), st["chapter_intro"]), Spacer(1, 14)]
+    for section in content["sections"]:
+        out += [CondPageBreak(5 * cm), P(t(section["title"]), st["h2"])]
+        for b in section.get("blocks", []):
+            kind = b.get("t")
+            if kind == "p":
+                out += [P(t(b["text"]), st["body"]), Spacer(1, 5)]
+            elif kind == "h":
+                out.append(P(t(b["text"]), st["mem_h"]))
+            elif kind == "person":
+                out += [P(t(b["text"]), st["story"]), Spacer(1, 6)]
+            elif kind == "fact":
+                box = Table([[[P(t(b["title"]), st["fact_t"]), P(t(b["text"]), st["fact_v"])]]], colWidths=[None])
+                box.setStyle(TableStyle([
+                    ("BACKGROUND", (0, 0), (-1, -1), ROW_ALT),
+                    ("LEFTPADDING", (0, 0), (-1, -1), 10), ("RIGHTPADDING", (0, 0), (-1, -1), 10),
+                    ("TOPPADDING", (0, 0), (-1, -1), 7), ("BOTTOMPADDING", (0, 0), (-1, -1), 8),
+                ]))
+                out += [Spacer(1, 3), box, Spacer(1, 6)]
+            elif kind == "list":
+                out += [P(t(item), st["guide"], bulletText="•") for item in b.get("items", [])]
+                out.append(Spacer(1, 4))
+            elif kind == "table":
+                rows = [[P(t(h), st["cell_head"]) for h in b.get("head", [])]]
+                rows += [[P(t(c), st["cell"]) for c in row] for row in b.get("rows", [])]
+                table = Table(rows, colWidths=[None] * len(rows[0]), repeatRows=1)
+                table.setStyle(TableStyle([
+                    ("LINEBELOW", (0, 0), (-1, -1), 0.4, RULE),
+                    ("TOPPADDING", (0, 0), (-1, -1), 4), ("BOTTOMPADDING", (0, 0), (-1, -1), 4),
+                ]))
+                out += [table, Spacer(1, 8)]
+    if content.get("note"):
+        out += [Spacer(1, 10), Rule(), P(t(content["note"]), st["small"])]
+    return out
 
 
 def clean_inf(markup):

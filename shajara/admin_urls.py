@@ -1,5 +1,6 @@
 from django.urls import path
 
+from . import admin_avlod as av
 from . import admin_config as cf
 from . import admin_content as ct
 from . import admin_homiylik as hm
@@ -26,6 +27,13 @@ urlpatterns = [
     path("homiylik/<int:pk>/tahrirlash/", hm.donation_edit, name="donation_edit"),
     path("homiylik/<int:pk>/chek/", hm.donation_receipt, name="donation_receipt"),
     path("homiylik/kassa/", hm.cash, name="donation_cash"),
+    path("avlod/", av.orders, name="avlod"),
+    path("avlod/<int:pk>/", av.order_action, name="avlod_action"),
+    path("avlod/<int:pk>/chek/", av.receipt, name="avlod_receipt"),
+    path("avlod/bloklar/", av.blocks, name="avlod_blocks"),
+    path("avlod/bloklar/yangi/", av.block_edit, name="avlod_block_new"),
+    path("avlod/bloklar/<int:pk>/", av.block_edit, name="avlod_block"),
+    path("avlod/bloklar/qayta-yozish/", av.rebuild_all, name="avlod_rebuild_all"),
     path("elonlar/yangi/", m.announcement_edit, name="announcement_new"),
     path("elonlar/<int:pk>/", m.announcement_edit, name="announcement_edit"),
     path("telegram/", v.telegram_users, name="telegram_users"),

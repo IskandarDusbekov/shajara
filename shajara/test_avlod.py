@@ -1,0 +1,393 @@
+import datetime
+import json
+from pathlib import Path
+
+from django.conf import settings
+from django.contrib.auth import get_user_model
+from django.core.files.uploadedfile import SimpleUploadedFile
+from django.test import TestCase, override_settings
+from django.urls import reverse
+
+from . import avlod, config
+from .models import AvlodTarixi, ConfigValue, Family, Person, TarixBlok, Tree
+from .tree import import_tree_json
+
+User = get_user_model()
+SAMPLE = Path(settings.BASE_DIR) / "namuna" / "karimovlar-shajarasi.json"
+
+
+def person(first, last="", gender="erkak", **extra):
+    return Person.objects.create(first_name=first, last_name=last, gender=gender, **extra)
+
+
+def family(father=None, mother=None, children=()):
+    fam = Family.objects.create(father=father, mother=mother)
+    for child in children:
+        child.child_family = fam
+        child.save(update_fields=["child_family"])
+    return fam
+
+
+def texts(content):
+    out = []
+    for s in content["sections"]:
+        out.append(s["title"])
+        for b in s["blocks"]:
+            out += [b.get("text", ""), b.get("title", "")] + b.get("items", [])
+    return "\n".join(out)
+
+
+class LanguageTests(TestCase):
+    def test_dative_suffix_follows_the_last_letter(self):
+        self.assertEqual(avlod.fill("{ism+ga}", {"ism": "Ishoq"}), "Ishoqqa")
+        self.assertEqual(avlod.fill("{ism+ga}", {"ism": "Ko'chak"}), "Ko'chakka")
+        self.assertEqual(avlod.fill("{ism+ga}", {"ism": "Lola"}), "Lolaga")
+        self.assertEqual(avlod.fill("{ism} {yosh} yoshda edi", {"ism": "Ali", "yosh": 7}), "Ali 7 yoshda edi")
+
+    def test_same_family_same_words_other_family_may_differ(self):
+        opts = [f"v{i}" for i in range(20)]
+        self.assertEqual(avlod.pick(opts, 1, "a"), avlod.pick(opts, 1, "a"))
+        self.assertTrue(len({avlod.pick(opts, n, "a") for n in range(30)}) > 1)
+
+    def test_hijri_dates(self):
+        # 1 Ramazon 1444 = 23 March 2023; 1 Shavvol 1445 ≈ 10 April 2024 (tabular: ±1 day)
+        y, m, d = avlod.to_hijri(datetime.date(2023, 3, 23))
+        self.assertEqual((y, m), (1444, 9))
+        self.assertLessEqual(abs(d - 1), 1)
+        y, m, d = avlod.to_hijri(datetime.date(2024, 4, 10))
+        self.assertEqual((y, m), (1445, 10))
+
+    def test_ai_text_is_caught(self):
+        self.assertTrue(avlod.ai_leak("Kechirasiz, siz qaysi Karimboy haqida so'rayotganingizni bilmayman"))
+        self.assertTrue(avlod.ai_leak("Aniq bilmaganim sababli taxmin qilaman"))
+        self.assertEqual(avlod.ai_leak("Bobom bog'bon edi, o'rik ko'chatlarini tarqatgan."), "")
+
+
+class EstimateTests(TestCase):
+    def setUp(self):
+        self.user = User.objects.create_user("ota", password="x")
+        self.grandpa = person("Siddiq", "Karimov", birth_year="1900", death_year="1960", birth_region="Samarqand viloyati",
+                              birth_district="Payariq tumani")
+        self.dad = person("Vali", "Karimov")           # no year, no place
+        self.me = person("Ali", "Karimov", birth_year="1960")
+        family(father=self.grandpa, children=[self.dad])
+        family(father=self.dad, children=[self.me])
+        self.tree = Tree.objects.create(owner=self.user, root_person=self.me, name="Karimovlar")
+
+    def test_missing_year_comes_from_the_nearest_relative_and_is_marked(self):
+        fam = avlod.Family(self.tree)
+        w = fam.people[self.dad.id]
+        self.assertTrue(w.estimated)
+        self.assertIn(w.born, (1927, 1933))           # 1900 + 27 or 1960 − 27
+        self.assertTrue(w.age_text(1941).startswith("taxminan"))
+        self.assertEqual(fam.people[self.me.id].age_text(1991), "31")
+
+    def test_missing_place_is_a_relatives_with_ehtimol(self):
+        fam = avlod.Family(self.tree)
+        pl = fam.people[self.dad.id].place
+        self.assertTrue(pl.guess)
+        self.assertEqual(pl.loc, "Payariq tumanida")
+
+    def test_no_events_after_eighty_without_a_death_year(self):
+        old = person("Bobo", birth_year="1880")
+        w = avlod.Who(old, 0)
+        self.assertTrue(w.alive_in(1950))
+        self.assertFalse(w.alive_in(1991))
+
+    def test_questionnaire_place_when_nobody_has_one(self):
+        Person.objects.filter(pk=self.grandpa.pk).update(birth_region="", birth_district="")
+        self.tree.root_person.refresh_from_db()
+        fam = avlod.Family(Tree.objects.get(pk=self.tree.pk), {"region": "Xorazm viloyati", "village": "Gurlan"})
+        self.assertEqual(fam.people[self.me.id].place.loc, "Gurlanda")
+        self.assertEqual(fam.region_key(), "xorazm")
+
+    def test_no_years_at_all(self):
+        Person.objects.update(birth_year="", death_year="")
+        c = avlod.build(Tree.objects.get(pk=self.tree.pk), {}, drafts=True)
+        self.assertIn("taxminiy", texts(c))
+
+
+class FactsTests(TestCase):
+    def setUp(self):
+        self.user = User.objects.create_user("u", password="x")
+
+    def test_name_of_a_grandfather_given_again(self):
+        gp = person("Karim", "X", birth_year="1890", death_year="1950")
+        f = person("Sobir", "X", birth_year="1920")
+        kid = person("Karim", "X", birth_year="1952")
+        family(father=gp, children=[f])
+        family(father=f, children=[kid])
+        tree = Tree.objects.create(owner=self.user, root_person=kid, name="X")
+        facts = avlod.find_facts(avlod.Family(tree), tree.pk)
+        text = " ".join(t for _, k, _, t in facts if k == "ism")
+        self.assertIn("bobosi", text)
+        self.assertIn("vafotidan keyin", text)
+
+    def test_ramazon_name_in_ramazon(self):
+        p = person("Ramazon", birth_date=datetime.date(2023, 3, 30))
+        tree = Tree.objects.create(owner=self.user, root_person=p, name="R")
+        facts = avlod.find_facts(avlod.Family(tree), tree.pk)
+        self.assertTrue(any(k == "hijriy" and "Ramazon" in t for _, k, _, t in facts))
+
+    def test_born_near_independence(self):
+        p = person("Mustaqil", birth_date=datetime.date(1991, 9, 1))
+        tree = Tree.objects.create(owner=self.user, root_person=p, name="M")
+        facts = avlod.find_facts(avlod.Family(tree), tree.pk)
+        self.assertTrue(any(k == "sana" and "mustaqillik" in t for _, k, _, t in facts))
+
+    def test_young_orphan(self):
+        dad = person("Ota", birth_year="1910", death_year="1943")
+        a = person("Kichik", birth_year="1940")
+        family(father=dad, children=[a])
+        tree = Tree.objects.create(owner=self.user, root_person=a, name="O")
+        facts = avlod.find_facts(avlod.Family(tree), tree.pk)
+        self.assertTrue(any(k == "yetim" and "3 yoshda" in t for _, k, _, t in facts))
+
+
+class BuildTests(TestCase):
+    @classmethod
+    def setUpTestData(cls):
+        cls.user = User.objects.create_user("karim", password="x")
+        root = import_tree_json(cls.user, json.loads(SAMPLE.read_text(encoding="utf-8")))
+        cls.tree = Tree.objects.create(owner=cls.user, root_person=root, name="Karimovlar shajarasi")
+
+    def test_the_sample_family_gets_a_full_chapter(self):
+        c = avlod.build(self.tree, {}, drafts=True)
+        self.assertTrue(c["title"].startswith("Karimovlar"))
+        keys = [s["key"] for s in c["sections"]]
+        for key in ("kirish", "ona-yurt", "nasl-boshi", "shoxlar", "bugun", "maktub"):
+            self.assertIn(key, keys)
+        body = texts(c)
+        self.assertIn("Ikkinchi jahon urushi", body)
+        self.assertIn("Samarqand", body)
+        self.assertNotIn("{", body)                  # every slot filled
+
+    def test_only_checked_blocks_without_drafts(self):
+        # the starting blocks come checked, with two sources at least
+        self.assertTrue(all(b.is_verified for b in TarixBlok.objects.all()))
+        c = avlod.build(self.tree, {}, drafts=False)
+        self.assertIn("Ikkinchi jahon urushi", texts(c))
+        # one source only: the block is a draft again and stays out
+        b = TarixBlok.objects.get(key="ikkinchi-jahon")
+        b.sources = "Manba 1"
+        b.save()
+        c = avlod.build(self.tree, {}, drafts=False)
+        self.assertNotIn("Ikkinchi jahon urushi", texts(c))
+        self.assertIn("Ikkinchi jahon urushi", texts(avlod.build(self.tree, {}, drafts=True)))
+        self.assertFalse(any(not x.is_verified for x in avlod.load_blocks(False)))
+
+    def test_admin_signed_block_is_not_overwritten(self):
+        b = TarixBlok.objects.get(key="metro-1977")
+        b.text, b.verified_by = "Admin tuzatgan matn.", "Admin"
+        b.save()
+        avlod.apply_checks(TarixBlok)
+        self.assertEqual(TarixBlok.objects.get(key="metro-1977").text, "Admin tuzatgan matn.")
+
+    def test_preview_sends_only_the_intro_and_first_sentences(self):
+        c = avlod.build(self.tree, {}, drafts=True)
+        pv = avlod.preview(c)
+        self.assertFalse(pv[0]["locked"])
+        self.assertTrue(all(s["locked"] for s in pv[1:]))
+        self.assertTrue(all(len(s["blocks"]) <= 1 for s in pv[1:]))
+        self.assertNotIn("front orti", json.dumps(pv, ensure_ascii=False))
+
+    def test_book_takes_the_paid_chapter(self):
+        from .book import build_book
+        c = avlod.build(self.tree, {}, drafts=True)
+        pdf, _ = build_book(self.tree, code="T-1", verify_url="http://x/t", tree_url="http://x", contributors=[],
+                            history=c)
+        self.assertTrue(pdf.startswith(b"%PDF"))
+
+
+@override_settings(MEDIA_ROOT=Path(settings.BASE_DIR) / "media" / "test-avlod")
+class PagesTests(TestCase):
+    def setUp(self):
+        self.owner = User.objects.create_user("egasi", password="x")
+        self.staff = User.objects.create_user("admin", password="x", is_staff=True)
+        self.stranger = User.objects.create_user("begona", password="x")
+        root = import_tree_json(self.owner, json.loads(SAMPLE.read_text(encoding="utf-8")))
+        self.tree = Tree.objects.create(owner=self.owner, root_person=root, name="Karimovlar shajarasi")
+        self.url = reverse("avlod", args=[self.tree.url_key])
+        config.save({"avlod_card": "8600 0000 0000 0000"})
+
+    def tearDown(self):
+        import shutil
+        shutil.rmtree(Path(settings.BASE_DIR) / "media" / "test-avlod", ignore_errors=True)
+
+    def test_closed_until_the_admin_opens_it(self):
+        self.client.force_login(self.owner)
+        self.assertEqual(self.client.get(self.url).status_code, 404)
+        self.client.force_login(self.staff)
+        self.assertEqual(self.client.get(self.url).status_code, 200)
+
+    def test_only_family_members(self):
+        config.save({"avlod_open": True})
+        self.client.force_login(self.stranger)
+        self.assertEqual(self.client.get(self.url).status_code, 403)
+
+    def test_free_part_then_pay_then_full(self):
+        config.save({"avlod_open": True, "avlod_drafts": True})
+        self.client.force_login(self.owner)
+        r = self.client.get(self.url)
+        self.assertContains(r, "To'liq bobni ochish")
+        self.assertContains(r, "39")                   # launch price
+        self.assertNotContains(r, "front orti")      # locked text is not on the page
+        rec = AvlodTarixi.objects.get(tree=self.tree)
+        self.assertIsNotNone(rec.preview_opened_at)
+
+        self.client.post(self.url, {"region": "Samarqand viloyati", "urush": "ha", "kasb": "bog'bon"})
+        rec.refresh_from_db()
+        self.assertEqual(rec.answers["urush"], "ha")
+
+        pay = reverse("avlod_pay", args=[self.tree.url_key])
+        self.client.post(pay, {"boshlash": "1"})
+        rec.refresh_from_db()
+        self.assertEqual((rec.status, rec.amount), ("pending", 39_000))
+        chek = SimpleUploadedFile("chek.png", b"\x89PNG\r\n\x1a\n" + b"0" * 100, content_type="image/png")
+        self.client.post(pay, {"chek": chek})
+        rec.refresh_from_db()
+        self.assertEqual(rec.status, "claimed")
+
+        self.client.force_login(self.staff)
+        r = self.client.get(reverse("boshqaruv:avlod"))
+        self.assertContains(r, "Karimovlar shajarasi")
+        self.client.post(reverse("boshqaruv:avlod_action", args=[rec.pk]), {"action": "confirm"})
+        rec.refresh_from_db()
+        self.assertEqual(rec.status, "paid")
+        self.assertTrue(rec.content["sections"])
+
+        self.client.force_login(self.owner)
+        r = self.client.get(self.url)
+        self.assertContains(r, "Ikkinchi jahon urushi")
+        self.assertContains(r, "urushda qatnashgan ajdod")
+        self.assertNotContains(r, "To'liq bobni ochish")
+        r = self.client.get(reverse("tree_pdf", args=[self.tree.url_key]))
+        self.assertEqual(r.status_code, 200)
+
+        # one free rebuild, then no more
+        rb = reverse("avlod_rebuild", args=[self.tree.url_key])
+        self.client.post(rb)
+        rec.refresh_from_db()
+        self.assertEqual(rec.free_rebuilds, 0)
+        r = self.client.post(rb, follow=True)
+        self.assertContains(r, "ishlatib bo&#x27;lingan")
+
+    def test_admin_edits_and_verifies_a_block(self):
+        self.client.force_login(self.staff)
+        b = TarixBlok.objects.get(key="metro-1977")
+        r = self.client.post(reverse("boshqaruv:avlod_block", args=[b.pk]), {
+            "key": b.key, "kind": "voqea", "title": b.title, "year_from": 1977, "year_to": 1977, "region": "uz",
+            "weight": 1, "text": b.text, "sources": "Bir manba", "verified_by": "Men", "is_active": "on",
+            "variants_json": '{"any": ["{ism} {yosh} yoshda edi."]}', "mark_verified": "on"})
+        self.assertEqual(r.status_code, 200)               # one source is not enough
+        self.client.post(reverse("boshqaruv:avlod_block", args=[b.pk]), {
+            "key": b.key, "kind": "voqea", "title": b.title, "year_from": 1977, "year_to": 1977, "region": "uz",
+            "weight": 1, "text": b.text, "sources": "Bir manba\nIkkinchi manba", "verified_by": "Men",
+            "is_active": "on", "variants_json": '{"any": ["{ism} {yosh} yoshda edi."]}', "mark_verified": "on"})
+        b.refresh_from_db()
+        self.assertTrue(b.is_verified)
+        self.assertEqual(b.variants, {"any": ["{ism} {yosh} yoshda edi."]})
+
+    def test_story_that_looks_like_an_ai_answer_gets_a_warning(self):
+        self.client.force_login(self.owner)
+        pk = self.tree.root_person.pk
+        r = self.client.post(reverse("add_story", args=[self.tree.url_key, pk]),
+                             {"text": "Aniq bilmaganim sababli, bu haqda taxmin qila olaman.", "title": "", "when": ""},
+                             follow=True)
+        self.assertContains(r, "sun&#x27;iy intellekt")
+
+
+class AiTests(TestCase):
+    """The OpenAI pass, with the HTTP call replaced: what goes out, what is
+    kept, and that a bad answer changes nothing."""
+
+    @classmethod
+    def setUpTestData(cls):
+        cls.user = User.objects.create_user("karim", password="x")
+        root = import_tree_json(cls.user, json.loads(SAMPLE.read_text(encoding="utf-8")))
+        cls.tree = Tree.objects.create(owner=cls.user, root_person=root, name="Karimovlar shajarasi")
+
+    def setUp(self):
+        from . import avlod_ai
+        self.ai = avlod_ai
+        self.content = avlod.build(self.tree, {})
+        self.sent = None
+
+    def run_ai(self, rewrite=lambda t: t, bridge=None):
+        def ask(payload):
+            self.sent = payload
+            return ({"items": {k: rewrite(v) for k, v in payload["items"].items()},
+                     "bridges": {k: bridge for k in payload["bridges"]} if bridge else {}},
+                    {"total_tokens": 1234})
+        return self.ai.polish(self.content, self.tree, {}, ask=ask)
+
+    def test_no_name_place_or_exact_year_goes_out(self):
+        self.run_ai()
+        out = json.dumps(self.sent, ensure_ascii=False)
+        fam = avlod.Family(self.tree)
+        for w in fam.people.values():
+            if w.name != "Noma'lum":
+                self.assertNotIn(w.full, out)
+        for secret in ("Karimboy", "Karimov", "Qorasuv", "Urgut", "1905", "1909"):
+            self.assertNotIn(secret, out)
+        self.assertIn("[P", out)
+        # the checked history texts are not sent either
+        self.assertNotIn("Shomahmudov", out)
+        self.assertNotIn("Registon", out)
+
+    def test_good_answer_is_used_and_names_come_back(self):
+        c = self.run_ai(rewrite=lambda t: t.replace("Bu bob", "Ushbu bob"),
+                        bridge="Endi hikoya keyingi avlodga o'tadi.")
+        body = "\n".join(b.get("text", "") for s in c["sections"] for b in s["blocks"])
+        self.assertIn("Ushbu bob «Karimovlar shajarasi»ga", body)
+        self.assertIn("Karimboy Rahimov", body)
+        self.assertNotIn("[P", body)
+        self.assertTrue(c["ai"]["ok"])
+        self.assertGreater(c["ai"]["changed"], 0)
+        self.assertGreater(c["ai"]["bridges"], 0)
+
+    def test_answer_with_new_numbers_or_lost_tokens_is_dropped(self):
+        before = json.dumps(self.content, ensure_ascii=False)
+        c = self.run_ai(rewrite=lambda t: "U 1999-yilda 7 ta farzand ko'rgan.", bridge="[P99] 1850-yilda keldi.")
+        self.assertEqual(c["ai"]["changed"], 0)
+        self.assertEqual(c["ai"]["bridges"], 0)
+        c.pop("ai")
+        self.assertEqual(json.dumps(c, ensure_ascii=False), before)
+
+    def test_service_down_keeps_the_template(self):
+        import urllib.error
+
+        def down(payload):
+            raise urllib.error.URLError("timeout")
+        before = json.dumps(self.content, ensure_ascii=False)
+        c = self.ai.polish(self.content, self.tree, {}, ask=down)
+        self.assertFalse(c["ai"]["ok"])
+        c.pop("ai")
+        self.assertEqual(json.dumps(c, ensure_ascii=False), before)
+
+    def test_suffix_is_fixed_when_name_comes_back(self):
+        fam = avlod.Family(self.tree)
+        mask = self.ai.Mask(fam, extra_names=["Ishoq"])
+        hidden = mask.hide("Ishoq keldi")
+        self.assertNotIn("Ishoq", hidden)
+        self.assertEqual(mask.show(hidden.replace(" keldi", "ga xat keldi")), "Ishoqqa xat keldi")
+
+    def test_free_preview_never_uses_ai(self):
+        from . import avlod_views
+        ConfigValue.objects.update_or_create(key="avlod_ai_on", defaults={"value": True})
+        rec = AvlodTarixi.objects.create(tree=self.tree, user=self.user, status="free")
+        called = []
+        orig = self.ai.polish
+        self.ai.polish = lambda *a, **k: called.append(1) or a[0]
+        import os
+        from unittest import mock
+        try:
+            with mock.patch.dict(os.environ, {"OPENAI_API_KEY": "sk-test"}):
+                self.assertTrue(self.ai.ready())
+                avlod_views.rebuild(rec)                 # free: no AI
+                self.assertEqual(called, [])
+                rec.status = "paid"
+                avlod_views.rebuild(rec)                 # paid: AI pass
+                self.assertEqual(called, [1])
+        finally:
+            self.ai.polish = orig

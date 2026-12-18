@@ -1,0 +1,107 @@
+{% extends "shajara/base.html" %}
+{% load assets site %}
+{% block title %}Avlodlar tarixi — {{ tree.name }}{% endblock %}
+{% block extra_head %}<link rel="stylesheet" href="{% static_v 'css/avlod.css' %}">{% endblock %}
+{% block body %}
+{% include "shajara/_header.html" %}
+<main class="pf-shell">
+  <div class="av-page">
+    <a class="av-back" href="{% url 'tree_overview' tree.url_key %}">← {{ tree.name }}</a>
+    {% for message in messages %}
+    <div class="pf-alert{% if message.tags == 'success' %} pf-alert-good{% elif message.tags == 'error' %} pf-alert-bad{% endif %}">{{ message }}</div>
+    {% endfor %}
+
+    <section class="pf-card av-hero">
+      <p class="pf-kicker">📜 Avlodlar tarixi</p>
+      <h1 class="pf-h1">{{ content.title }}</h1>
+      <p class="av-sub">{{ content.subtitle }}</p>
+      <div class="av-stats">
+        {% for value, label in content.stats %}<div class="av-stat"><b>{{ value }}</b><span>{{ label }}</span></div>{% endfor %}
+      </div>
+      {% if is_staff and content.drafts %}<p class="av-draft">Admin uchun: bu bobda hali tekshirilmagan tarixiy bloklar bor. Oddiy foydalanuvchilar ularni «Tekshirilmagan bloklar ham ishlatilsin» sozlamasi yoqilgandagina ko'radi.</p>{% endif %}
+    </section>
+
+    <details class="pf-card av-questions"{% if not asked and not paid %} open{% endif %}>
+      <summary>{% if asked %}Savolnomadagi javoblaringiz{% else %}Bobni aniqroq qilish uchun bir necha savol (ixtiyoriy){% endif %}</summary>
+      <p class="pf-help" style="margin:-6px 0 14px;">Javoblar faqat sizning shajarangiz bobi uchun ishlatiladi. Hech qaysi savol majburiy emas.</p>
+      <form method="post" class="av-form">{% csrf_token %}
+        {% for field in form %}
+        <div{% if field.name == 'oldest_year' or field.name == 'urug' %} class="av-wide"{% endif %}>
+          <label for="{{ field.id_for_label }}">{{ field.label }}</label>
+          {{ field }}
+          {% if field.help_text %}<p class="pf-help">{{ field.help_text }}</p>{% endif %}
+          {% for error in field.errors %}<p class="pf-help av-error">{{ error }}</p>{% endfor %}
+        </div>
+        {% endfor %}
+        <div class="av-wide"><button class="pf-btn pf-btn-primary" type="submit">Saqlash va bobni ko'rish</button></div>
+      </form>
+    </details>
+
+    <section class="pf-card av-section">
+      <h2>Mundarija</h2>
+      <ol class="av-toc">
+        {% for s in sections %}<li class="{% if s.locked %}is-locked{% endif %}">{{ s.title }}{% if s.locked %} 🔒{% endif %}</li>{% endfor %}
+      </ol>
+    </section>
+
+    {% for s in sections %}
+    <section class="pf-card av-section" id="{{ s.key }}">
+      <h2>{{ s.title }}</h2>
+      {% for b in s.blocks %}
+        {% if b.t == "p" %}<p>{{ b.text }}</p>
+        {% elif b.t == "h" %}<h3>{{ b.text }}</h3>
+        {% elif b.t == "person" %}<p class="av-person">{{ b.text }}</p>
+        {% elif b.t == "fact" %}<div class="av-fact"><b>{{ b.title }}</b><span>{{ b.text }}</span></div>
+        {% elif b.t == "list" %}<ul>{% for item in b.items %}<li>{{ item }}</li>{% endfor %}</ul>
+        {% elif b.t == "table" %}
+        <table class="av-table"><thead><tr>{% for h in b.head %}<th>{{ h }}</th>{% endfor %}</tr></thead>
+          <tbody>{% for row in b.rows %}<tr>{% for cell in row %}<td>{{ cell }}</td>{% endfor %}</tr>{% endfor %}</tbody></table>
+        {% endif %}
+      {% endfor %}
+      {% if s.locked %}
+      <div class="av-locked" aria-label="To'liq matn to'lovdan keyin ochiladi">
+        <div class="av-fog" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i><i></i></div>
+        <span class="av-lock" aria-hidden="true">🔒</span>
+      </div>
+      {% endif %}
+    </section>
+    {% endfor %}
+
+    <p class="av-note">{{ content.note }}{% if content.ai.ok %} Gaplar uslubi sun'iy intellekt yordamida silliqlangan; unga ismlar, joylar va sanalar yuborilmagan, tarixiy faktlar va raqamlar esa tekshirilgan bloklardan olingan.{% endif %}</p>
+    <p class="av-note">{{ content.note }}</p>
+    <section class="pf-card av-actions" style="margin-top:16px;">
+      <p class="pf-help" style="margin:0 0 10px;">Bob PDF kitobga ham qo'shildi. Shajaraga yangi ma'lumot qo'shgan bo'lsangiz, bobni bir marta bepul qayta yozdirishingiz mumkin{% if rec.free_rebuilds %} (qoldi: {{ rec.free_rebuilds }}){% else %} — bu imkoniyat ishlatilgan{% endif %}.</p>
+      <div class="pf-actions">
+        <a class="pf-btn pf-btn-primary" href="{% url 'tree_pdf' tree.url_key %}">PDF kitobni yuklab olish</a>
+        {% if rec.free_rebuilds or is_staff %}
+        <form method="post" action="{% url 'avlod_rebuild' tree.url_key %}">{% csrf_token %}<button class="pf-btn" type="submit">Bobni yangilash</button></form>
+        {% endif %}
+        <button class="pf-btn" type="button" onclick="window.print()">Chop etish</button>
+      </div>
+    </section>
+    {% else %}
+    <section class="pf-card av-buy">
+      <div class="av-buy-text">
+        {% if rec.status == "claimed" %}
+        <b>To'lovingiz tekshirilmoqda</b>
+        <span>Tasdiqlangach, to'liq bob shu yerda ochiladi va Telegram'ga xabar keladi.</span>
+        {% else %}
+        <b>To'liq bobni oching</b>
+        <span>Barcha boblar, saytda va PDF kitobda · bitta shajara uchun · 1 marta bepul yangilash</span>
+        {% endif %}
+      </div>
+      {% if rec.status != "claimed" %}
+      <div class="pf-actions" style="margin:0; align-items:center;">
+        <span class="av-price">{% if price != full_price %}<s>{{ full_price|som }}</s>{% endif %}{{ price|som }} so'm</span>
+        {% if rec.status == "pending" %}
+        <a class="pf-btn pf-btn-primary" href="{% url 'avlod_pay' tree.url_key %}">To'lovni davom ettirish</a>
+        {% else %}
+        <form method="post" action="{% url 'avlod_pay' tree.url_key %}">{% csrf_token %}<input type="hidden" name="boshlash" value="1"><button class="pf-btn pf-btn-primary" type="submit">To'liq bobni ochish</button></form>
+        {% endif %}
+      </div>
+      {% endif %}
+    </section>
+    {% endif %}
+  </div>
+</main>
+{% endblock %}

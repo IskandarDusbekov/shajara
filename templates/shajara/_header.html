@@ -110,6 +110,12 @@
         <span>O'zingizni sinang</span>
       </a>
       {% endif %}
+      {% if avlod_on and my_role and not tree.is_learning %}
+      <a class="menu-item{% if page == 'avlod' %} is-current{% endif %}" href="{% url 'avlod' tree.url_key %}">
+        <svg class="menu-ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M6 3h11a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H6"/><path d="M6 3a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2"/><path d="M9 8h6M9 12h6M9 16h3"/></svg>
+        <span class="menu-text">Avlodlar tarixi<small>Oilangiz tarixi — davrlar bilan</small></span>
+      </a>
+      {% endif %}
       {% if my_role or tree.is_public or request.user.is_staff %}
       <a class="menu-item" href="{% url 'index' tree.url_key %}?eksport=1">
         <svg class="menu-ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M12 4v11"/><path d="m7 10 5 5 5-5"/><path d="M5 20h14"/></svg>

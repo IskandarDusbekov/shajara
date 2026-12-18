@@ -1,0 +1,36 @@
+{% extends "shajara/boshqaruv/base.html" %}
+{% block adm_title %}{% if block.pk %}{{ block.title }}{% else %}Yangi blok{% endif %}{% endblock %}
+{% block adm_crumb %}Avlodlar tarixi · Blok{% endblock %}
+{% block adm_content %}
+<header class="adm-head">
+  <div>
+    <h1 class="adm-title">{% if block.pk %}{{ block.title }}{% else %}Yangi tarixiy blok{% endif %}</h1>
+    <p class="adm-sub">Asosiy matn — hamma oila uchun bir xil fakt. Variantlar — o'sha davrni ko'rgan odam haqida yoshiga qarab bitta jumla. Faqat aniq bilgan narsani yozing; oilaga ta'sirini «ehtimol», «bo'lishi mumkin» bilan ayting.</p>
+  </div>
+  <div class="head-actions"><a class="btn" href="{% url 'boshqaruv:avlod_blocks' %}">← Bloklar</a></div>
+</header>
+<form method="post" class="panel sf-form" novalidate>
+  {% csrf_token %}
+  {% if form.non_field_errors %}<p class="sf-err">{{ form.non_field_errors|join:" " }}</p>{% endif %}
+  <div class="adm-grid-2">
+    <div>
+      {% include "shajara/boshqaruv/_field.html" with f=form.title %}
+      {% include "shajara/boshqaruv/_field.html" with f=form.key %}
+      {% include "shajara/boshqaruv/_field.html" with f=form.kind %}
+      {% include "shajara/boshqaruv/_field.html" with f=form.region %}
+      {% include "shajara/boshqaruv/_field.html" with f=form.weight %}
+    </div>
+    <div>
+      {% include "shajara/boshqaruv/_field.html" with f=form.year_from %}
+      {% include "shajara/boshqaruv/_field.html" with f=form.year_to %}
+      {% include "shajara/boshqaruv/_field.html" with f=form.sources %}
+      {% include "shajara/boshqaruv/_field.html" with f=form.verified_by %}
+      <label class="f-check" style="margin-bottom:10px;">{{ form.mark_verified }} {{ form.mark_verified.label }}</label>
+      <label class="f-check" style="margin-bottom:10px;">{{ form.is_active }} Bobda ishlatilsin</label>
+    </div>
+  </div>
+  {% include "shajara/boshqaruv/_field.html" with f=form.text %}
+  {% include "shajara/boshqaruv/_field.html" with f=form.variants_json %}
+  <button class="btn btn-primary" type="submit">Saqlash</button>
+</form>
+{% endblock %}

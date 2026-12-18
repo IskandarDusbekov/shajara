@@ -1,0 +1,49 @@
+{% extends "shajara/base.html" %}
+{% load assets site %}
+{% block title %}To'lov — Avlodlar tarixi{% endblock %}
+{% block extra_head %}<link rel="stylesheet" href="{% static_v 'css/avlod.css' %}">{% endblock %}
+{% block body %}
+{% include "shajara/_header.html" %}
+<main class="pf-shell">
+  <div class="av-page" style="max-width:560px;">
+    <a class="av-back" href="{% url 'avlod' tree.url_key %}">← Avlodlar tarixi</a>
+    <section class="pf-card">
+      <p class="pf-kicker">📜 Avlodlar tarixi · {{ tree.name }}</p>
+      {% if rec.status == "pending" %}
+      <h1 class="pf-h1" style="font-size:26px;">Ikki qadam qoldi</h1>
+      <ol class="av-steps">
+        <li>
+          <b>Shu kartaga {{ rec.amount|som }} so'm o'tkazing</b>
+          {% if card %}
+          <div class="av-cardno"><code>{{ card }}</code>
+            <button class="pf-btn pf-btn-sm" type="button" onclick="navigator.clipboard && navigator.clipboard.writeText('{{ card|escapejs }}'); this.textContent='Nusxalandi'">Nusxalash</button></div>
+          {% if card_owner %}<p class="pf-help">Karta egasi: {{ card_owner }}</p>{% endif %}
+          {% else %}
+          <p class="av-error">Karta raqami hali kiritilmagan. Birozdan keyin qayta urinib ko'ring.</p>
+          {% endif %}
+        </li>
+        <li>
+          <b>Chekni yuklang</b>
+          <form method="post" enctype="multipart/form-data" style="margin-top:8px;">{% csrf_token %}
+            {% if error %}<p class="av-error">{{ error }}</p>{% endif %}
+            <input type="file" name="chek" accept="image/*,application/pdf" required>
+            <p class="pf-help">To'lov ilovasidagi skrinshot yoki PDF chek. Chekni faqat adminlar ko'radi.</p>
+            <button class="pf-btn pf-btn-primary" type="submit" style="margin-top:10px;"{% if not card %} disabled{% endif %}>✅ To'ladim</button>
+          </form>
+        </li>
+      </ol>
+      <p class="pf-help">Pul tushgani tekshirilgach (odatda bir necha soat ichida), to'liq bob ochiladi va Telegram'ga xabar keladi. Click orqali to'lov tez orada qo'shiladi.</p>
+      <form method="post" action="{% url 'avlod_cancel' tree.url_key %}" style="margin-top:10px;">{% csrf_token %}<button class="pf-btn pf-btn-sm" type="submit">Bekor qilish</button></form>
+      {% elif rec.status == "claimed" %}
+      <h1 class="pf-h1" style="font-size:26px;">Rahmat! To'lovingiz tekshirilmoqda</h1>
+      <p class="pf-lead">Kartaga tushgani ko'rilgach, to'liq bob ochiladi va Telegram'ga xabar keladi.</p>
+      <div class="pf-actions"><a class="pf-btn" href="{% url 'avlod' tree.url_key %}">Bobga qaytish</a></div>
+      {% else %}
+      <h1 class="pf-h1" style="font-size:26px;">To'lov topilmadi</h1>
+      <p class="pf-lead">Avvalgi to'lov tasdiqlanmadi{% if rec.note %}: {{ rec.note }}{% endif %}. Qaytadan urinib ko'ring yoki admin bilan bog'laning.</p>
+      <form method="post">{% csrf_token %}<input type="hidden" name="boshlash" value="1"><button class="pf-btn pf-btn-primary" type="submit">Qaytadan to'lash</button></form>
+      {% endif %}
+    </section>
+  </div>
+</main>
+{% endblock %}

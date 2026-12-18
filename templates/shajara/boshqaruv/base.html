@@ -73,6 +73,11 @@
         <span>Homiylik</span>
         {% if adm_claimed_donations %}<span class="adm-nav-count">{{ adm_claimed_donations }}</span>{% endif %}
       </a>
+      <a class="adm-nav-item{% if section == 'avlod' %} is-current{% endif %}" href="{% url 'boshqaruv:avlod' %}">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M6 3h11a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H6"/><path d="M6 3a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2"/><path d="M9 8h6M9 12h6M9 16h3"/></svg>
+        <span>Avlodlar tarixi</span>
+        {% if adm_claimed_avlod %}<span class="adm-nav-count">{{ adm_claimed_avlod }}</span>{% endif %}
+      </a>
 
       <p class="adm-side-group">Tahlil</p>
       <a class="adm-nav-item{% if section == 'unified' %} is-current{% endif %}" href="{% url 'boshqaruv:unified' %}">

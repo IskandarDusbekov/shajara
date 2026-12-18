@@ -1,6 +1,6 @@
 from django.urls import include, path, re_path, register_converter
 
-from . import album_views, collab_views, export_views, homiylik_views, maps_views, photos, public_views, pwa, quiz, telegram_views, views
+from . import album_views, avlod_views, collab_views, export_views, homiylik_views, maps_views, photos, public_views, pwa, quiz, telegram_views, views
 from .converters import TreeKeyConverter
 
 register_converter(TreeKeyConverter, "treekey")
@@ -85,6 +85,10 @@ urlpatterns = [
     path("shajara/<treekey:tree_key>/minnatdorchilik/", views.toggle_gratitude_view, name="toggle_gratitude"),
     path("shajara/<treekey:tree_key>/izoh/", views.add_comment_view, name="add_comment"),
     path("shajara/<treekey:tree_key>/shajara.pdf", views.tree_pdf_view, name="tree_pdf"),
+    path("shajara/<treekey:tree_key>/tarix/", avlod_views.avlod_view, name="avlod"),
+    path("shajara/<treekey:tree_key>/tarix/tolov/", avlod_views.avlod_pay_view, name="avlod_pay"),
+    path("shajara/<treekey:tree_key>/tarix/bekor/", avlod_views.avlod_cancel_view, name="avlod_cancel"),
+    path("shajara/<treekey:tree_key>/tarix/yangilash/", avlod_views.avlod_rebuild_view, name="avlod_rebuild"),
     path("shajara/<treekey:tree_key>/shajara.json", views.tree_export_view, name="tree_export"),
     path("shajara/<treekey:tree_key>/rasm/qayd/", export_views.picture_record_view, name="picture_record"),
     path("shajara/<treekey:tree_key>/rasm/korinish/", export_views.preview_upload_view, name="preview_upload"),

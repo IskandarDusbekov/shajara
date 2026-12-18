@@ -1,0 +1,56 @@
+{% extends "shajara/boshqaruv/base.html" %}
+{% block adm_title %}Tarixiy bloklar{% endblock %}
+{% block adm_crumb %}Avlodlar tarixi · Bloklar{% endblock %}
+{% block adm_content %}
+<header class="adm-head">
+  <div>
+    <h1 class="adm-title">Tarixiy bloklar</h1>
+    <p class="adm-sub">Bobdagi tarix faqat shu bloklardan olinadi — AI ham, kod ham fakt to'qimaydi. Har bir blokni 2 ta manba bilan solishtiring, manbalarni yozing va «Kim tekshirgan»ni to'ldiring. Shundan keyingina u oddiy foydalanuvchilar bobida chiqadi.</p>
+  </div>
+  <div class="head-actions">
+    <a class="btn" href="{% url 'boshqaruv:avlod' %}">← To'lovlar</a>
+    <a class="btn btn-primary" href="{% url 'boshqaruv:avlod_block_new' %}">Yangi blok</a>
+  </div>
+</header>
+
+<form class="filters" method="get">
+  <select class="f-select" name="holat" aria-label="Holat">
+    <option value="" {% if not show %}selected{% endif %}>Hammasi ({{ total }})</option>
+    <option value="draft" {% if show == "draft" %}selected{% endif %}>Tekshirilmagan ({{ drafts }})</option>
+    <option value="ok" {% if show == "ok" %}selected{% endif %}>Tekshirilgan ({{ ok }})</option>
+  </select>
+  <button class="btn" type="submit">Qo'llash</button>
+</form>
+
+<div class="panel panel-flush">
+  <div class="table-wrap">
+    <table class="table">
+      <thead><tr><th>Yil</th><th>Blok</th><th>Hudud</th><th>Holat</th><th></th></tr></thead>
+      <tbody>
+        {% for b in blocks %}
+        <tr>
+          <td class="nowrap muted">{{ b.years_label|default:"—" }}</td>
+          <td><b>{{ b.title }}</b><small class="muted" style="display:block;">{{ b.get_kind_display }} · {{ b.get_weight_display|lower }} · {{ b.key }}</small></td>
+          <td class="nowrap">{{ b.get_region_display }}</td>
+          <td class="nowrap">
+            {% if not b.is_active %}<span class="tag">o'chirilgan</span>
+            {% elif b.is_verified %}<span class="tag tag-good">tekshirilgan</span><small class="muted" style="display:block;">{{ b.verified_by }}</small>
+            {% else %}<span class="tag tag-bad">tekshirilmagan</span><small class="muted" style="display:block;">manba: {{ b.source_list|length }}/2</small>{% endif %}
+          </td>
+          <td class="nowrap"><a class="btn btn-ghost" href="{% url 'boshqaruv:avlod_block' b.pk %}">Tahrirlash</a></td>
+        </tr>
+        {% empty %}
+        <tr><td colspan="5" class="muted" style="padding:20px;">Blok yo'q. <code>python manage.py seed_tarix</code> boshlang'ich bloklarni yuklaydi.</td></tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</div>
+
+<section class="panel" style="margin-top:14px;">
+  <p class="sf-help" style="margin:0 0 10px;">Blokdagi xatoni tuzatgach, to'langan boblarning hammasini yangi matn bilan qayta yozish mumkin (oilalarning bepul yangilash imkoniyati sarflanmaydi).</p>
+  <form method="post" action="{% url 'boshqaruv:avlod_rebuild_all' %}">{% csrf_token %}
+    <button class="btn" type="submit" onclick="return confirm('Hamma to\'langan boblar qayta yozilsinmi?');">Hamma boblarni qayta yozish</button>
+  </form>
+</section>
+{% endblock %}

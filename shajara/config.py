@@ -39,6 +39,7 @@ SECTIONS = [
     ("bot", "Bot matnlari"),
     ("yaqinlar", "Yaqinlarni eslash"),
     ("homiylik", "Homiylik (donat)"),
+    ("avlod", "Avlodlar tarixi"),
     ("tech", "Texnik"),
 ]
 
@@ -95,6 +96,26 @@ SPECS = [
          "Click ulanguncha shu kartaga o'tkaziladi. Bo'sh bo'lsa, donat formasi ishlamaydi.", required=False),
     Spec("donat_card_owner", "homiylik", "Karta egasi", "text", "",
          "Masalan: «Iskandar D. (YaTT)». To'lov sahifasida karta raqami ostida chiqadi.", required=False),
+    # --- Avlodlar tarixi (shajara/avlod.py)
+    Spec("avlod_open", "avlod", "«Avlodlar tarixi» hamma uchun ochiq", "bool", False,
+         "O'chiq bo'lsa, uni faqat adminlar ko'radi va sinaydi. Kamida asosiy bloklar tekshirilgach yoqing."),
+    Spec("avlod_drafts", "avlod", "Tekshirilmagan bloklar ham ishlatilsin", "bool", False,
+         "O'chiq bo'lsa, oddiy foydalanuvchilar bobida faqat 2 manba bilan tekshirilgan tarixiy bloklar chiqadi. "
+         "Adminlar sinash uchun hammasini ko'radi."),
+    Spec("avlod_price", "avlod", "Narx", "int", 49_000, min=1_000, max=10_000_000, unit="so'm",
+         help="Bitta shajara uchun (bitta odam uchun emas)."),
+    Spec("avlod_launch_price", "avlod", "Ishga tushirish narxi", "int", 39_000, min=1_000, max=10_000_000, unit="so'm"),
+    Spec("avlod_launch_seats", "avlod", "Ishga tushirish narxi nechta xaridorga", "int", 50, min=0, max=10_000,
+         unit="ta", help="Shuncha to'lov tasdiqlangach, oddiy narx amal qiladi. 0 — chegirma yo'q."),
+    Spec("avlod_card", "avlod", "Karta raqami", "text", "",
+         "Bo'sh bo'lsa, homiylikdagi karta ishlatiladi.", required=False),
+    Spec("avlod_card_owner", "avlod", "Karta egasi", "text", "", required=False),
+    Spec("avlod_ai_on", "avlod", "AI bilan silliqlash (OpenAI)", "bool", False,
+         "Yoqilsa, to'langan bob yozilgach shablon gaplar AI bilan silliqlanadi va avlodlar orasiga o'tish gaplari "
+         "qo'shiladi. AIga ism, joy va aniq yillar yuborilmaydi — ular [P1], [L1], [Y1] belgilariga almashtiriladi; "
+         "tarixiy matnlar umuman yuborilmaydi. Kalit serverdagi .env faylida: OPENAI_API_KEY."),
+    Spec("avlod_ai_model", "avlod", "OpenAI modeli", "text", "gpt-4o-mini",
+         "Arzon va tez model yetarli: bitta bob ~5–10 ming token."),
     # --- tech
     Spec("maintenance_on", "tech", "Texnik ishlar rejimi (sayt yopiq)", "bool", False,
          "Yoqilsa, saytni faqat adminlar ko'radi; qolganlarga quyidagi matn chiqadi. Bot va kirish sahifasi ishlaydi."),

@@ -12,11 +12,15 @@ def pending_requests(request):
     context = {"pending_count": count, "tg_user": tg_user,
                "tg_link_offer": not tg_user and telegram_bot.enabled(),
                "tour_pending": bool(profile and not profile.tour_done)}
+    from . import config
+    context["avlod_on"] = config.get("avlod_open") or request.user.is_staff
     if request.user.is_staff:
         from .models import MatchCandidate
         context["adm_pending_matches"] = MatchCandidate.objects.filter(status="pending").count()
         from .models import Donation
         context["adm_claimed_donations"] = Donation.objects.filter(status="claimed").count()
+        from .models import AvlodTarixi
+        context["adm_claimed_avlod"] = AvlodTarixi.objects.filter(status="claimed").count()
         match = getattr(request, "resolver_match", None)
         if match and match.namespace == "boshqaruv":
             from .models import UserProfile

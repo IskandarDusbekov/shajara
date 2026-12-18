@@ -18,7 +18,7 @@ from django.utils.http import url_has_allowed_host_and_scheme
 from django.utils.text import slugify
 from django.views.decorators.http import require_POST
 
-from . import acquisition, photos, share_cards
+from . import acquisition, config, photos, share_cards
 from .activity import log_activity
 from .public_views import site_url, tree_stats
 from .forms import (
@@ -543,6 +543,7 @@ def tree_overview_view(request, tree_key):
         "comments": page_obj,
         "page_obj": page_obj,
         "comment_form": CommentForm(),
+        "avlod_on": config.get("avlod_open") or request.user.is_staff,
     }))
 
 
@@ -921,6 +922,13 @@ def record_export(request, tree, kind, people_count=0, generations=0):
     )
 
 
+def paid_history(tree):
+    """The «Avlodlar tarixi» chapter for the book, if the family has paid for it."""
+    from .models import AvlodTarixi
+    rec = AvlodTarixi.objects.filter(tree=tree, status="paid").first()
+    return rec.content if rec and rec.content else None
+
+
 @login_required
 def tree_pdf_view(request, tree_key):
     """The tree as a printable book (see book.py). Anyone who can see the
@@ -944,6 +952,7 @@ def tree_pdf_view(request, tree_key):
         verify_url=request.build_absolute_uri(reverse("verify_export", args=[record.code])),
         tree_url=request.build_absolute_uri(reverse("tree_overview", args=[tree.url_key])),
         contributors=contributors, sources=tree.source_list, style=style,
+        history=paid_history(tree),
     )
     response = HttpResponse(pdf, content_type="application/pdf")
     slug = slugify(tree.name) or "shajara"
@@ -1053,6 +1062,17 @@ def _story_target(request, tree_key, pk):
     return tree, get_object_or_404(Person, pk=pk), None
 
 
+def warn_ai_text(request, text):
+    """A memory that reads like a chatbot's reply («aniq bilmaganim sababli…»)
+    would go into the family book as it is: say so, so it can be fixed."""
+    from .avlod import ai_leak
+    phrase = ai_leak(text)
+    if phrase:
+        messages.warning(request, f"Diqqat: hikoyada «{phrase}» degan ibora bor — bu sun'iy intellekt javobidan "
+                                  "ko'chirilgan matnga o'xshaydi. U oila kitobiga shu holicha tushadi; kerak bo'lsa, "
+                                  "tahrirlab qo'ying.")
+
+
 @require_POST
 @login_required
 def add_story_view(request, tree_key, pk):
@@ -1066,6 +1086,7 @@ def add_story_view(request, tree_key, pk):
                                       text=d["text"].strip())
         log_activity(request, "story_add", tree=tree, person=person, detail=person.full_name)
         messages.success(request, "Hikoya saqlandi — rahmat, oila xotirasi boyidi.")
+        warn_ai_text(request, story.text)
         files = request.FILES.getlist("images")
         if files:
             saved, rejected = photos.attach_photos(request, person, files, when=story.when, story=story)
@@ -1091,6 +1112,7 @@ def story_edit_view(request, tree_key, pk, story_id):
         story.save(update_fields=["title", "when", "text", "updated_at"])
         log_activity(request, "story_edit", tree=tree, person=person, detail=person.full_name)
         messages.success(request, "Hikoya yangilandi.")
+        warn_ai_text(request, story.text)
         files = request.FILES.getlist("images")
         if files:
             saved, rejected = photos.attach_photos(request, person, files, when=story.when, story=story)

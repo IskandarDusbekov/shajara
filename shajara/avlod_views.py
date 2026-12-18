@@ -1,0 +1,225 @@
+"""«Avlodlar tarixi» pages: the questionnaire and the free part, paying
+(card + receipt, staff confirm, as in homiylik), and the whole chapter.
+See avlod.py for how the chapter is written."""
+from django import forms
+from django.contrib import messages
+from django.contrib.auth.decorators import login_required
+from django.db import transaction
+from django.http import Http404, HttpResponseForbidden
+from django.shortcuts import get_object_or_404, redirect, render
+from django.utils import timezone
+from django.views.decorators.http import require_POST
+
+from . import avlod, avlod_ai, config, homiylik
+from .activity import log_activity
+from .models import REGION_CHOICES, AvlodTarixi, Tree
+from .tree import tree_role
+from .views import note_staff_view, private_response
+
+WAR_CHOICES = [("", "— tanlanmagan —"), ("ha", "Ha, bor"), ("yoq", "Yo'q"), ("bilmayman", "Bilmayman")]
+
+
+class QuestionsForm(forms.Form):
+    region = forms.ChoiceField(label="Oila asosan qaysi viloyatdan?", choices=REGION_CHOICES, required=False)
+    district = forms.CharField(label="Tumani", max_length=100, required=False,
+                               widget=forms.TextInput(attrs={"placeholder": "Masalan: Urgut tumani"}))
+    village = forms.CharField(label="Qishloq yoki mahalla", max_length=150, required=False,
+                              widget=forms.TextInput(attrs={"placeholder": "Masalan: Qorasuv qishlog'i"}))
+    urug = forms.CharField(label="Urug'ingizni bilasizmi?", max_length=100, required=False,
+                           help_text="Hozircha bobga yozilmaydi: urug' bloklari tarixchi tekshirgach qo'shiladi.")
+    kasb = forms.CharField(label="Bobolaringiz asosan qanday kasb qilgan?", max_length=100, required=False,
+                           widget=forms.TextInput(attrs={"placeholder": "Masalan: dehqon, temirchi"}))
+    urush = forms.ChoiceField(label="Urushda qatnashgan ajdod bormi?", choices=WAR_CHOICES, required=False)
+    oldest_year = forms.IntegerField(label="Eng keksa ajdodingiz taxminan qaysi yilda tug'ilgan?", required=False,
+                                     min_value=1700, max_value=2025,
+                                     widget=forms.NumberInput(attrs={"placeholder": "Masalan: 1880"}))
+
+    def clean(self):
+        data = super().clean()
+        return {k: (v.strip() if isinstance(v, str) else v) for k, v in data.items() if v not in ("", None)}
+
+
+def is_open_to(user):
+    return config.get("avlod_open") or bool(getattr(user, "is_staff", False))
+
+
+def drafts_for(user):
+    return config.get("avlod_drafts") or bool(getattr(user, "is_staff", False))
+
+
+def price():
+    """The launch price for the first buyers, then the full one."""
+    seats = config.get("avlod_launch_seats")
+    if seats and AvlodTarixi.objects.filter(status="paid").count() < seats:
+        return config.get("avlod_launch_price")
+    return config.get("avlod_price")
+
+
+def _tree(request, tree_key):
+    """The family tree, for its members (and staff); None otherwise."""
+    if not is_open_to(request.user):
+        raise Http404
+    tree = get_object_or_404(Tree.objects.select_related("root_person", "owner"), public_id=tree_key)
+    if tree.is_learning:
+        raise Http404
+    if tree_role(request.user, tree) is None and not request.user.is_staff:
+        return None
+    note_staff_view(request, tree)
+    return tree
+
+
+def _record(tree, user):
+    rec, _ = AvlodTarixi.objects.get_or_create(tree=tree, defaults={"user": user})
+    return rec
+
+
+def rebuild(rec, drafts=False):
+    content = avlod.build(rec.tree, rec.answers, drafts=drafts)
+    if rec.is_paid and avlod_ai.ready():           # the free part is never sent anywhere
+        content = avlod_ai.polish(content, rec.tree, rec.answers)
+    rec.content = content
+    rec.generated_at = timezone.now()
+    rec.save(update_fields=["content", "generated_at", "updated_at"])
+    return rec.content
+
+
+@login_required
+def avlod_view(request, tree_key):
+    tree = _tree(request, tree_key)
+    if tree is None:
+        return HttpResponseForbidden("Bu shajara sizga ko'rinmaydi.")
+    rec = _record(tree, request.user)
+    form = QuestionsForm(request.POST or None, initial=rec.answers)
+    if request.method == "POST":
+        if form.is_valid():
+            rec.answers = form.cleaned_data
+            rec.save(update_fields=["answers", "updated_at"])
+            if rec.is_paid:
+                messages.success(request, "Javoblar saqlandi. Bobga qo'shish uchun «Bobni yangilash»ni bosing.")
+            return redirect("avlod", tree_key=tree.url_key)
+    if not rec.preview_opened_at:
+        rec.preview_opened_at = timezone.now()
+        rec.save(update_fields=["preview_opened_at"])
+        log_activity(request, "avlod_view", tree=tree, detail=tree.name)
+
+    if rec.is_paid:
+        content = rec.content or rebuild(rec, drafts_for(request.user))
+        sections = [dict(s, locked=False) for s in content["sections"]]
+    else:
+        content = avlod.build(tree, rec.answers, drafts=drafts_for(request.user))
+        sections = avlod.preview(content)
+    return private_response(render(request, "shajara/avlod.html", {
+        "tree": tree, "rec": rec, "form": form, "content": content, "sections": sections,
+        "paid": rec.is_paid, "price": price(), "full_price": config.get("avlod_price"),
+        "asked": bool(rec.answers), "role": tree_role(request.user, tree),
+        "is_staff": request.user.is_staff, "page": "avlod",
+    }))
+
+
+@login_required
+def avlod_pay_view(request, tree_key):
+    tree = _tree(request, tree_key)
+    if tree is None:
+        return HttpResponseForbidden("Bu shajara sizga ko'rinmaydi.")
+    rec = _record(tree, request.user)
+    if rec.is_paid:
+        return redirect("avlod", tree_key=tree.url_key)
+    card = config.get("avlod_card") or config.get("donat_card")
+    owner = config.get("avlod_card_owner") or config.get("donat_card_owner")
+    error = ""
+    if request.method == "POST":
+        if request.POST.get("boshlash") and rec.status in ("free", "rejected"):
+            rec.status, rec.amount, rec.user = "pending", price(), request.user
+            rec.pay_clicked_at = rec.pay_clicked_at or timezone.now()
+            rec.save(update_fields=["status", "amount", "user", "pay_clicked_at", "updated_at"])
+            return redirect("avlod_pay", tree_key=tree.url_key)
+        if rec.status == "pending":
+            receipt = request.FILES.get("chek")
+            error = homiylik.check_receipt(receipt)
+            if not error:
+                claim(rec, receipt, request.user)
+                log_activity(request, "avlod_claim", tree=tree, detail=f"{rec.amount} so'm")
+                return redirect("avlod_pay", tree_key=tree.url_key)
+    return private_response(render(request, "shajara/avlod_pay.html", {
+        "tree": tree, "rec": rec, "card": card, "card_owner": owner, "error": error, "price": price(),
+        "page": "avlod",
+    }))
+
+
+@login_required
+@require_POST
+def avlod_cancel_view(request, tree_key):
+    tree = _tree(request, tree_key)
+    if tree is None:
+        return HttpResponseForbidden("Bu shajara sizga ko'rinmaydi.")
+    rec = _record(tree, request.user)
+    if rec.status == "pending":
+        rec.status = "free"
+        rec.save(update_fields=["status", "updated_at"])
+    return redirect("avlod", tree_key=tree.url_key)
+
+
+@login_required
+@require_POST
+def avlod_rebuild_view(request, tree_key):
+    """After the tree has grown: the paid chapter is written again, once for
+    free (staff any number of times)."""
+    tree = _tree(request, tree_key)
+    if tree is None:
+        return HttpResponseForbidden("Bu shajara sizga ko'rinmaydi.")
+    rec = _record(tree, request.user)
+    if not rec.is_paid:
+        return redirect("avlod", tree_key=tree.url_key)
+    if rec.free_rebuilds < 1 and not request.user.is_staff:
+        messages.error(request, "Bepul yangilash ishlatib bo'lingan.")
+        return redirect("avlod", tree_key=tree.url_key)
+    rebuild(rec, drafts_for(request.user))
+    if not request.user.is_staff:
+        rec.free_rebuilds -= 1
+        rec.save(update_fields=["free_rebuilds"])
+    messages.success(request, "Bob shajaradagi eng so'nggi ma'lumotlar bilan qayta yozildi.")
+    return redirect("avlod", tree_key=tree.url_key)
+
+
+def claim(rec, receipt, user):
+    """«To'ladim» with the receipt: staff check the card and confirm."""
+    ext = (receipt.name.rsplit(".", 1)[-1] if "." in receipt.name else "jpg").lower()[:5]
+    rec.receipt.save(f"chek.{ext}", receipt, save=False)
+    rec.status, rec.claimed_at = "claimed", timezone.now()
+    rec.save(update_fields=["receipt", "status", "claimed_at", "updated_at"])
+    homiylik._tell_staff(
+        f"📜 «Avlodlar tarixi» to'lovi: <b>{homiylik.som(rec.amount)} so'm</b> — "
+        f"{homiylik._esc(rec.tree.name)} (@{homiylik._esc(user.username)}). Kartani tekshirib, tasdiqlang:\n"
+        f"{homiylik.telegram_bot._site()}/boshqaruv/avlod/?holat=claimed")
+
+
+def confirm(rec_id, admin):
+    """Staff saw the money: the chapter is written and the buyer is told."""
+    with transaction.atomic():
+        rec = AvlodTarixi.objects.select_for_update().select_related("tree", "user").get(pk=rec_id)
+        if rec.status not in ("pending", "claimed", "rejected"):
+            return None
+        rec.status, rec.paid_at, rec.confirmed_by = "paid", timezone.now(), admin
+        rec.save(update_fields=["status", "paid_at", "confirmed_by", "updated_at"])
+    rebuild(rec, drafts=config.get("avlod_drafts"))
+    _tell_buyer(rec, "📜 To'lovingiz tasdiqlandi! «{tree}» oilasining «Avlodlar tarixi» bobi tayyor — "
+                     "uni saytda o'qishingiz mumkin, PDF kitobga ham qo'shildi.\n{url}")
+    return rec
+
+
+def reject(rec, admin, note=""):
+    rec.status, rec.note, rec.confirmed_by = "rejected", note[:300], admin
+    rec.save(update_fields=["status", "note", "confirmed_by", "updated_at"])
+    _tell_buyer(rec, "«{tree}» uchun «Avlodlar tarixi» to'lovi topilmadi. Chekni tekshirib, qaytadan yuboring "
+                     "yoki admin bilan bog'laning.\n{url}")
+
+
+def _tell_buyer(rec, text):
+    from django.urls import reverse
+    from .messaging import send_one
+    from .models import TelegramAccount
+    tg = TelegramAccount.objects.filter(user_id=rec.user_id).first() if rec.user_id else None
+    if tg is None:
+        return
+    url = homiylik.telegram_bot._site() + reverse("avlod", args=[rec.tree.url_key])
+    send_one(tg.telegram_id, text.format(tree=homiylik._esc(rec.tree.name), url=url))

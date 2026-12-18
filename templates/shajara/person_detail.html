@@ -7,7 +7,7 @@
   <a class="back-link" href="{% url 'index' tree.url_key %}">← {{ tree.name }} xaritasi</a>
 
   {% for message in messages %}
-  <p class="pf-alert {% if message.tags == 'error' %}pf-alert-bad{% else %}pf-alert-good{% endif %}" style="margin:14px 0 0;" role="status">{{ message }}</p>
+  <p class="pf-alert {% if message.tags == 'error' or message.tags == 'warning' %}pf-alert-bad{% else %}pf-alert-good{% endif %}" style="margin:14px 0 0;" role="status">{{ message }}</p>
   {% endfor %}
 
   {# --------------------------------------------------------------- who #}
