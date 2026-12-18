@@ -1,0 +1,43 @@
+{% extends "shajara/boshqaruv/base.html" %}
+{% block adm_title %}Tarixiy rasmlar{% endblock %}
+{% block adm_crumb %}Avlodlar tarixi · Rasmlar{% endblock %}
+{% block adm_content %}
+<header class="adm-head">
+  <div>
+    <h1 class="adm-title">Tarixiy rasmlar</h1>
+    <p class="adm-sub">Eski suratlar to'langan kitobni haqiqiy tarix kitobiga aylantiradi. <b>Bob muqovasi</b> — bob boshidagi to'liq sahifali fon (saytda bob tepasida ham chiqadi). <b>Bob ichidagi rasm</b> — voqea matni yonida. Rasm voqeaga (blokka) yoki hudud va yillarga biriktiriladi: avlod yoshligi qaysi yillarga to'g'ri kelsa, o'sha davr rasmi tanlanadi.</p>
+  </div>
+  <div class="head-actions">
+    <a class="btn" href="{% url 'boshqaruv:avlod' %}">← To'lovlar</a>
+    <a class="btn" href="{% url 'boshqaruv:avlod_blocks' %}">Tarixiy bloklar</a>
+    <a class="btn btn-primary" href="{% url 'boshqaruv:avlod_picture_new' %}">Rasm qo'shish</a>
+  </div>
+</header>
+
+<section class="kpi-grid" aria-label="Rasmlar">
+  <div class="kpi"><span class="kpi-label">Bob muqovalari</span><span class="kpi-value">{{ covers }}</span><span class="kpi-foot">katta fon rasmlari</span></div>
+  <div class="kpi"><span class="kpi-label">Bob ichidagi</span><span class="kpi-value">{{ inline }}</span><span class="kpi-foot">voqea yonidagi rasmlar</span></div>
+  <div class="kpi"><span class="kpi-label">Rasmsiz voqealar</span><span class="kpi-value">{{ events_without }}</span><span class="kpi-foot">blok · rasm qo'shsangiz bob boyiydi</span></div>
+</section>
+
+<p class="muted" style="font-size:12.5px; margin:8px 0 14px;">Faqat foydalanishga huquq bo'lgan rasmlarni qo'shing: jamoat mulki (masalan, Prokudin-Gorskiy 1905–1915, «Turkiston albomi» 1871–1872 — Library of Congress), Creative Commons (muallif ko'rsatiladi) yoki egasi ruxsat bergan suratlar. Manba kitobda rasm ostida yoziladi.</p>
+
+<div class="av-pics">
+  {% for p in pictures %}
+  <a class="av-pic{% if not p.is_active %} is-off{% endif %}" href="{% url 'boshqaruv:avlod_picture' p.pk %}">
+    <img src="{{ p.image.url }}" alt="" loading="lazy">
+    <b>{{ p.title }}</b>
+    <small>{{ p.get_role_display }} · {% if p.block %}{{ p.block.title }}{% else %}{{ p.years_label|default:"—" }} · {{ p.get_region_display }}{% endif %}</small>
+  </a>
+  {% empty %}
+  <p class="muted">Hali rasm yo'q. «Rasm qo'shish» bilan boshlang.</p>
+  {% endfor %}
+</div>
+<style>
+.av-pics { display:grid; grid-template-columns:repeat(auto-fill,minmax(200px,1fr)); gap:12px; }
+.av-pic { display:flex; flex-direction:column; gap:4px; padding:8px; border:1px solid var(--line,#e3e7e4); border-radius:12px; background:var(--card,#fff); color:inherit; text-decoration:none; }
+.av-pic img { width:100%; aspect-ratio:4/3; object-fit:cover; border-radius:8px; filter:sepia(.35); }
+.av-pic small { color:var(--muted,#6b776f); }
+.av-pic.is-off { opacity:.5; }
+</style>
+{% endblock %}

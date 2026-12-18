@@ -1943,6 +1943,62 @@ AVLOD_STATUS_CHOICES = [
 ]
 
 
+def tarix_rasm_to(instance, filename):
+    ext = (filename.rsplit(".", 1)[-1] if "." in filename else "jpg").lower()[:5]
+    return f"tarix-rasm/{secrets.token_hex(8)}.{ext}"
+
+
+TARIX_RASM_ROLES = [
+    ("fon", "Bob muqovasi (katta fon)"),
+    ("bob", "Bob ichidagi rasm"),
+]
+TARIX_RASM_LICENSES = [
+    ("pd", "Jamoat mulki (public domain)"),
+    ("cc", "Creative Commons (muallif ko'rsatiladi)"),
+    ("ruxsat", "Egasidan ruxsat olingan"),
+    ("oz", "O'zimizniki"),
+]
+
+
+class TarixRasm(models.Model):
+    """An old picture for «Avlodlar tarixi»: a cotton field in the 1960s, the
+    Registan in 1910. Tied to a history block (shown next to that event), or
+    to a region and years (a chapter whose generation was young then gets it
+    as its full-page opener in the book and its header on the site)."""
+
+    image = models.ImageField("Rasm", upload_to=tarix_rasm_to)
+    title = models.CharField("Izoh (rasm ostida)", max_length=200)
+    source = models.CharField("Manba / muallif", max_length=300, blank=True,
+                              help_text="Masalan: Prokudin-Gorskiy, 1911. Library of Congress.")
+    source_url = models.URLField("Manba havolasi", blank=True)
+    license = models.CharField("Huquqi", max_length=10, choices=TARIX_RASM_LICENSES, default="pd")
+    role = models.CharField("Qayerda", max_length=5, choices=TARIX_RASM_ROLES, default="fon")
+    block = models.ForeignKey(TarixBlok, null=True, blank=True, on_delete=models.SET_NULL, related_name="rasmlar",
+                              verbose_name="Voqea (blok)",
+                              help_text="Tanlansa, rasm shu voqea yonida chiqadi.")
+    region = models.CharField("Hudud", max_length=20, choices=TARIX_REGION_CHOICES, default="uz")
+    year_from = models.PositiveSmallIntegerField("Yildan", null=True, blank=True)
+    year_to = models.PositiveSmallIntegerField("Yilgacha", null=True, blank=True)
+    weight = models.PositiveSmallIntegerField("Ustunligi", default=2, choices=[(3, "Birinchi navbatda"),
+                                                                              (2, "Oddiy"), (1, "Zaxira")])
+    is_active = models.BooleanField("Faol", default=True)
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ["year_from", "-weight", "id"]
+        verbose_name = "Tarixiy rasm"
+        verbose_name_plural = "Tarixiy rasmlar"
+
+    def __str__(self):
+        return self.title
+
+    @property
+    def years_label(self):
+        if self.year_from and self.year_to and self.year_to != self.year_from:
+            return f"{self.year_from}–{self.year_to}"
+        return str(self.year_from or self.year_to or "")
+
+
 def avlod_receipt_to(instance, filename):
     ext = (filename.rsplit(".", 1)[-1] if "." in filename else "jpg").lower()[:5]
     return f"people/cheklar/avlod/{timezone.now():%Y/%m}/{secrets.token_hex(8)}.{ext}"

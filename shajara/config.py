@@ -107,8 +107,11 @@ SPECS = [
     Spec("avlod_launch_price", "avlod", "Ishga tushirish narxi", "int", 39_000, min=1_000, max=10_000_000, unit="so'm"),
     Spec("avlod_launch_seats", "avlod", "Ishga tushirish narxi nechta xaridorga", "int", 50, min=0, max=10_000,
          unit="ta", help="Shuncha to'lov tasdiqlangach, oddiy narx amal qiladi. 0 — chegirma yo'q."),
+    Spec("avlod_rebuilds", "avlod", "Bepul yangilashlar soni", "int", 3, min=0, max=50, unit="marta",
+         help="Bob ochilgach (bittalab yoki paketdan), oila shajaraga ma'lumot qo'shib bobni shuncha marta "
+              "tekin qayta yozdira oladi. Adminlar uchun cheklov yo'q."),
     Spec("avlod_pack2_price", "avlod", "2 talik paket narxi", "int", 69_000, min=1_000, max=10_000_000, unit="so'm",
-         help="Paket — shuncha shajarada «Avlodlar tarixi»ni ochish huquqi. Yangilash har doim tekin."),
+         help="Paket — shuncha shajarada «Avlodlar tarixi»ni ochish huquqi. Har bir ochilgan bob «Bepul yangilashlar soni»cha tekin yangilanadi."),
     Spec("avlod_pack3_price", "avlod", "3 talik paket narxi", "int", 99_000, min=1_000, max=10_000_000, unit="so'm"),
     Spec("avlod_pack5_price", "avlod", "5 talik paket narxi", "int", 149_000, min=1_000, max=10_000_000, unit="so'm"),
     Spec("avlod_card", "avlod", "Karta raqami", "text", "",

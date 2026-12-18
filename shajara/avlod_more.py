@@ -433,3 +433,52 @@ def join(items):
     if len(items) <= 1:
         return "".join(items)
     return ", ".join(items[:-1]) + " va " + items[-1]
+
+
+# ------------------------------------------------------------ pictures --
+
+def load_pictures():
+    from .models import TarixRasm
+    return list(TarixRasm.objects.filter(is_active=True).select_related("block"))
+
+
+def picture(p):
+    """What the page and the book need of a picture (stored in the chapter)."""
+    return {"t": "img", "id": p.id, "url": p.image.url if p.image else "", "title": p.title,
+            "source": p.source, "license": p.license}
+
+
+class Pictures:
+    """Hands out pictures without repeating one in the same chapter."""
+
+    def __init__(self, items, region):
+        self.items = [p for p in items if p.region in ("uz", region)]
+        self.region = region
+        self.used = set()
+
+    def _take(self, candidates):
+        candidates = [p for p in candidates if p.id not in self.used]
+        if not candidates:
+            return None
+        best = max(candidates, key=lambda p: (p.region == self.region, p.weight, -p.id))
+        self.used.add(best.id)
+        return picture(best)
+
+    def for_event(self, block):
+        return self._take([p for p in self.items if p.block_id == block.id and p.role == "bob"]) or             self._take([p for p in self.items if p.block_id == block.id])
+
+    def cover(self, start=None, end=None, blocks=(), home=False):
+        """A full-page picture for a chapter: one tied to its events first,
+        then one whose years overlap the chapter's, then (for the homeland)
+        any picture of the region."""
+        fon = [p for p in self.items if p.role == "fon"]
+        ids = {b.id for b in blocks}
+        got = self._take([p for p in fon if p.block_id in ids])
+        if got or start is None:
+            pass
+        else:
+            got = self._take([p for p in fon if not p.block_id and p.year_from and
+                              p.year_from <= end and (p.year_to or p.year_from) >= start])
+        if not got and home:
+            got = self._take([p for p in fon if not p.block_id and p.region == self.region]) or                 self._take([p for p in fon if not p.block_id])
+        return got

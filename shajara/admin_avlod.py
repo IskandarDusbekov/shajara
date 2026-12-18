@@ -13,7 +13,7 @@ from django.views.decorators.http import require_POST
 from . import avlod_ai, avlod_views, config
 from .activity import log_activity
 from .admin_views import _page, staff_required
-from .models import AVLOD_STATUS_CHOICES, AvlodAiLog, AvlodPaket, AvlodTarixi, TarixBlok
+from .models import AVLOD_STATUS_CHOICES, AvlodAiLog, AvlodPaket, AvlodTarixi, TarixBlok, TarixRasm
 
 
 @staff_required
@@ -222,3 +222,56 @@ def block_edit(request, pk=None):
         messages.success(request, "Saqlandi." + ("" if b.is_verified else " Blok hali tekshirilmagan deb turibdi."))
         return redirect("boshqaruv:avlod_blocks")
     return render(request, "shajara/boshqaruv/avlod_blok.html", {"section": "avlod", "form": form, "block": block})
+
+
+# ------------------------------------------------------------- pictures --
+
+class PictureForm(forms.ModelForm):
+    class Meta:
+        model = TarixRasm
+        fields = ["image", "title", "role", "block", "region", "year_from", "year_to", "weight", "source",
+                  "source_url", "license", "is_active"]
+
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        self.fields["block"].queryset = TarixBlok.objects.filter(kind="voqea").order_by("year_from", "key")
+        self.fields["block"].label_from_instance = lambda b: f"{b.years_label} · {b.title}"
+        self.fields["image"].help_text = ("JPG yoki PNG, eni kamida 1600 px bo'lsa kitobda tiniq chiqadi. "
+                                          "Rang shart emas: kitobda hammasi eski surat tusiga keltiriladi.")
+
+    def clean(self):
+        data = super().clean()
+        if not data.get("block") and not data.get("year_from"):
+            self.add_error("year_from", "Voqea (blok) yoki yillarni ko'rsating — rasm qaysi davrga tegishli?")
+        if data.get("license") in ("cc", "ruxsat") and not (data.get("source") or "").strip():
+            self.add_error("source", "Muallif yoki manbani yozing — kitobda rasm ostida ko'rsatiladi.")
+        return data
+
+
+@staff_required
+def pictures(request):
+    items = TarixRasm.objects.select_related("block")
+    return render(request, "shajara/boshqaruv/avlod_rasmlar.html", {
+        "section": "avlod", "pictures": items,
+        "covers": items.filter(role="fon", is_active=True).count(),
+        "inline": items.filter(role="bob", is_active=True).count(),
+        "events_without": TarixBlok.objects.filter(kind="voqea", is_active=True, rasmlar=None).count(),
+    })
+
+
+@staff_required
+def picture_edit(request, pk=None):
+    pic = get_object_or_404(TarixRasm, pk=pk) if pk else TarixRasm()
+    if request.method == "POST" and request.POST.get("ochirish") and pk:
+        pic.delete()
+        log_activity(request, "admin_avlod", detail=f"rasmni o'chirdi: {pic.title}")
+        messages.success(request, "Rasm o'chirildi.")
+        return redirect("boshqaruv:avlod_pictures")
+    form = PictureForm(request.POST or None, request.FILES or None, instance=pic)
+    if request.method == "POST" and form.is_valid():
+        pic = form.save()
+        log_activity(request, "admin_avlod", detail=f"rasm: {pic.title}")
+        messages.success(request, "Saqlandi. To'langan boblarda ko'rinishi uchun ularni qayta yozing "
+                                  "(Tarixiy bloklar → «Hamma boblarni qayta yozish»).")
+        return redirect("boshqaruv:avlod_pictures")
+    return render(request, "shajara/boshqaruv/avlod_rasm.html", {"section": "avlod", "form": form, "pic": pic})

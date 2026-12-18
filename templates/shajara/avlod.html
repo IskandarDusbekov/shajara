@@ -51,9 +51,20 @@
 
     {# --- the chapters --- #}
     {% for s in sections %}
-    <section class="av-paper av-chapter{% if s.locked %} is-locked{% endif %}" id="{{ s.key }}">
+    <section class="av-paper av-chapter{% if s.locked %} is-locked{% endif %}{% if s.image %} has-plate{% endif %}" id="{{ s.key }}">
+      {% if s.image %}
+      <figure class="av-plate">
+        <img src="{{ s.image.url }}" alt="{{ s.image.title }}" loading="lazy">
+        <figcaption class="av-plate-head">
+          <span class="av-chap-no">{{ forloop.counter|roman }} bob</span>
+          <span class="av-plate-title">{{ s.title }}</span>
+        </figcaption>
+        <small class="av-credit">{{ s.image.title }}{% if s.image.source %} · {{ s.image.source }}{% endif %}</small>
+      </figure>
+      {% else %}
       <p class="av-chap-no">{{ forloop.counter|roman }} bob</p>
       <h2>{{ s.title }}</h2>
+      {% endif %}
       <div class="av-orn av-orn-ink av-orn-small" aria-hidden="true"><span></span>✦<span></span></div>
       {% for b in s.blocks %}
         {% if b.t == "p" %}<p{% if forloop.first and not s.locked %} class="av-dropcap"{% endif %}>{{ b.text }}</p>
@@ -61,6 +72,9 @@
         {% elif b.t == "person" %}<p class="av-person">{{ b.text }}</p>
         {% elif b.t == "fact" %}<div class="av-fact"><b>✧ {{ b.title }}</b><span>{{ b.text }}</span></div>
         {% elif b.t == "list" %}<ul>{% for item in b.items %}<li>{{ item }}</li>{% endfor %}</ul>
+        {% elif b.t == "img" %}
+        <figure class="av-photo"><img src="{{ b.url }}" alt="{{ b.title }}" loading="lazy">
+          <figcaption>{{ b.title }}{% if b.source %}<small>{{ b.source }}</small>{% endif %}</figcaption></figure>
         {% elif b.t == "table" %}
         <table class="av-table"><thead><tr>{% for h in b.head %}<th>{{ h }}</th>{% endfor %}</tr></thead>
           <tbody>{% for row in b.rows %}<tr>{% for cell in row %}<td>{{ cell }}</td>{% endfor %}</tr>{% endfor %}</tbody></table>
@@ -68,11 +82,15 @@
       {% endfor %}
       {% if s.locked %}
       <div class="av-locked" aria-label="To'liq matn to'lovdan keyin ochiladi">
+        {% if s.rows %}
+        <table class="av-table av-table-peek"><thead><tr>{% for h in s.rows.head %}<th>{{ h }}</th>{% endfor %}</tr></thead>
+          <tbody>{% for row in s.rows.rows %}<tr>{% for cell in row %}<td>{{ cell }}</td>{% endfor %}</tr>{% endfor %}</tbody></table>
+        {% endif %}
         <div class="av-fog" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i><i></i><i></i></div>
         {% if s.peek %}
         <div class="av-peek">
           <p>Bu bobda:</p>
-          <ul>{% for x in s.peek %}<li>{{ x }}</li>{% endfor %}{% if s.more %}<li>va yana {{ s.more }} ta voqea</li>{% endif %}</ul>
+          <ul>{% for x in s.peek %}<li>{{ x }}</li>{% endfor %}{% if s.more %}<li>va yana {{ s.more }} ta voqea</li>{% endif %}{% if s.pics > 1 %}<li>{{ s.pics }} ta tarixiy surat</li>{% endif %}</ul>
         </div>
         {% endif %}
         <div class="av-seal"><span aria-hidden="true">🔒</span>To'liq bobda ochiladi</div>
@@ -85,10 +103,10 @@
     <p class="av-note">{{ content.note }}{% if content.ai.ok %} Gaplar uslubi sun'iy intellekt yordamida silliqlangan; unga ismlar, joylar va sanalar yuborilmagan, tarixiy faktlar va raqamlar esa tekshirilgan bloklardan olingan.{% endif %}{% if content.ai.pending %} Matn hozir sun'iy intellekt yordamida silliqlanmoqda — bir-ikki daqiqadan keyin sahifani yangilasangiz, yangi uslubda chiqadi.{% endif %}</p>
     <section class="pf-card av-actions" style="margin-top:16px;">
       {% if staff_free %}<p class="pf-help" style="margin:0 0 10px;"><b>Admin ko'rinishi:</b> siz uchun bob tekin ochiq. Oila hali to'lamagan, AI ishlatilmagan.</p>{% endif %}
-      <p class="pf-help" style="margin:0 0 10px;">Bob PDF kitobga ham qo'shildi. Shajaraga yangi odam yoki ma'lumot qo'shsangiz, «Bobni yangilash»ni bosing — yangilash har doim tekin.</p>
+      <p class="pf-help" style="margin:0 0 10px;">Bob PDF kitobga ham qo'shildi. Shajaraga yangi odam, surat yoki ma'lumot qo'shsangiz, «Bobni yangilash»ni bosing{% if not staff_free %} — {% if rec.free_rebuilds %}yana <b>{{ rec.free_rebuilds }} marta</b> tekin{% else %}tekin yangilashlar tugagan{% endif %}{% endif %}.</p>
       <div class="pf-actions">
         <a class="pf-btn pf-btn-primary" href="{% url 'tree_pdf' tree.url_key %}">PDF kitobni yuklab olish</a>
-        {% if not staff_free %}<form method="post" action="{% url 'avlod_rebuild' tree.url_key %}">{% csrf_token %}<button class="pf-btn" type="submit">Bobni yangilash</button></form>{% endif %}
+        {% if not staff_free and rec.free_rebuilds or is_staff and not staff_free %}<form method="post" action="{% url 'avlod_rebuild' tree.url_key %}">{% csrf_token %}<button class="pf-btn" type="submit">Bobni yangilash</button></form>{% endif %}
         <button class="pf-btn" type="button" onclick="window.print()">Chop etish</button>
       </div>
     </section>
@@ -103,7 +121,7 @@
         <span>Tasdiqlangach, to'liq bob shu yerda ochiladi va Telegram'ga xabar keladi.</span>
         {% else %}
         <b>Oilangiz hikoyasining davomini oching</b>
-        <span>{{ sections|length }} bob · saytda va PDF kitobda · yangilash tekin · 2, 3, 5 talik paketlar arzonroq</span>
+        <span>{{ sections|length }} bob · saytda va PDF tarix kitobida · eski suratlar bilan · 2, 3, 5 talik paketlar arzonroq</span>
         {% endif %}
       </div>
       {% if uses_left %}

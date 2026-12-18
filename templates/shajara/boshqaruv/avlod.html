@@ -9,6 +9,7 @@
     <p class="adm-sub">Shajaradan va tekshirilgan tarixiy bloklardan avtomatik yoziladigan pullik bob. Kartaga tushgan pulni tekshirib tasdiqlang — bob o'sha zahoti yoziladi va xaridorga Telegram'dan xabar boradi.</p>
   </div>
   <div class="head-actions">
+    <a class="btn" href="{% url 'boshqaruv:avlod_pictures' %}">Tarixiy rasmlar</a>
     <a class="btn" href="{% url 'boshqaruv:avlod_blocks' %}">Tarixiy bloklar ({{ blocks_ok }}/{{ blocks_total }} tekshirilgan)</a>
     <a class="btn" href="{% url 'boshqaruv:config' %}">Narx va sozlamalar</a>
   </div>

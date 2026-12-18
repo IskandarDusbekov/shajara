@@ -353,6 +353,15 @@ class PagesTests(TestCase):
         AvlodTarixi.objects.filter(pk=rec.pk).update(generated_at=timezone.now() - timedelta(minutes=5))
         r = self.client.post(rb, follow=True)
         self.assertContains(r, "qayta yozildi")
+        rec.refresh_from_db()
+        self.assertEqual(rec.free_rebuilds, 1)                    # 3 from the settings, 2 used
+        AvlodTarixi.objects.filter(pk=rec.pk).update(generated_at=timezone.now() - timedelta(minutes=5))
+        self.client.post(rb)
+        AvlodTarixi.objects.filter(pk=rec.pk).update(generated_at=timezone.now() - timedelta(minutes=5))
+        r = self.client.post(rb, follow=True)
+        self.assertContains(r, "yangilashlar tugagan")
+        rec.refresh_from_db()
+        self.assertEqual(rec.free_rebuilds, 0)
 
     def test_package_opens_several_trees(self):
         config.save({"avlod_open": True, "avlod_drafts": True})
@@ -386,6 +395,7 @@ class PagesTests(TestCase):
         self.assertTrue(first.is_paid)                                      # the tree it was bought from
         self.assertEqual((first.paket, first.amount), (paket, 0))
         self.assertEqual(paket.left, 2)
+        self.assertEqual(first.free_rebuilds, 3)                            # each opened chapter gets its updates
 
         self.client.force_login(self.owner)
         r = self.client.get(reverse("avlod", args=[other.url_key]))
@@ -425,6 +435,70 @@ class PagesTests(TestCase):
                              {"text": "Aniq bilmaganim sababli, bu haqda taxmin qila olaman.", "title": "", "when": ""},
                              follow=True)
         self.assertContains(r, "sun&#x27;iy intellekt")
+
+
+@override_settings(MEDIA_ROOT=Path(settings.BASE_DIR) / "media" / "test-avlod-rasm")
+class PictureTests(TestCase):
+    def setUp(self):
+        self.owner = User.objects.create_user("egasi", password="x")
+        self.staff = User.objects.create_user("admin", password="x", is_staff=True)
+        root = import_tree_json(self.owner, json.loads(SAMPLE.read_text(encoding="utf-8")))
+        self.tree = Tree.objects.create(owner=self.owner, root_person=root, name="Karimovlar shajarasi")
+
+    def tearDown(self):
+        import shutil
+        shutil.rmtree(Path(settings.BASE_DIR) / "media" / "test-avlod-rasm", ignore_errors=True)
+
+    def picture(self, **kw):
+        import io as _io
+        from PIL import Image
+        from django.core.files.base import ContentFile
+        from .models import TarixRasm
+        buf = _io.BytesIO()
+        Image.new("RGB", (300, 200), (180, 160, 120)).save(buf, "JPEG")
+        p = TarixRasm(**kw)
+        p.image.save("r.jpg", ContentFile(buf.getvalue()), save=True)
+        return p
+
+    def test_pictures_go_to_their_event_and_era(self):
+        war = TarixBlok.objects.get(key="ikkinchi-jahon")
+        inline = self.picture(title="Frontga kuzatish", role="bob", block=war)
+        cover = self.picture(title="Paxta terimi", role="fon", year_from=1960, year_to=1985)
+        c = avlod.build(self.tree, {}, drafts=True)
+        imgs = [b for s in c["sections"] for b in s["blocks"] if b.get("t") == "img"]
+        self.assertEqual([b["id"] for b in imgs], [inline.id])
+        covers = [s["key"] for s in c["sections"] if (s.get("image") or {}).get("id") == cover.id]
+        self.assertEqual(len(covers), 1)                              # one chapter, not every one
+        # the free part shows the plates: they are what makes people want the rest
+        pv = avlod.preview(c)
+        self.assertTrue(any(s.get("image") for s in pv if s["locked"]))
+        self.assertNotIn("Frontga kuzatish", json.dumps(pv, ensure_ascii=False))   # inside pictures stay locked
+
+    def test_book_with_pictures(self):
+        from .book import build_book
+        war = TarixBlok.objects.get(key="ikkinchi-jahon")
+        self.picture(title="Frontga kuzatish", role="bob", block=war)
+        self.picture(title="Paxta terimi", role="fon", year_from=1900, year_to=2000)
+        c = avlod.build(self.tree, {}, drafts=True)
+        pdf, _ = build_book(self.tree, code="T-1", verify_url="http://x/t", tree_url="http://x", contributors=[],
+                            history=c)
+        self.assertTrue(pdf.startswith(b"%PDF"))
+
+    def test_admin_adds_a_picture(self):
+        import io as _io
+        from PIL import Image
+        from django.core.files.uploadedfile import SimpleUploadedFile as Up
+        from .models import TarixRasm
+        self.client.force_login(self.staff)
+        buf = _io.BytesIO()
+        Image.new("RGB", (300, 200)).save(buf, "JPEG")
+        r = self.client.post(reverse("boshqaruv:avlod_picture_new"), {
+            "image": Up("a.jpg", buf.getvalue(), content_type="image/jpeg"), "title": "Registon, 1911",
+            "role": "fon", "region": "uz", "year_from": 1905, "year_to": 1915, "weight": 2, "license": "pd",
+            "source": "Prokudin-Gorskiy", "is_active": "on"})
+        self.assertEqual(r.status_code, 302)
+        self.assertEqual(TarixRasm.objects.get().title, "Registon, 1911")
+        self.assertContains(self.client.get(reverse("boshqaruv:avlod_pictures")), "Registon, 1911")
 
 
 class AiCostTests(TestCase):

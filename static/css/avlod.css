@@ -186,3 +186,24 @@
 .av-offer-each em { color: #1a7a46; font-style: normal; font-weight: 700; }
 .av-offer .pf-btn { margin-top: 8px; justify-content: center; }
 @media (max-width: 420px) { .av-offers { grid-template-columns: 1fr; } }
+
+/* --- old pictures: a chapter's plate and photos inside the text --- */
+.av-chapter.has-plate { padding-top: 0; overflow: hidden; }
+.av-plate { position: relative; margin: 0 calc(-1 * clamp(20px, 6vw, 64px)) 18px; aspect-ratio: 16 / 9; background: #2a2118; }
+.av-plate img { width: 100%; height: 100%; object-fit: cover; display: block; filter: sepia(.55) contrast(1.05) brightness(.92); }
+.av-plate::after { content: ""; position: absolute; inset: 0;
+  background: linear-gradient(180deg, rgba(20,14,8,.05) 30%, rgba(20,14,8,.82) 100%); pointer-events: none; }
+.av-plate-head { position: absolute; left: 0; right: 0; bottom: 26px; z-index: 1; text-align: center; padding: 0 24px; }
+.av-plate-head .av-chap-no { color: #e7c77a; margin: 0 0 4px; }
+.av-plate-title { display: block; font-family: var(--av-serif, Georgia, serif); font-size: clamp(24px, 3.4vw, 34px); line-height: 1.15;
+  color: #fbf1d8; text-shadow: 0 2px 12px rgba(0,0,0,.5); }
+.av-credit { position: absolute; right: 10px; bottom: 6px; z-index: 1; font-size: 10.5px; color: rgba(251,241,216,.7); }
+.av-photo { margin: 18px 0 20px; padding: 10px 10px 8px; background: #fffaf0; border: 1px solid rgba(120,90,40,.25);
+  box-shadow: 0 6px 18px rgba(60,40,10,.18); transform: rotate(-.4deg); }
+.av-photo img { width: 100%; display: block; filter: sepia(.5) contrast(1.05); }
+.av-photo figcaption { margin-top: 8px; font-style: italic; text-align: center; font-size: 14px; color: var(--av-ink, #3b2f22); }
+.av-photo figcaption small { display: block; font-style: normal; font-size: 11px; opacity: .65; margin-top: 2px; }
+.av-table-peek { opacity: .9; margin-bottom: 0; }
+@media (max-width: 640px) {
+  .av-plate { margin: 0 -18px 14px; aspect-ratio: 4 / 3; }
+}

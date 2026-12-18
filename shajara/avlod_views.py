@@ -5,6 +5,7 @@ from django import forms
 from django.contrib import messages
 from django.contrib.auth.decorators import login_required
 from django.db import transaction
+from django.db.models import F
 from django.http import Http404, HttpResponseForbidden
 from django.shortcuts import get_object_or_404, redirect, render
 from django.utils import timezone
@@ -255,12 +256,20 @@ def avlod_rebuild_view(request, tree_key):
     rec = _record(tree, request.user)
     if not rec.is_paid:
         return redirect("avlod", tree_key=tree.url_key)
+    staff = request.user.is_staff
     if (rec.generated_at and (timezone.now() - rec.generated_at).total_seconds() < REBUILD_PAUSE
-            and not request.user.is_staff):
+            and not staff):
         messages.info(request, "Bob hozirgina yangilandi.")
         return redirect("avlod", tree_key=tree.url_key)
+    if rec.free_rebuilds < 1 and not staff:
+        messages.error(request, "Bepul yangilashlar tugagan. Admin bilan bog'laning.")
+        return redirect("avlod", tree_key=tree.url_key)
     rebuild(rec, drafts_for(request.user))
-    messages.success(request, "Bob shajaradagi eng so'nggi ma'lumotlar bilan qayta yozildi.")
+    if not staff:
+        AvlodTarixi.objects.filter(pk=rec.pk, free_rebuilds__gt=0).update(free_rebuilds=F("free_rebuilds") - 1)
+        rec.refresh_from_db(fields=["free_rebuilds"])
+    messages.success(request, "Bob shajaradagi eng so'nggi ma'lumotlar bilan qayta yozildi."
+                     + ("" if staff else f" Yana {rec.free_rebuilds} marta tekin yangilash mumkin."))
     return redirect("avlod", tree_key=tree.url_key)
 
 
@@ -297,8 +306,8 @@ def use_paket(rec, user):
         if paket is None:
             return None
         rec.status, rec.paket, rec.user, rec.amount = "paid", paket, user, 0
-        rec.paid_at = timezone.now()
-        rec.save(update_fields=["status", "paket", "user", "amount", "paid_at", "updated_at"])
+        rec.paid_at, rec.free_rebuilds = timezone.now(), config.get("avlod_rebuilds")
+        rec.save(update_fields=["status", "paket", "user", "amount", "paid_at", "free_rebuilds", "updated_at"])
     rebuild(rec, drafts=config.get("avlod_drafts"))
     return rec
 
@@ -349,7 +358,8 @@ def confirm(rec_id, admin):
         if rec.status not in ("pending", "claimed", "rejected"):
             return None
         rec.status, rec.paid_at, rec.confirmed_by = "paid", timezone.now(), admin
-        rec.save(update_fields=["status", "paid_at", "confirmed_by", "updated_at"])
+        rec.free_rebuilds = config.get("avlod_rebuilds")
+        rec.save(update_fields=["status", "paid_at", "confirmed_by", "free_rebuilds", "updated_at"])
     rebuild(rec, drafts=config.get("avlod_drafts"))
     _tell_buyer(rec, "📜 To'lovingiz tasdiqlandi! «{tree}» oilasining «Avlodlar tarixi» bobi tayyor — "
                      "uni saytda o'qishingiz mumkin, PDF kitobga ham qo'shildi.\n{url}")

@@ -848,7 +848,7 @@ def prologue(fam, tid, lived_keys, people, levels):
                                        "Bu — o'sha oilaning hikoyasi."]}
 
 
-def build(tree, answers=None, drafts=False, today=None, blocks=None):
+def build(tree, answers=None, drafts=False, today=None, blocks=None, pictures=None):
     """The whole chapter as data; see the module docstring."""
     fam = Family(tree, answers, today)
     tid = tree.pk
@@ -863,6 +863,7 @@ def build(tree, answers=None, drafts=False, today=None, blocks=None):
     span = max(fam.today.year - first, 1)
 
     family_name = family_title(fam)
+    pics = rich.Pictures(rich.load_pictures() if pictures is None else pictures, region)
     home = fam.home()
     region_block = next((b for b in blocks if b.kind == "hudud" and b.region == region), None) or \
         next((b for b in blocks if b.kind == "hudud" and b.region == "uz"), None)
@@ -907,6 +908,7 @@ def build(tree, answers=None, drafts=False, today=None, blocks=None):
         blocks_out.append(P(f"Oilaning ildizi {home.name} bilan bog'liq."))
     if blocks_out:
         sections.append({"key": "ona-yurt", "title": "Ona yurt", "blocks": blocks_out,
+                         "image": pics.cover(home=True),
                          "draft": bool(region_block and not region_block.is_verified)})
 
     # -- which events go with which generation
@@ -957,6 +959,9 @@ def build(tree, answers=None, drafts=False, today=None, blocks=None):
             title = f"{ev.years_label} · {ev.title}"
             out.append(H(title))
             out.append(P(ev.text.strip()))
+            pic = pics.for_event(ev)
+            if pic:
+                out.append(pic)
             sent = personal_line(ev, w, ev.year_from, tid)
             if sent:
                 out.append({"t": "person", "text": sent})
@@ -995,7 +1000,10 @@ def build(tree, answers=None, drafts=False, today=None, blocks=None):
         fb.append({"t": "fact", "title": title, "text": text})
     f_title = (f"Nasl boshi: {rich.honorific(f, fam.today.year)} — {rich.era_title(f.born)}" if f.born else
                f"Nasl boshi: {f.full} va uning davri")
-    sections.append({"key": "nasl-boshi", "title": f_title, "blocks": fb})
+    young = (f.born + 5, f.born + 40) if f.born else (None, None)
+    sections.append({"key": "nasl-boshi", "title": f_title, "blocks": fb,
+                     "people": [f.id] + [x for x in fam.lin.spouses.get(f.id, []) if x in people],
+                     "image": pics.cover(*young, blocks=load[f.level])})
 
     # -- 3…k. one section per generation
     for n, lv in enumerate(gen_levels[1:], start=2):
@@ -1031,8 +1039,12 @@ def build(tree, answers=None, drafts=False, today=None, blocks=None):
         from .book import ordinal_generation
         heads = join_and(names[:2])
         era = rich.era_title(lead.born) if lead and lead.born else ""
-        sections.append({"key": f"avlod-{n}", "title": f"{ordinal_generation(n)}: {heads}"
-                         + (f" — {era}" if era else ""), "blocks": gb})
+        born_any = [w.born for w in group if w.born]
+        young = (min(born_any) + 5, max(born_any) + 35) if born_any else (None, None)
+        sections.append({"key": f"avlod-{n}", "people": [w.id for w in group],
+                         "title": f"{ordinal_generation(n)}: {heads}"
+                         + (f" — {era}" if era else ""), "blocks": gb,
+                         "image": pics.cover(*young, blocks=load[lv])})
 
     # -- the founder's children: the branches
     kids = fam.children(f.id)
@@ -1062,7 +1074,8 @@ def build(tree, answers=None, drafts=False, today=None, blocks=None):
         lb = []
         for title, text in life:
             lb.append({"t": "fact", "title": title, "text": text})
-        sections.append({"key": "kundalik", "title": "Har davrning kundalik hayoti", "blocks": lb})
+        sections.append({"key": "kundalik", "title": "Har davrning kundalik hayoti", "blocks": lb,
+                         "image": pics.cover(first, fam.today.year)})
 
     # -- names and dates
     name_facts += rich.meanings([people[x] for x in line if x in people and x != f.id], fam.today)
@@ -1187,9 +1200,13 @@ def preview(content):
         first = next((b["text"] for b in s["blocks"] if b.get("t") in ("p", "person") and b.get("text")), "")
         heads = [b["text"] for b in s["blocks"] if b.get("t") == "h" and "·" in b.get("text", "")]
         facts = [b["title"] for b in s["blocks"] if b.get("t") == "fact"]
-        out.append({"key": s["key"], "title": s["title"], "locked": True,
+        table = next((b for b in s["blocks"] if b.get("t") == "table"), None)
+        pics = sum(1 for b in s["blocks"] if b.get("t") == "img") + (1 if s.get("image") else 0)
+        out.append({"key": s["key"], "title": s["title"], "locked": True, "image": s.get("image"),
                     "blocks": [P(first_sentence(first))] if first else [],
-                    "peek": heads[:5] + facts[:2], "more": max(0, len(heads) - 5)})
+                    # a table shows its first rows: «1961 · Gagarin … · Do'stbek 8 yoshda»
+                    "rows": dict(table, rows=table["rows"][:3]) if table and s["key"] == "dunyoda" else None,
+                    "pics": pics, "peek": heads[:5] + facts[:2], "more": max(0, len(heads) - 5)})
     return out
 
 

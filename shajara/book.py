@@ -705,6 +705,8 @@ class BookTemplate(BaseDocTemplate):
             PageTemplate(id="wide", frames=[wide], onPage=self.draw_body_page, onPageEnd=self.draw_running_head,
                          pagesize=landscape(A4)),
         ])
+        from .book_tarix import page_templates
+        self.addPageTemplates(page_templates(self))
 
     def beforeDocument(self):
         self.chapter = ""
@@ -1742,7 +1744,8 @@ def _build_book(tree, *, code, verify_url, tree_url, contributors, sources, hist
 
     # ---------------------------------------------------- avlodlar tarixi --
     if history and history.get("sections"):
-        story += history_chapter(history, st)
+        from . import book_tarix
+        story += book_tarix.chapter(history, people=people)
 
     # ------------------------------------------------------------- sources --
     if learning:

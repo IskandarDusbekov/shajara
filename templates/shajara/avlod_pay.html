@@ -41,7 +41,7 @@
       {% else %}
       {% if rec.status == "rejected" %}<p class="av-error">Avvalgi to'lov tasdiqlanmadi{% if rec.note %}: {{ rec.note }}{% endif %}. Qaytadan urinib ko'ring yoki admin bilan bog'laning.</p>{% endif %}
       <h1 class="pf-h1" style="font-size:26px;">Qanday ochasiz?</h1>
-      <p class="pf-lead">Paket — bir nechta shajarada «Avlodlar tarixi»ni ochish huquqi: ota tomoni, ona tomoni, turmush o'rtog'ingiz oilasi… Har biri bitta shajaraning to'liq kitobi. Yangilash har doim tekin.</p>
+      <p class="pf-lead">Paket — bir nechta shajarada «Avlodlar tarixi»ni ochish huquqi: ota tomoni, ona tomoni, turmush o'rtog'ingiz oilasi… Har biri bitta shajaraning to'liq tarix kitobi; har bir ochilgan bobni bir necha marta tekin yangilash mumkin.</p>
       <div class="av-offers">
         {% for o in offers %}
         <form method="post" class="av-offer{% if o.size == 3 %} is-best{% endif %}">{% csrf_token %}
