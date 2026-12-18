@@ -26,6 +26,56 @@
   <div class="kpi"><span class="kpi-label">Tushum</span><span class="kpi-value">{{ funnel.income|som }}</span><span class="kpi-foot">so'm · hozirgi narx {{ price|som }}</span></div>
 </section>
 
+<h2 class="panel-title" style="margin:18px 0 8px;">Voronka: kim qayergacha yetdi</h2>
+<div class="panel av-funnel">
+  {% for s in steps %}
+  <a class="av-fstep{% if s.side %} is-side{% endif %}{% if bosqich == s.key %} is-on{% endif %}" href="?bosqich={{ s.key }}#kimlar">
+    <span class="av-flabel">{{ s.label }}</span>
+    <span class="av-fbar"><i style="width: {{ s.pct }}%"></i></span>
+    <b class="av-fnum">{{ s.n }}</b><small class="muted">{{ s.pct }}%</small>
+  </a>
+  {% if forloop.counter == 6 %}<hr style="border:0; border-top:1px dashed var(--line, #ddd); margin:8px 0;">{% endif %}
+  {% endfor %}
+  <p class="muted" style="margin:8px 0 0; font-size:12.5px;">Har bir son — shajara (oila). Foiz — bepul qismni ochganlardan. Qatorni bosing — o'sha bosqichdagilar ro'yxati pastda chiqadi. Har bir qadam «Faollik jurnali»ga ham yoziladi.</p>
+</div>
+
+<div class="panel" style="margin-top:12px;">
+  <h2 class="panel-title" style="margin:0 0 6px;">📣 Telegram orqali jalb qilish</h2>
+  <p style="margin:0 0 10px;">Har bir kishiga <b>o'z shajarasidan</b> eski surat va qisqa hikoya boradi: eng keksa qarindoshi tug'ilgan yil, o'sha paytdagi davlat va shahar, «bugun-chi» solishtiruvi, ostida <b>«📖 Oilam tarixini ochish»</b> tugmasi. Shajarasi yo'qlarga — umumiy eski surat va «Shajarani boshlash» tugmasi. To'liq bobi ochilganlarga va 14 kun ichida olganlarga yuborilmaydi.</p>
+  <p class="muted" style="margin:0 0 10px;">Hozir <b>{{ promo.audience }}</b> kishiga boradi · Telegram xabaridan kelgan oilalar: <b>{{ promo.came }}</b>{% if promo.last %} · oxirgisi {{ promo.last.created_at|date:"d.m.Y H:i" }}: {{ promo.last.sent }}/{{ promo.last.total }} yetdi — <a href="{% url 'boshqaruv:broadcast_detail' promo.last.pk %}">batafsil</a>{% endif %}</p>
+  {% if not promo.site_ok %}<p style="color:#a33; margin:0 0 10px;">SITE_URL sozlanmagan — tugma havolalari ishlamaydi.</p>{% endif %}
+  <div style="display:flex; gap:8px; flex-wrap:wrap;">
+    <form method="post" action="{% url 'boshqaruv:avlod_telegram' %}">{% csrf_token %}<input type="hidden" name="kimga" value="men"><button class="btn" type="submit">🧪 Avval o'zimga sinov</button></form>
+    <form method="post" action="{% url 'boshqaruv:avlod_telegram' %}" onsubmit="return confirm('{{ promo.audience }} kishiga Avlodlar tarixi taklifi yuborilsinmi?');">{% csrf_token %}<input type="hidden" name="kimga" value="hamma"><button class="btn btn-primary" type="submit"{% if not promo.audience or not promo.site_ok %} disabled{% endif %}>🚀 Hammaga yuborish ({{ promo.audience }})</button></form>
+  </div>
+</div>
+
+<h2 class="panel-title" id="kimlar" style="margin:18px 0 8px;">Kimlar: {% for s in steps %}{% if s.key == bosqich %}{{ s.label|lower }}{% endif %}{% empty %}{% endfor %}{% if not bosqich %}bepul qismni ochganlar{% endif %} <small class="muted">(oxirgi 60)</small></h2>
+<div class="panel panel-flush" style="margin-bottom:14px;">
+  <div class="table-wrap">
+    <table class="table">
+      <thead><tr><th>Shajara / egasi</th><th>Ochdi</th><th>To'lovga o'tdi</th><th>Kartani ko'rdi</th><th>Chek</th><th>Holat</th><th>Kitob</th><th>Bekor</th><th>Telegram</th></tr></thead>
+      <tbody>
+        {% for r in journey %}
+        <tr>
+          <td><b>{{ r.tree.name }}</b><small class="muted" style="display:block;">{% if r.tree.owner_id %}<a href="{% url 'boshqaruv:user_detail' r.tree.owner_id %}">@{{ r.tree.owner.username }}</a>{% endif %}</small></td>
+          <td class="nowrap">{{ r.preview_opened_at|date:"d.m H:i"|default:"—" }}</td>
+          <td class="nowrap">{{ r.pay_clicked_at|date:"d.m H:i"|default:"—" }}</td>
+          <td class="nowrap">{{ r.card_seen_at|date:"d.m H:i"|default:"—" }}</td>
+          <td class="nowrap">{{ r.claimed_at|date:"d.m H:i"|default:"—" }}</td>
+          <td><span class="tag{% if r.status == 'paid' %} tag-good{% endif %}">{{ r.get_status_display }}</span></td>
+          <td class="nowrap">{% if r.pdf_count %}📕 {{ r.pdf_count }}{% else %}—{% endif %}</td>
+          <td class="nowrap">{{ r.cancelled_at|date:"d.m H:i"|default:"—" }}</td>
+          <td class="nowrap">{{ r.tg_came_at|date:"d.m H:i"|default:"—" }}</td>
+        </tr>
+        {% empty %}
+        <tr><td colspan="9" class="muted">Hozircha hech kim yo'q.</td></tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</div>
+
 <h2 class="panel-title" style="margin:18px 0 8px;">Pul va AI xarajati</h2>
 <section class="kpi-grid" aria-label="Pul">
   <div class="kpi"><span class="kpi-label">Bittalab sotuv</span><span class="kpi-value">{{ money.single|som }}</span><span class="kpi-foot">so'm</span></div>

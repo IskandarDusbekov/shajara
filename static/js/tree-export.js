@@ -723,15 +723,10 @@
 
   buildPicker();
 
-  // The book is made on the server and takes a few seconds; say so.
+  // The book is made on the server and takes a while: pdf-download.js shows
+  // the progress and saves the file.
   var book = document.getElementById("export-book");
-  if (book) book.addEventListener("click", function () {
-    var label = book.querySelector(".export-book-label");
-    var was = label.textContent;
-    book.classList.add("is-busy");
-    label.textContent = "Kitob tayyorlanmoqda…";
-    setTimeout(function () { book.classList.remove("is-busy"); label.textContent = was; }, 8000);
-  });
+  if (book) book.addEventListener("click", function () { openMenu(false); });
 
   menu.querySelectorAll("[data-export]").forEach(function (b) {
     b.addEventListener("click", function () { run(b.dataset.export); });

@@ -4,7 +4,7 @@ import json
 
 from django import forms
 from django.contrib import messages
-from django.db.models import Count, Sum
+from django.db.models import Count, Q, Sum
 from django.http import FileResponse, Http404
 from django.shortcuts import get_object_or_404, redirect, render
 from django.utils import timezone
@@ -29,6 +29,7 @@ def orders(request):
     opened = AvlodTarixi.objects.exclude(preview_opened_at=None).count()
     clicked = AvlodTarixi.objects.exclude(pay_clicked_at=None).count()
     paid = counts.get("paid", 0)
+    steps = funnel_steps()
     blocks = TarixBlok.objects.all()
     single_income = AvlodTarixi.objects.filter(status="paid", paket=None).aggregate(s=Sum("amount"))["s"] or 0
     packs = AvlodPaket.objects.filter(status="paid")
@@ -62,7 +63,77 @@ def orders(request):
         "blocks_total": blocks.count(), "blocks_ok": sum(1 for b in blocks if b.is_verified),
         "is_open": config.get("avlod_open"), "price": avlod_views.price(), "ai_status": avlod_ai.status(),
         "ai_ready": avlod_ai.ready(),
+        "steps": steps, "journey": journey(request.GET.get("bosqich", "")),
+        "bosqich": request.GET.get("bosqich", ""),
+        "promo": promo_info(),
     })
+
+
+# The road from the free part to the book, one row a step; each count is
+# families (trees), and each step links to the list of who is on it.
+STEPS = [
+    ("ochdi", "Bepul qismni ochdi", ~Q(preview_opened_at=None)),
+    ("tolov", "To'lov sahifasiga o'tdi", ~Q(pay_clicked_at=None)),
+    ("karta", "Karta raqamini ko'rdi", ~Q(card_seen_at=None)),
+    ("chek", "Chek yubordi («to'ladim»)", ~Q(claimed_at=None) | Q(status="paid")),
+    ("tolandi", "To'lov tasdiqlandi", Q(status="paid")),
+    ("kitob", "Tarix kitobini (PDF) yasadi", ~Q(pdf_at=None)),
+]
+SIDE = [
+    ("ketdi", "Kartani ko'rib, to'lamay ketdi", ~Q(card_seen_at=None) & Q(claimed_at=None) & ~Q(status="paid")),
+    ("bekor", "To'lovni bekor qildi", ~Q(cancelled_at=None) & ~Q(status="paid")),
+    ("rad", "To'lovi rad etildi", Q(status="rejected")),
+    ("telegram", "Telegram xabaridan keldi", ~Q(tg_came_at=None)),
+]
+
+
+def funnel_steps():
+    rows, first = [], None
+    for key, label, q in STEPS + SIDE:
+        n = AvlodTarixi.objects.filter(q).count()
+        if first is None:
+            first = n
+        rows.append({"key": key, "label": label, "n": n, "side": (key, label, q) in SIDE,
+                     "pct": round(100 * n / first) if first else 0})
+    return rows
+
+
+def journey(step):
+    """Who is where: the latest families, each with the time of every step."""
+    q = dict((k, q) for k, _, q in STEPS + SIDE).get(step, ~Q(preview_opened_at=None))
+    return (AvlodTarixi.objects.filter(q).select_related("tree", "tree__owner", "user")
+            .order_by("-updated_at")[:60])
+
+
+def promo_info():
+    from . import avlod_telegram
+    from .models import Broadcast
+    last = Broadcast.objects.filter(kind="avlod").order_by("-created_at").first()
+    return {"audience": avlod_telegram.audience().count(), "last": last,
+            "came": AvlodTarixi.objects.exclude(tg_came_at=None).count(),
+            "site_ok": bool(avlod_telegram._site())}
+
+
+@staff_required
+@require_POST
+def telegram_promo(request):
+    """One press: every person gets their own photo and story by Telegram
+    («sinov» sends only to the admin)."""
+    from . import avlod_telegram
+    only_me = request.POST.get("kimga") != "hamma"
+    if not avlod_telegram._site():
+        messages.error(request, "SITE_URL sozlanmagan — havolalar ishlamaydi.")
+        return redirect("boshqaruv:avlod")
+    broadcast = avlod_telegram.start(request.user, only_me=only_me)
+    if broadcast is None:
+        messages.error(request, "Sizning hisobingizga Telegram ulanmagan.")
+    elif only_me:
+        messages.success(request, "Sinov xabari Telegram'ingizga yuborildi." if broadcast.sent
+                         else "Sinov yuborilmadi — xabarlar tarixida sababini ko'ring.")
+    else:
+        log_activity(request, "admin_avlod", detail=f"Telegram taklifi: {broadcast.total} kishiga")
+        messages.success(request, f"{broadcast.total} kishiga yuborilmoqda. Natijasi «Xabarlar»da.")
+    return redirect("boshqaruv:avlod")
 
 
 @staff_required

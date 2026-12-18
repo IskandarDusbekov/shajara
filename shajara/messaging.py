@@ -195,7 +195,11 @@ def run(pk):
             if not BroadcastDelivery.objects.filter(pk=delivery.pk, status="pending").update(
                     status="sending", sent_at=timezone.now()):
                 continue
-            status, error = send_one(delivery.telegram_id, render_text(broadcast.text, delivery.user), markup)
+            if broadcast.kind == "avlod":      # each person's own photo and story
+                from . import avlod_telegram
+                status, error = avlod_telegram.send(delivery.telegram_id, delivery.user)
+            else:
+                status, error = send_one(delivery.telegram_id, render_text(broadcast.text, delivery.user), markup)
             BroadcastDelivery.objects.filter(pk=delivery.pk).update(status=status, error=error[:200],
                                                                     sent_at=timezone.now())
             time.sleep(SEND_PAUSE)

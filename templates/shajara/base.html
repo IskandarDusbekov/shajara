@@ -37,6 +37,7 @@
 {% if request.user.is_authenticated %}
 <script>window.SHAJARA_TOUR = {user: "{{ request.user.username|escapejs }}", page: "{{ request.resolver_match.url_name|default:''|escapejs }}", pending: {{ tour_pending|yesno:"true,false" }}, doneUrl: "{% url 'tour_done' %}", startUrl: "{% url 'my_trees' %}", csrf: "{{ csrf_token }}"};</script>
 <script src="{% static_v 'js/tour.js' %}"></script>
+<script src="{% static_v 'js/pdf-download.js' %}" defer></script>
 {% endif %}
 {% if request.resolver_match.namespace != 'boshqaruv' %}
 {% comment %}«Install as an app»: offered once the person is signed in; install.js

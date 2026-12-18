@@ -183,6 +183,26 @@ because a caption would stay behind when a card is dragged away from it.
     <p class="nc-kicker">Birga to'ldiramiz</p>
     <h2 class="nc-title">Har kim o'z oilasini qo'shsin</h2>
     {% endif %}
+    {% if avlod_hooks %}
+    <a class="av-hook av-hook-map" href="{% url 'avlod' tree.url_key %}" data-hooks="{{ avlod_hooks|join:'|' }}">
+      <span class="av-hook-ic" aria-hidden="true">📜</span>
+      <span class="av-hook-txt"><small>Bilasizmi?</small><span class="av-hook-line">{{ avlod_hooks.0 }}</span><b>Oilangiz tarixi →</b></span>
+    </a>
+    {% endif %}
+    {% if avlod_hooks|length > 1 %}
+    <script>
+      (function () {
+        var a = document.currentScript.previousElementSibling, line = a.querySelector(".av-hook-line");
+        var all = a.getAttribute("data-hooks").split("|"), n = 0;
+        setInterval(function () {
+          if (document.hidden) return;
+          n = (n + 1) % all.length;
+          line.style.opacity = 0;
+          setTimeout(function () { line.textContent = all[n]; line.style.opacity = 1; }, 300);
+        }, 9000);
+      })();
+    </script>
+    {% endif %}
     {% if waiting %}
     <div class="nc-invite" id="kutilmoqda-map">
       <p class="nc-inv-title">Ular o'z shoxini o'zi to'ldira oladi</p>

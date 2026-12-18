@@ -32,6 +32,7 @@ urlpatterns = [
     path("avlod/<int:pk>/chek/", av.receipt, name="avlod_receipt"),
     path("avlod/paket/<int:pk>/", av.paket_action, name="avlod_paket_action"),
     path("avlod/paket/<int:pk>/chek/", av.paket_receipt, name="avlod_paket_receipt"),
+    path("avlod/telegram/", av.telegram_promo, name="avlod_telegram"),
     path("avlod/bloklar/", av.blocks, name="avlod_blocks"),
     path("avlod/bloklar/yangi/", av.block_edit, name="avlod_block_new"),
     path("avlod/bloklar/<int:pk>/", av.block_edit, name="avlod_block"),

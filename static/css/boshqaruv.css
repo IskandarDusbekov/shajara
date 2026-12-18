@@ -756,3 +756,15 @@ html.app-light .leaf-node[data-merged]::after { color: #fff; background: #b9875c
 .adm-album-more { width: 72px; height: 72px; border-radius: 8px; display: grid; place-items: center; text-decoration: none;
   font-weight: 700; background: color-mix(in srgb, var(--a-accent) 14%, transparent); color: var(--a-accent); }
 .adm-albums-h2 { margin: 22px 0 10px; font-size: 17px; }
+
+/* Avlodlar tarixi: the funnel */
+.av-funnel { display: flex; flex-direction: column; gap: 4px; }
+.av-fstep { display: grid; grid-template-columns: minmax(170px, 260px) 1fr 48px 42px; align-items: center; gap: 10px;
+  padding: 6px 8px; border-radius: 8px; color: inherit; text-decoration: none; }
+.av-fstep:hover, .av-fstep.is-on { background: rgba(0,0,0,.04); }
+.av-flabel { font-size: 13.5px; }
+.av-fbar { height: 10px; border-radius: 6px; background: rgba(0,0,0,.06); overflow: hidden; }
+.av-fbar i { display: block; height: 100%; border-radius: 6px; background: #2f7d55; min-width: 2px; }
+.av-fstep.is-side .av-fbar i { background: #c9973a; }
+.av-fnum { text-align: right; font-variant-numeric: tabular-nums; }
+@media (max-width: 640px) { .av-fstep { grid-template-columns: 1fr 40px 36px; } .av-fbar { display: none; } }

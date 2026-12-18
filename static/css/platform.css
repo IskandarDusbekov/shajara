@@ -1301,3 +1301,34 @@ html:not(.app-light) .install-x { background: rgba(255,255,255,0.08); color: #a9
   /* above the phone tab bar */
   .install-card { left: 12px; right: 12px; width: auto; bottom: calc(70px + env(safe-area-inset-bottom, 0px)); }
 }
+
+/* PDF book progress (js/pdf-download.js) */
+.pdfp { position: fixed; inset: 0; z-index: 2000; display: grid; place-items: center; padding: 20px;
+  background: rgba(10, 24, 18, 0.55); backdrop-filter: blur(3px); animation: pdfp-in .18s ease-out; }
+.pdfp-box { width: min(380px, 100%); padding: 26px 24px 20px; border-radius: 18px; text-align: center;
+  background: var(--pf-card, #fff); color: var(--pf-ink, #17352a); box-shadow: 0 24px 60px rgba(0, 0, 0, .3); }
+.pdfp-icon { font-size: 34px; line-height: 1; margin-bottom: 10px; animation: pdfp-bob 1.6s ease-in-out infinite; }
+.pdfp-title { margin: 0 0 6px; font-size: 18px; font-weight: 700; }
+.pdfp-stage { margin: 0 0 16px; min-height: 20px; font-size: 14px; color: var(--pf-muted, #5d6f66); }
+.pdfp-bar { height: 10px; border-radius: 99px; overflow: hidden; background: rgba(29, 122, 72, .14); }
+.pdfp-fill { display: block; width: 0; height: 100%; border-radius: inherit; transition: width .25s linear;
+  background: linear-gradient(90deg, #1d7a48, #e9c869); }
+.pdfp-foot { margin: 8px 0 0; font-size: 13px; font-variant-numeric: tabular-nums; color: var(--pf-muted, #5d6f66); }
+.pdfp-actions { display: flex; gap: 8px; justify-content: center; margin-top: 4px; }
+.pdfp-actions:empty { display: none; }
+@keyframes pdfp-in { from { opacity: 0; } }
+@keyframes pdfp-bob { 50% { transform: translateY(-4px); } }
+@media (prefers-reduced-motion: reduce) { .pdfp-icon { animation: none; } }
+
+/* «Avlodlar tarixi» hook while the tree is being built */
+.av-hook { display: flex; gap: 12px; align-items: flex-start; margin: 14px 0; padding: 14px 16px; border-radius: 14px;
+  text-decoration: none; color: #f6ecd2; background: linear-gradient(135deg, #123524, #1d4a33 60%, #2a3a1c);
+  border: 1px solid rgba(201,162,74,.45); box-shadow: 0 8px 24px rgba(12,30,20,.25); transition: transform .15s, box-shadow .15s; }
+.av-hook:hover { transform: translateY(-1px); box-shadow: 0 12px 28px rgba(12,30,20,.32); color: #fff; }
+.av-hook-ic { font-size: 24px; line-height: 1; filter: drop-shadow(0 2px 4px rgba(0,0,0,.3)); }
+.av-hook-txt { display: block; font-size: 14px; line-height: 1.5; }
+.av-hook-txt small { display: block; font-size: 11px; letter-spacing: .14em; text-transform: uppercase; color: #e7c77a; margin-bottom: 2px; }
+.av-hook-txt b { display: block; margin-top: 6px; color: #e9c869; font-size: 13.5px; }
+.av-hook-line { transition: opacity .3s; }
+.av-hook-map { margin: 10px 0 4px; padding: 11px 13px; font-size: 13px; }
+.av-hook-map .av-hook-txt { font-size: 13px; }

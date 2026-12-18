@@ -475,17 +475,6 @@ VOQEALAR = [
             "66+": ["{ism} {yosh} yoshda edi — eng ko'p ehtiyot bo'lish kerak bo'lgan yoshda."],
         },
     },
-    {
-        "key": "shht-2022",
-        "weight": 1,
-        "title": "Samarqandda ShHT sammiti",
-        "years": (2022, 2022),
-        "region": "samarqand",
-        "text": "2022-yil sentabrida Samarqandda Shanxay hamkorlik tashkilotining sammiti bo'lib o'tdi.",
-        "variants": {
-            "any": ["{ism} bu yili {yosh} yoshda edi."],
-        },
-    },
 ]
 
 
@@ -751,10 +740,6 @@ MANBALAR = {
     "pandemiya-2020": [
         "https://en.wikipedia.org/wiki/COVID-19_pandemic_in_Uzbekistan",
         "https://m.kun.uz/en/news/2020/03/15/first-coronavirus-case-confirmed-in-uzbekistan",
-    ],
-    "shht-2022": [
-        "https://en.wikipedia.org/wiki/2022_SCO_summit",
-        "https://kun.uz/en/news/2022/09/17/sco-member-states-sign-44-documents-in-samarkand-summit",
     ],
     "hudud-samarqand": [
         "https://www.uzdaily.uz/en/post/1112",

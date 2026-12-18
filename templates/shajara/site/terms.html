@@ -1,49 +1,99 @@
 {% extends "shajara/site/_base.html" %}
-{% block title %}Foydalanish shartnomasi — e-Shajara{% endblock %}
+{% block title %}Ommaviy oferta (foydalanish shartnomasi) — e-Shajara{% endblock %}
 {% block robots %}index, follow{% endblock %}
 {% block main %}
 <section class="section">
   <div class="wrap legal">
     <p class="eyebrow">Huquqiy</p>
-    <h1 class="h2">Foydalanish shartnomasi</h1>
-    <p class="legal-updated">Oxirgi yangilanish: {% now "d.m.Y" %}</p>
+    <h1 class="h2">Ommaviy oferta (foydalanish shartnomasi)</h1>
+    <p class="legal-updated">Oxirgi yangilanish: 18.12.2026</p>
 
-    <p>Ushbu shartnoma e-Shajara platformasidan («Platforma») foydalanish shartlarini belgilaydi.
-      Platformadan <b>ro'yxatdan o'tish va foydalanish orqali siz ushbu shartlarga va
-      <a href="{% url 'privacy' %}">Maxfiylik siyosati</a>ga roziligingizni bildirasiz.</b></p>
+    <p>Ushbu hujjat e-Shajara platformasining («Platforma») barcha foydalanuvchilarga qaratilgan <b>ommaviy
+      ofertasi</b> bo'lib, Platformadan foydalanish va pullik xizmatlarni sotib olish shartlarini belgilaydi.
+      Platformada <b>ro'yxatdan o'tish, undan foydalanish yoki pullik xizmat uchun to'lov qilish</b> ushbu
+      shartlarni to'liq va so'zsiz qabul qilish (aksept) hisoblanadi. Shu bilan birga siz
+      <a href="{% url 'privacy' %}">Maxfiylik siyosati</a>ga ham rozilik bildirasiz.</p>
 
-    <h2>1. Foydalanuvchi javobgarligi</h2>
+    <h2>1. Xizmatlar</h2>
+    <p><b>Bepul xizmatlar:</b> oila shajarasini tuzish va xaritada ko'rish, qarindoshlarni taklif qilish, suratlar
+      va xotiralar qo'shish, shajarani PDF kitob yoki rasm ko'rinishida yuklab olish, «Avlodlar tarixi»ning bepul
+      qismini ko'rish.</p>
+    <p><b>Pullik xizmatlar:</b> «Avlodlar tarixi»ning to'liq bobi va uning alohida PDF tarix kitobi — bitta
+      shajara uchun yoki 2, 3, 5 talik paket ko'rinishida (paketning har bir foydalanishi bitta shajarani ochadi).
+      Amaldagi narxlar to'lov sahifasida ko'rsatiladi va to'lov paytidagi narx qo'llaniladi.</p>
+    <p>«Avlodlar tarixi» shajaradagi ma'lumotlar va umumiy tarixiy manbalar asosida avtomatik tuziladi. Unda
+      ko'rsatilgan taxminiy yillar va oilaga oid xulosalar shajaradagi ma'lumotlarga bog'liq; tarixiy hujjat yoki
+      ilmiy tadqiqot o'rnini bosmaydi.</p>
+
+    <h2>2. To'lov va xizmatning ko'rsatilishi</h2>
+    <p>To'lov sahifada ko'rsatilgan rekvizitlarga o'tkazma orqali amalga oshiriladi va to'lov cheki yuklanadi.
+      Platforma xodimi chekni tekshirib tasdiqlaydi; tasdiqlangach to'liq bob darhol ochiladi va bu haqda
+      Telegram orqali xabar beriladi. Bob ochilgan paytdan boshlab xizmat ko'rsatilgan hisoblanadi.</p>
+    <p>Ochilgan bobni shajara o'sgani sari sahifadagi «Bobni yangilash» tugmasi bilan qayta yozdirish mumkin
+      (bepul yangilashlar soni sahifada ko'rsatiladi). Oila bobdagi matnni o'zi to'g'rilashi yoki keraksiz
+      qismlarini o'chirishi mumkin; bu tuzatishlar bob yangilanganda ham saqlanib qoladi.</p>
+    <p>To'lov tasdiqlanmasa (chek noto'g'ri yoki pul tushmagan bo'lsa), bob ochilmaydi va foydalanuvchiga sababi
+      aytiladi. To'lov bo'yicha savollar va qaytarish so'rovlari quyidagi aloqa orqali ko'rib chiqiladi.</p>
+
+    <h2>3. Foydalanuvchi javobgarligi</h2>
     <p>Siz Platformaga kiritgan barcha ma'lumotlarning (ismlar, sanalar, suratlar, hikoyalar va qarindoshlik
       aloqalari) to'g'riligi va qonuniyligi uchun shaxsan javobgarsiz. Siz boshqa shaxslar haqidagi ma'lumotni
-      <b>o'z xohishingiz bilan va o'sha shaxslarning roziligi bilan</b> kiritayotganingizni tasdiqlaysiz.</p>
+      <b>o'z xohishingiz bilan va o'sha shaxslarning roziligi bilan</b> kiritayotganingizni tasdiqlaysiz. Boshqa
+      shaxsning roziligisiz uning shaxsiy ma'lumotlari yoki suratlarini kiritish taqiqlanadi; bunday holatda
+      yuzaga keladigan nizolar uchun javobgarlik ma'lumotni kiritgan foydalanuvchi zimmasida bo'ladi.</p>
 
-    <h2>2. Roziliksiz ma'lumot kiritmaslik</h2>
-    <p>Boshqa shaxsning roziligisiz uning shaxsiy ma'lumotlari yoki suratlarini kiritish taqiqlanadi. Bunday holatda
-      yuzaga keladigan har qanday nizo va da'volar uchun javobgarlik ma'lumotni kiritgan foydalanuvchi zimmasida
-      bo'ladi.</p>
+    <h2>4. Taqiqlangan kontent va foydalanish</h2>
+    <p>Platformaga quyidagilarni kiritish va Platformadan quyidagicha foydalanish taqiqlanadi:</p>
+    <ul>
+      <li>odobsiz, zo'ravonlikni, nafratni yoki kamsitishni targ'ib qiluvchi suratlar va matnlar;</li>
+      <li>boshqa shaxslarni haqorat qiluvchi, tuhmat yoki ataylab yolg'on ma'lumotlar;</li>
+      <li>bolalarga zarar yetkazishi mumkin bo'lgan har qanday kontent;</li>
+      <li>reklama, spam, firibgarlik yoki boshqalarning huquqlarini (shu jumladan mualliflik huquqini) buzuvchi
+        materiallar;</li>
+      <li>shajarani oila tarixi uchun emas, balki <b>yashirin aloqa vositasi</b> sifatida ishlatish — masalan,
+        ism, sana, izoh yoki suratlar orqali shifrlangan yoki yashirin xabarlar almashish;</li>
+      <li>O'zbekiston Respublikasi qonunchiligiga zid bo'lgan boshqa har qanday kontent.</li>
+    </ul>
 
-    <h2>3. Platforma javobgarligining chegarasi</h2>
-    <p>Platforma — foydalanuvchilar ma'lumot kiritadigan vosita. Platforma foydalanuvchilar kiritgan ma'lumot mazmuni,
-      uning to'g'riligi yoki qonuniyligi uchun javobgar emas. Platforma xizmatni «bor holicha» taqdim etadi va uzluksiz
-      yoki xatosiz ishlashni kafolatlamaydi. Qonun ruxsat bergan maksimal darajada, Platforma foydalanuvchi kiritgan
-      ma'lumot yoki yuklab olingan fayllar bilan bog'liq har qanday to'g'ridan-to'g'ri yoki bilvosita zarar uchun
-      javobgarlikni o'z zimmasiga olmaydi.</p>
+    <h2>5. Kontentni tekshirish</h2>
+    <p>Platformani yuqoridagi qoidabuzarliklardan himoya qilish uchun shajaralar, shu jumladan yopiq (shaxsiy)
+      shajaralar, Platforma tomonidan tayinlangan <b>faqat bitta mas'ul tekshiruvchi</b> tomonidan ko'rib
+      chiqilishi mumkin. Tekshiruvning maqsadi faqat quyidagilar:</p>
+    <ul>
+      <li>nomaqbul suratlar yoki ma'lumotlar kiritilmaganini aniqlash;</li>
+      <li>shajara yashirin aloqa vositasi sifatida ishlatilmayotganini tekshirish;</li>
+      <li>foydalanuvchilar yoki uchinchi shaxslar yuborgan shikoyatlarni ko'rib chiqish.</li>
+    </ul>
+    <p>Tekshiruvchi shajaradagi ma'lumotlarni faqat shu maqsadda ko'radi, ularni nusxalamaydi, tahrirlamaydi va
+      uchinchi shaxslarga bermaydi. <b>Yopiq shajarani har bir ko'rish tizimda avtomatik qayd etiladi</b> (kim,
+      qachon, qaysi sahifa). Qoidabuzarlik aniqlansa, tegishli kontent o'chirilishi, shajara yopilishi yoki
+      hisob to'xtatilishi mumkin; qonunda nazarda tutilgan hollarda ma'lumot vakolatli davlat organlariga faqat
+      qonuniy so'rov asosida taqdim etiladi.</p>
 
-    <h2>4. Yuklab olingan fayllar</h2>
-    <p>Shajarani PDF yoki rasm ko'rinishida yuklab olsangiz, o'sha fayllarning saqlanishi, ishlatilishi va
-      tarqatilishi uchun to'liq javobgarlik sizga tegishli bo'ladi.</p>
+    <h2>6. Platforma javobgarligining chegarasi</h2>
+    <p>Platforma — foydalanuvchilar ma'lumot kiritadigan vosita. Platforma foydalanuvchilar kiritgan ma'lumot
+      mazmuni, uning to'g'riligi yoki qonuniyligi uchun javobgar emas. Platforma xizmatni «bor holicha» taqdim etadi
+      va uzluksiz yoki xatosiz ishlashni kafolatlamaydi. Qonun ruxsat bergan maksimal darajada, Platforma
+      foydalanuvchi kiritgan ma'lumot yoki yuklab olingan fayllar bilan bog'liq har qanday to'g'ridan-to'g'ri yoki
+      bilvosita zarar uchun javobgarlikni o'z zimmasiga olmaydi.</p>
 
-    <h2>5. Tarixiy va ta'limiy shajaralar</h2>
+    <h2>7. Yuklab olingan fayllar</h2>
+    <p>Shajarani yoki «Avlodlar tarixi»ni PDF yoki rasm ko'rinishida yuklab olsangiz, o'sha fayllarning saqlanishi,
+      ishlatilishi va tarqatilishi uchun to'liq javobgarlik sizga tegishli bo'ladi. Kitoblardagi eski tarixiy
+      suratlar jamoat mulki (public domain) bo'lgan manbalardan olingan va har birining manbasi ko'rsatilgan.</p>
+
+    <h2>8. Tarixiy va ta'limiy shajaralar</h2>
     <p>Tarixiy va ta'limiy shajaralarga ham xuddi shu shartlar amal qiladi. Ularda keltirilgan dalillar uchun
       ishonchli manbalarga tayanish va ularni ko'rsatish tavsiya etiladi; ma'lumot to'g'riligi uchun javobgarlik uni
       kiritgan foydalanuvchiga tegishli.</p>
 
-    <h2>6. Hisobni to'xtatish</h2>
+    <h2>9. Hisobni to'xtatish</h2>
     <p>Ushbu shartlarni yoki qonunlarni buzgan hisoblar ogohlantirishsiz to'xtatilishi yoki o'chirilishi mumkin.</p>
 
-    <h2>7. O'zgartirishlar</h2>
-    <p>Platforma ushbu shartlarni vaqti-vaqti bilan yangilashi mumkin. Yangilangandan so'ng xizmatdan foydalanishni
-      davom ettirish yangi shartlarga rozilik hisoblanadi.</p>
+    <h2>10. O'zgartirishlar</h2>
+    <p>Platforma ushbu ofertani vaqti-vaqti bilan yangilashi mumkin; yangi tahrir shu sahifada e'lon qilingan
+      paytdan kuchga kiradi. Yangilangandan so'ng xizmatdan foydalanishni davom ettirish yangi shartlarga rozilik
+      hisoblanadi. Avval to'langan xizmatlar to'lov paytidagi shartlar asosida ko'rsatiladi.</p>
 
     <p class="legal-foot"><a href="{% url 'privacy' %}">Maxfiylik siyosati →</a></p>
   </div>
