@@ -67,8 +67,8 @@
     </section>
     {% endfor %}
 
+    {% if paid %}
     <p class="av-note">{{ content.note }}{% if content.ai.ok %} Gaplar uslubi sun'iy intellekt yordamida silliqlangan; unga ismlar, joylar va sanalar yuborilmagan, tarixiy faktlar va raqamlar esa tekshirilgan bloklardan olingan.{% endif %}</p>
-    <p class="av-note">{{ content.note }}</p>
     <section class="pf-card av-actions" style="margin-top:16px;">
       <p class="pf-help" style="margin:0 0 10px;">Bob PDF kitobga ham qo'shildi. Shajaraga yangi ma'lumot qo'shgan bo'lsangiz, bobni bir marta bepul qayta yozdirishingiz mumkin{% if rec.free_rebuilds %} (qoldi: {{ rec.free_rebuilds }}){% else %} — bu imkoniyat ishlatilgan{% endif %}.</p>
       <div class="pf-actions">

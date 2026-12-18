@@ -391,3 +391,29 @@ class AiTests(TestCase):
                 self.assertEqual(called, [1])
         finally:
             self.ai.polish = orig
+
+
+class AiRequestTests(TestCase):
+    def test_params_follow_the_model(self):
+        from . import avlod_ai
+        self.assertEqual(avlod_ai._params("gpt-4o-mini"), {"temperature": 0.6})
+        self.assertEqual(avlod_ai._params("gpt-6-luna"), {"reasoning_effort": "low"})
+
+    def test_refused_parameter_is_dropped_on_retry(self):
+        import io as _io
+        import urllib.error
+        from unittest import mock
+        from . import avlod_ai
+        sent = []
+        ok = {"choices": [{"message": {"content": '{"items": {}, "bridges": {}}'}}], "usage": {}}
+
+        def post(body):
+            sent.append(body)
+            if len(sent) == 1:
+                raise urllib.error.HTTPError("u", 400, "bad param", {}, _io.BytesIO(b""))
+            return ok
+        with mock.patch.object(avlod_ai, "_post", post):
+            avlod_ai._ask({"items": {}, "bridges": {}})
+        self.assertIn("temperature", sent[0])      # the default model is gpt-4o-mini
+        self.assertNotIn("temperature", sent[1])
+        self.assertNotIn("reasoning_effort", sent[1])

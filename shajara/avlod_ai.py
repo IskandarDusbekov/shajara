@@ -199,18 +199,35 @@ def _bridges(content, mask):
     return out
 
 
+def _params(model):
+    """Older chat models take a temperature; the newer reasoning ones
+    (gpt-5…, gpt-6-luna…) refuse it and take a reasoning effort instead."""
+    if model.startswith(("gpt-4", "gpt-3")):
+        return {"temperature": 0.6}
+    return {"reasoning_effort": "low"}
+
+
+def _post(body):
+    req = urllib.request.Request(API_URL, data=json.dumps(body).encode("utf-8"), headers={
+        "Content-Type": "application/json", "Authorization": f"Bearer {api_key()}"})
+    with urllib.request.urlopen(req, timeout=TIMEOUT) as resp:
+        return json.loads(resp.read().decode("utf-8"))
+
+
 def _ask(payload):
-    body = json.dumps({
-        "model": config.get("avlod_ai_model"),
-        "temperature": 0.6,
+    model = config.get("avlod_ai_model")
+    body = {
+        "model": model,
         "response_format": {"type": "json_object"},
         "messages": [{"role": "system", "content": SYSTEM},
                      {"role": "user", "content": json.dumps(payload, ensure_ascii=False)}],
-    }).encode("utf-8")
-    req = urllib.request.Request(API_URL, data=body, headers={
-        "Content-Type": "application/json", "Authorization": f"Bearer {api_key()}"})
-    with urllib.request.urlopen(req, timeout=TIMEOUT) as resp:
-        data = json.loads(resp.read().decode("utf-8"))
+    }
+    try:
+        data = _post(dict(body, **_params(model)))
+    except urllib.error.HTTPError as exc:
+        if exc.code != 400:
+            raise
+        data = _post(body)          # a parameter the model does not take: once more without it
     usage = data.get("usage") or {}
     return json.loads(data["choices"][0]["message"]["content"]), usage
 
