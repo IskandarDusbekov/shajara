@@ -1816,6 +1816,12 @@ def history_chapter(content, st):
     out = [PageBreak(), ChapterMark("Avlodlar tarixi"), Spacer(1, 0.6 * cm),
            P("AVLODLAR TARIXI", st["kicker"]), P(dclean(typo(content.get("title", ""))), st["h1"]), Ornament(6 * cm),
            P(t(content.get("subtitle", "")), st["chapter_intro"]), Spacer(1, 14)]
+    opening = content.get("prologue") or {}
+    if opening.get("text"):
+        if opening.get("kicker"):
+            out.append(P(t(opening["kicker"]).upper(), st["kicker"]))
+        out += [P(t(line), st["chapter_intro"]) for line in opening["text"]]
+        out += [Spacer(1, 6), Ornament(4 * cm), Spacer(1, 10)]
     for section in content["sections"]:
         out += [CondPageBreak(5 * cm), P(t(section["title"]), st["h2"])]
         for b in section.get("blocks", []):

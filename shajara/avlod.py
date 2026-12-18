@@ -804,6 +804,53 @@ def H(text):
     return {"t": "h", "text": text}
 
 
+# What the generations went through, for the prologue's last line.
+LIVED = {
+    "rossiya-bosqini": "bosqin yillari", "mardikorlik-1916": "mardikorlik farmoni", "inqilob-1917": "ocharchilik",
+    "kolxozlashtirish": "kolxozlashtirish", "qatagon-1937": "qatag'on yillari", "fargona-kanali-1939": "kanal qurilishi",
+    "ikkinchi-jahon": "urush", "toshkent-zilzila-1966": "zilzila", "afgon-1979": "Afg'on urushi",
+    "mustaqillik-1991": "mustaqillik",
+}
+
+LIVED_ORDER = ["ikkinchi-jahon", "qatagon-1937", "inqilob-1917", "mustaqillik-1991", "kolxozlashtirish",
+               "mardikorlik-1916", "rossiya-bosqini", "fargona-kanali-1939", "afgon-1979", "toshkent-zilzila-1966"]
+
+AGE_OF = [
+    (1865, ["Turkistonda hali xonliklar zamoni edi: hayot karvon yo'llari, bozorlar va mahalla tartibi bilan o'lchanardi."]),
+    (1900, ["O'lka endigina Rossiya imperiyasi tarkibiga kirgan, eski va yangi zamon bir-biriga to'qnashayotgan yillar edi."]),
+    (1917, ["Jadidlar yangi usuldagi maktablar ochayotgan, o'lka katta o'zgarishlar arafasida turgan yillar edi."]),
+    (1941, ["Inqilob va yangi tuzum hayotni tubdan o'zgartirayotgan, notinch va qattiq yillar edi."]),
+    (1960, ["Urush va undan keyingi og'ir tiklanish yillari edi."]),
+    (1991, ["Sovet davrining osoyishta, ammo mehnat bilan o'tgan yillari edi."]),
+    (9999, ["Mustaqil O'zbekistonning ilk yillari edi."]),
+]
+
+
+def prologue(fam, tid, lived_keys, people, levels):
+    """The opening lines of the book: a time, a place, the first ancestor
+    and what lay ahead of his children. Only what the tree and the checked
+    blocks say; a guess is told as one."""
+    f = fam.founder
+    place = f.place
+    where = place.name if place and place.level != "generic" else ""
+    when = (f"Taxminan {decade(f.born)}-yillar" if f.guess else f"{f.born}-yil") if f.born else ""
+    kicker = " · ".join(x for x in (when, where) if x)
+    age = next(lines for until, lines in AGE_OF if (f.born or 1900) < until)
+    begins = (f"Bu hikoya {locative(where)} boshlanadi." if where else "Bu hikoya ona yurtda boshlanadi.")
+    if f.born:
+        born = (f"Shu yerda, ehtimol, {f.full} dunyoga keldi." if (f.guess or (place and place.guess))
+                else f"Shu yerda {f.full} dunyoga keldi.")
+    else:
+        born = f"Oilaning eng qadimgi ma'lum ajdodi — {f.full}."
+    # the four heaviest, told in the order they happened
+    keep = sorted((k for k in lived_keys if k in LIVED), key=LIVED_ORDER.index)[:4]
+    lived = [LIVED[k] for k in lived_keys if k in keep]
+    ahead = (f"U hali bilmasdi: undan tarqalgan oila bir kun kelib {people} kishiga, {levels} avlodga yetadi"
+             + (f", avlodlari esa {join_and(lived)}ni boshdan kechiradi." if lived else "."))
+    return {"kicker": kicker, "text": [f"{begins} {pick(age, tid, 'age')} {born}", ahead,
+                                       "Bu — o'sha oilaning hikoyasi."]}
+
+
 def build(tree, answers=None, drafts=False, today=None, blocks=None):
     """The whole chapter as data; see the module docstring."""
     fam = Family(tree, answers, today)
@@ -888,6 +935,8 @@ def build(tree, answers=None, drafts=False, today=None, blocks=None):
             if len(load[lv]) < EVENTS_PER_SECTION:
                 load[lv].append(ev)
                 break
+    lived_keys = [ev.key for ev in sorted((e for evs in load.values() for e in evs), key=lambda b: b.year_from)]
+    opening = prologue(fam, tid, lived_keys, len(people), len(levels))
     facts_at = defaultdict(list)
     name_facts = []
     for lv, kind, title, text in facts:
@@ -1031,6 +1080,9 @@ def build(tree, answers=None, drafts=False, today=None, blocks=None):
         "version": VERSION,
         "title": f"{family_name} — {len(levels)} avlod, bir ildiz",
         "subtitle": subtitle,
+        "prologue": opening,
+        "family": family_name,
+        "tagline": f"{len(levels)} avlod, bir ildiz",
         "stats": stats,
         "sections": sections,
         "note": NOTE,
@@ -1101,8 +1153,11 @@ def preview(content):
             out.append(dict(s, locked=False))
             continue
         first = next((b["text"] for b in s["blocks"] if b.get("t") in ("p", "person") and b.get("text")), "")
+        heads = [b["text"] for b in s["blocks"] if b.get("t") == "h" and "·" in b.get("text", "")]
+        facts = [b["title"] for b in s["blocks"] if b.get("t") == "fact"]
         out.append({"key": s["key"], "title": s["title"], "locked": True,
-                    "blocks": [P(first_sentence(first))] if first else []})
+                    "blocks": [P(first_sentence(first))] if first else [],
+                    "peek": heads[:5] + facts[:2], "more": max(0, len(heads) - 5)})
     return out
 
 

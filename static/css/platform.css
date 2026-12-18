@@ -418,6 +418,13 @@ html:not(.app-light) .btn-ghost:hover { border-color: #e9c869; color: #ffe9a8; }
   background: var(--pf-accent); color: var(--pf-on-accent); font-size: 13px; font-weight: 700; }
 .export-book-go svg { width: 16px; height: 16px; }
 .export-book.is-busy { pointer-events: none; opacity: .75; }
+.export-avlod { display: flex; gap: 12px; align-items: flex-start; margin: 10px 6px 0; padding: 12px 14px; border-radius: 16px; text-decoration: none;
+  color: var(--pf-ink); border: 1.5px dashed var(--pf-accent); background: var(--pf-soft); transition: transform .15s, border-color .15s; }
+.export-avlod:hover, .export-avlod:focus-visible { transform: translateY(-1px); border-style: solid; outline: none; }
+.export-avlod-ic { font-size: 30px; line-height: 1; padding-top: 2px; }
+.export-avlod-new { font-style: normal; font-size: 10.5px; font-weight: 700; text-transform: uppercase; letter-spacing: .06em; margin-left: 6px;
+  padding: 2px 7px; border-radius: 999px; background: var(--pf-accent); color: var(--pf-on-accent); vertical-align: 2px; }
+.export-avlod-go { align-self: flex-start; margin-top: 4px; font-size: 13px; font-weight: 700; color: var(--pf-accent); }
 .export-preview { display: flex; align-items: center; justify-content: center; height: 178px; margin: 0 6px 12px; padding: 12px; box-sizing: border-box;
   border-radius: 14px; border: 1px solid var(--pf-line); background: repeating-linear-gradient(45deg, var(--pf-soft) 0 10px, transparent 10px 20px); overflow: hidden; }
 .export-preview img { display: block; max-width: 100%; max-height: 100%; box-shadow: 0 8px 22px rgba(0,0,0,0.22); }

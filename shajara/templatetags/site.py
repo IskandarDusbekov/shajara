@@ -75,3 +75,18 @@ def homiylik_nudge(context):
     from ..homiylik import may_nudge
     request = context.get("request")
     return may_nudge(getattr(request, "user", None))
+
+
+@register.filter
+def roman(n):
+    """3 → «III», for chapter numbers."""
+    try:
+        n = int(n)
+    except (TypeError, ValueError):
+        return ""
+    out = ""
+    for value, sign in ((1000, "M"), (900, "CM"), (500, "D"), (400, "CD"), (100, "C"), (90, "XC"), (50, "L"),
+                        (40, "XL"), (10, "X"), (9, "IX"), (5, "V"), (4, "IV"), (1, "I")):
+        while n >= value:
+            out, n = out + sign, n - value
+    return out

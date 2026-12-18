@@ -11,47 +11,55 @@
     <div class="pf-alert{% if message.tags == 'success' %} pf-alert-good{% elif message.tags == 'error' %} pf-alert-bad{% endif %}">{{ message }}</div>
     {% endfor %}
 
-    <section class="pf-card av-hero">
-      <p class="pf-kicker">📜 Avlodlar tarixi</p>
-      <h1 class="pf-h1">{{ content.title }}</h1>
-      <p class="av-sub">{{ content.subtitle }}</p>
-      <div class="av-stats">
-        {% for value, label in content.stats %}<div class="av-stat"><b>{{ value }}</b><span>{{ label }}</span></div>{% endfor %}
+    {# --- the cover --- #}
+    <section class="av-cover">
+      <div class="av-cover-frame">
+        <p class="av-cover-kicker">Avlodlar tarixi</p>
+        <h1 class="av-cover-name">{{ content.family|default:content.title }}</h1>
+        <div class="av-orn" aria-hidden="true"><span></span>❦<span></span></div>
+        {% if content.tagline %}<p class="av-cover-tag">{{ content.tagline }}</p>{% endif %}
+        <p class="av-cover-sub">{{ content.subtitle }}</p>
+        <div class="av-cover-stats">
+          {% for value, label in content.stats %}<div><b>{{ value }}</b><span>{{ label }}</span></div>{% endfor %}
+        </div>
       </div>
-      {% if is_staff and content.drafts %}<p class="av-draft">Admin uchun: bu bobda hali tekshirilmagan tarixiy bloklar bor. Oddiy foydalanuvchilar ularni «Tekshirilmagan bloklar ham ishlatilsin» sozlamasi yoqilgandagina ko'radi.</p>{% endif %}
+      {% if is_staff and content.drafts %}<p class="av-draft">Admin uchun: bu bobda hali tekshirilmagan tarixiy bloklar bor.</p>{% endif %}
     </section>
 
-    <details class="pf-card av-questions"{% if not asked and not paid %} open{% endif %}>
-      <summary>{% if asked %}Savolnomadagi javoblaringiz{% else %}Bobni aniqroq qilish uchun bir necha savol (ixtiyoriy){% endif %}</summary>
-      <p class="pf-help" style="margin:-6px 0 14px;">Javoblar faqat sizning shajarangiz bobi uchun ishlatiladi. Hech qaysi savol majburiy emas.</p>
-      <form method="post" class="av-form">{% csrf_token %}
-        {% for field in form %}
-        <div{% if field.name == 'oldest_year' or field.name == 'urug' %} class="av-wide"{% endif %}>
-          <label for="{{ field.id_for_label }}">{{ field.label }}</label>
-          {{ field }}
-          {% if field.help_text %}<p class="pf-help">{{ field.help_text }}</p>{% endif %}
-          {% for error in field.errors %}<p class="pf-help av-error">{{ error }}</p>{% endfor %}
-        </div>
-        {% endfor %}
-        <div class="av-wide"><button class="pf-btn pf-btn-primary" type="submit">Saqlash va bobni ko'rish</button></div>
-      </form>
-    </details>
+    {# --- the opening page --- #}
+    {% if content.prologue %}
+    <section class="av-paper av-prologue">
+      {% if content.prologue.kicker %}<p class="av-when">{{ content.prologue.kicker }}</p>{% endif %}
+      {% for line in content.prologue.text %}
+      <p class="{% if forloop.first %}av-dropcap{% endif %}{% if forloop.last %} av-coda{% endif %}">{{ line }}</p>
+      {% endfor %}
+      <div class="av-orn av-orn-ink" aria-hidden="true"><span></span>❦<span></span></div>
+    </section>
+    {% endif %}
 
-    <section class="pf-card av-section">
+    {# --- contents --- #}
+    <section class="av-paper av-contents">
       <h2>Mundarija</h2>
-      <ol class="av-toc">
-        {% for s in sections %}<li class="{% if s.locked %}is-locked{% endif %}">{{ s.title }}{% if s.locked %} 🔒{% endif %}</li>{% endfor %}
+      <ol>
+        {% for s in sections %}
+        <li class="{% if s.locked %}is-locked{% endif %}">
+          <a href="#{{ s.key }}"><span class="av-num">{{ forloop.counter|roman }}</span><span class="av-t">{{ s.title }}</span><span class="av-dots" aria-hidden="true"></span><span class="av-mark">{% if s.locked %}🔒{% else %}✦{% endif %}</span></a>
+        </li>
+        {% endfor %}
       </ol>
     </section>
 
+    {# --- the chapters --- #}
     {% for s in sections %}
-    <section class="pf-card av-section" id="{{ s.key }}">
+    <section class="av-paper av-chapter{% if s.locked %} is-locked{% endif %}" id="{{ s.key }}">
+      <p class="av-chap-no">{{ forloop.counter|roman }} bob</p>
       <h2>{{ s.title }}</h2>
+      <div class="av-orn av-orn-ink av-orn-small" aria-hidden="true"><span></span>✦<span></span></div>
       {% for b in s.blocks %}
-        {% if b.t == "p" %}<p>{{ b.text }}</p>
+        {% if b.t == "p" %}<p{% if forloop.first and not s.locked %} class="av-dropcap"{% endif %}>{{ b.text }}</p>
         {% elif b.t == "h" %}<h3>{{ b.text }}</h3>
         {% elif b.t == "person" %}<p class="av-person">{{ b.text }}</p>
-        {% elif b.t == "fact" %}<div class="av-fact"><b>{{ b.title }}</b><span>{{ b.text }}</span></div>
+        {% elif b.t == "fact" %}<div class="av-fact"><b>✧ {{ b.title }}</b><span>{{ b.text }}</span></div>
         {% elif b.t == "list" %}<ul>{% for item in b.items %}<li>{{ item }}</li>{% endfor %}</ul>
         {% elif b.t == "table" %}
         <table class="av-table"><thead><tr>{% for h in b.head %}<th>{{ h }}</th>{% endfor %}</tr></thead>
@@ -60,8 +68,14 @@
       {% endfor %}
       {% if s.locked %}
       <div class="av-locked" aria-label="To'liq matn to'lovdan keyin ochiladi">
-        <div class="av-fog" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i><i></i></div>
-        <span class="av-lock" aria-hidden="true">🔒</span>
+        <div class="av-fog" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i><i></i><i></i></div>
+        {% if s.peek %}
+        <div class="av-peek">
+          <p>Bu bobda:</p>
+          <ul>{% for x in s.peek %}<li>{{ x }}</li>{% endfor %}{% if s.more %}<li>va yana {{ s.more }} ta voqea</li>{% endif %}</ul>
+        </div>
+        {% endif %}
+        <div class="av-seal"><span aria-hidden="true">🔒</span>To'liq bobda ochiladi</div>
       </div>
       {% endif %}
     </section>
@@ -80,28 +94,45 @@
       </div>
     </section>
     {% else %}
-    <section class="pf-card av-buy">
+    <section class="av-buy">
       <div class="av-buy-text">
         {% if rec.status == "claimed" %}
         <b>To'lovingiz tekshirilmoqda</b>
         <span>Tasdiqlangach, to'liq bob shu yerda ochiladi va Telegram'ga xabar keladi.</span>
         {% else %}
-        <b>To'liq bobni oching</b>
-        <span>Barcha boblar, saytda va PDF kitobda · bitta shajara uchun · 1 marta bepul yangilash</span>
+        <b>Oilangiz hikoyasining davomini oching</b>
+        <span>{{ sections|length }} bob · saytda va PDF kitobda · bitta shajara uchun · 1 marta bepul yangilash</span>
         {% endif %}
       </div>
       {% if rec.status != "claimed" %}
-      <div class="pf-actions" style="margin:0; align-items:center;">
+      <div class="av-buy-go">
         <span class="av-price">{% if price != full_price %}<s>{{ full_price|som }}</s>{% endif %}{{ price|som }} so'm</span>
         {% if rec.status == "pending" %}
         <a class="pf-btn pf-btn-primary" href="{% url 'avlod_pay' tree.url_key %}">To'lovni davom ettirish</a>
         {% else %}
-        <form method="post" action="{% url 'avlod_pay' tree.url_key %}">{% csrf_token %}<input type="hidden" name="boshlash" value="1"><button class="pf-btn pf-btn-primary" type="submit">To'liq bobni ochish</button></form>
+        <form method="post" action="{% url 'avlod_pay' tree.url_key %}">{% csrf_token %}<input type="hidden" name="boshlash" value="1"><button class="pf-btn pf-btn-primary" type="submit">📜 To'liq bobni ochish</button></form>
         {% endif %}
       </div>
       {% endif %}
     </section>
     {% endif %}
+
+    {# --- the questions, last: they refine the book, they are not the book --- #}
+    <details class="pf-card av-questions"{% if form.errors %} open{% endif %}>
+      <summary>{% if asked %}Savolnomadagi javoblaringiz{% else %}Bobni aniqroq qilish: bir necha savol (ixtiyoriy){% endif %}</summary>
+      <p class="pf-help" style="margin:-6px 0 14px;">Oila qayerdan, ajdodlar nima kasb qilgan — javoblar bobni aniqroq qiladi. Faqat sizning shajarangiz uchun ishlatiladi, hech qaysi savol majburiy emas.</p>
+      <form method="post" class="av-form">{% csrf_token %}
+        {% for field in form %}
+        <div{% if field.name == 'oldest_year' or field.name == 'urug' %} class="av-wide"{% endif %}>
+          <label for="{{ field.id_for_label }}">{{ field.label }}</label>
+          {{ field }}
+          {% if field.help_text %}<p class="pf-help">{{ field.help_text }}</p>{% endif %}
+          {% for error in field.errors %}<p class="pf-help av-error">{{ error }}</p>{% endfor %}
+        </div>
+        {% endfor %}
+        <div class="av-wide"><button class="pf-btn pf-btn-primary" type="submit">Saqlash va bobni ko'rish</button></div>
+      </form>
+    </details>
   </div>
 </main>
 {% endblock %}

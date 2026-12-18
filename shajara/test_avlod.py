@@ -191,6 +191,25 @@ class BuildTests(TestCase):
         self.assertTrue(all(len(s["blocks"]) <= 1 for s in pv[1:]))
         self.assertNotIn("front orti", json.dumps(pv, ensure_ascii=False))
 
+    def test_prologue_opens_the_book(self):
+        c = avlod.build(self.tree, {}, drafts=True)
+        pro = c["prologue"]
+        self.assertIn("Qorasuv", pro["kicker"])
+        self.assertTrue(pro["kicker"].startswith("Taxminan 1870"))
+        self.assertIn("Karimboy Rahimov", pro["text"][0])
+        self.assertIn("ehtimol", pro["text"][0])                 # his year is a guess
+        self.assertIn("44 kishiga, 6 avlodga", pro["text"][1])
+        self.assertIn("urush", pro["text"][1])
+        self.assertEqual(c["family"], "Karimovlar")
+
+    def test_locked_sections_show_what_they_hold(self):
+        pv = avlod.preview(avlod.build(self.tree, {}, drafts=True))
+        founder = next(s for s in pv if s["key"] == "nasl-boshi")
+        self.assertTrue(any("Mardikorlik" in x for x in founder["peek"]))
+        # titles only: the event texts and the personal lines stay out
+        self.assertNotIn("19 yoshdan 43 yoshgacha", json.dumps(pv, ensure_ascii=False))
+        self.assertNotIn("yoshda edi", json.dumps([s["peek"] for s in pv if s.get("peek")], ensure_ascii=False))
+
     def test_book_takes_the_paid_chapter(self):
         from .book import build_book
         c = avlod.build(self.tree, {}, drafts=True)

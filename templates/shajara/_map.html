@@ -1,4 +1,4 @@
-{% load static site %}
+{% load static site trees %}
 {% comment %}
 The pan/zoom board, shared by the Xarita (editable) and Sof ko'rinish (read
 only) pages. Generation names live on each card rather than as row captions,
@@ -329,6 +329,16 @@ because a caption would stay behind when a card is dragged away from it.
         </span>
       </span>
     </a>
+    {% if tree and avlod_on and not tree.is_learning %}{% tree_role tree request.user as av_role %}{% if av_role or request.user.is_staff %}
+    <a class="export-avlod" href="{% url 'avlod' tree.url_key %}">
+      <span class="export-avlod-ic" aria-hidden="true">📜</span>
+      <span class="export-book-text">
+        <b>Avlodlar tarixi <em class="export-avlod-new">yangi</em></b>
+        <small>Ajdodlaringiz qaysi tarixiy voqealarni ko'rgan, o'shanda necha yoshda bo'lgan — shajarangizdan yozilgan bob. Kirish qismi bepul.</small>
+        <span class="export-avlod-go">Bepul ko'rish →</span>
+      </span>
+    </a>
+    {% endif %}{% endif %}
     <div class="export-sep"></div>
     <p class="export-title">Rasm — chop etish va ramka uchun</p>
     <div class="export-preview"><img id="export-preview" alt="Rasm qanday chiqishi"></div>
