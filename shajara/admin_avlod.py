@@ -13,7 +13,7 @@ from django.views.decorators.http import require_POST
 from . import avlod_ai, avlod_views, config
 from .activity import log_activity
 from .admin_views import _page, staff_required
-from .models import AVLOD_STATUS_CHOICES, AvlodTarixi, TarixBlok
+from .models import AVLOD_STATUS_CHOICES, AvlodAiLog, AvlodPaket, AvlodTarixi, TarixBlok
 
 
 @staff_required
@@ -30,12 +30,35 @@ def orders(request):
     clicked = AvlodTarixi.objects.exclude(pay_clicked_at=None).count()
     paid = counts.get("paid", 0)
     blocks = TarixBlok.objects.all()
+    single_income = AvlodTarixi.objects.filter(status="paid", paket=None).aggregate(s=Sum("amount"))["s"] or 0
+    packs = AvlodPaket.objects.filter(status="paid")
+    pack_income = packs.aggregate(s=Sum("amount"))["s"] or 0
+    income = single_income + pack_income
+    ai = AvlodAiLog.objects.aggregate(usd=Sum("cost_usd"), n=Count("id"), pt=Sum("prompt_tokens"),
+                                      ct=Sum("completion_tokens"))
+    rate = config.get("avlod_usd_rate")
+    ai_usd = float(ai["usd"] or 0)
+    ai_som = round(ai_usd * rate)
+    ai_calls = ai["n"] or 0
+    month = timezone.now().replace(day=1, hour=0, minute=0, second=0, microsecond=0)
+    ai_month_usd = float(AvlodAiLog.objects.filter(created_at__gte=month).aggregate(s=Sum("cost_usd"))["s"] or 0)
     return render(request, "shajara/boshqaruv/avlod.html", {
         "section": "avlod", "page": _page(request, qs, 30), "status": status,
         "statuses": [(k, label, counts.get(k, 0)) for k, label in AVLOD_STATUS_CHOICES],
         "funnel": {"opened": opened, "clicked": clicked, "paid": paid,
                    "rate": round(100 * paid / opened, 1) if opened else 0,
-                   "income": AvlodTarixi.objects.filter(status="paid").aggregate(s=Sum("amount"))["s"] or 0},
+                   "income": income},
+        "money": {"single": single_income, "packs": pack_income, "income": income,
+                  "ai_usd": round(ai_usd, 4), "ai_som": ai_som, "ai_calls": ai_calls,
+                  "ai_each": round(ai_som / ai_calls) if ai_calls else 0,
+                  "ai_tokens": (ai["pt"] or 0) + (ai["ct"] or 0),
+                  "ai_month_som": round(ai_month_usd * rate), "net": income - ai_som,
+                  "ai_share": round(100 * ai_som / income, 1) if income else 0,
+                  "packs_sold": packs.count(),
+                  "pack_uses": AvlodTarixi.objects.exclude(paket=None).count(),
+                  "pack_slots": packs.aggregate(s=Sum("size"))["s"] or 0},
+        "pakets": AvlodPaket.objects.exclude(status="paid").select_related("user", "tree")[:30],
+        "paid_pakets": AvlodPaket.objects.filter(status="paid").select_related("user")[:20],
         "blocks_total": blocks.count(), "blocks_ok": sum(1 for b in blocks if b.is_verified),
         "is_open": config.get("avlod_open"), "price": avlod_views.price(), "ai_status": avlod_ai.status(),
         "ai_ready": avlod_ai.ready(),
@@ -66,6 +89,30 @@ def order_action(request, pk):
 
 @staff_required
 @require_POST
+def paket_action(request, pk):
+    paket = get_object_or_404(AvlodPaket, pk=pk)
+    action = request.POST.get("action")
+    if action == "confirm":
+        if avlod_views.confirm_paket(paket.pk, request.user) is None:
+            messages.error(request, "Bu paket tasdiqlashni kutmayapti.")
+        else:
+            log_activity(request, "admin_avlod", tree=paket.tree, detail=f"paketni tasdiqladi: {paket.size} ta, "
+                                                                          f"{paket.amount} so'm")
+            messages.success(request, f"{paket.size} talik paket tasdiqlandi, xaridorga xabar ketdi.")
+    elif action == "reject" and paket.status in ("pending", "claimed"):
+        avlod_views.reject_paket(paket, request.user, request.POST.get("note", ""))
+        log_activity(request, "admin_avlod", detail="paketni rad etdi")
+        messages.success(request, "Rad etildi.")
+    return redirect("boshqaruv:avlod")
+
+
+@staff_required
+def paket_receipt(request, pk):
+    return _file(get_object_or_404(AvlodPaket, pk=pk).receipt)
+
+
+@staff_required
+@require_POST
 def rebuild_all(request):
     """After a block was corrected: every paid chapter is written again
     (the families' own free rebuild is not used up)."""
@@ -80,14 +127,17 @@ def rebuild_all(request):
 
 @staff_required
 def receipt(request, pk):
-    rec = get_object_or_404(AvlodTarixi, pk=pk)
-    if not rec.receipt:
+    return _file(get_object_or_404(AvlodTarixi, pk=pk).receipt)
+
+
+def _file(receipt):
+    if not receipt:
         raise Http404
     try:
-        handle = rec.receipt.open("rb")
+        handle = receipt.open("rb")
     except (FileNotFoundError, OSError, ValueError):
         raise Http404
-    name = rec.receipt.name.lower()
+    name = receipt.name.lower()
     kind = ("application/pdf" if name.endswith(".pdf") else "image/png" if name.endswith(".png")
             else "image/webp" if name.endswith(".webp") else "image/jpeg")
     response = FileResponse(handle, content_type=kind)

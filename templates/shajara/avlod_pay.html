@@ -39,9 +39,22 @@
       <p class="pf-lead">Kartaga tushgani ko'rilgach, to'liq bob ochiladi va Telegram'ga xabar keladi.</p>
       <div class="pf-actions"><a class="pf-btn" href="{% url 'avlod' tree.url_key %}">Bobga qaytish</a></div>
       {% else %}
-      <h1 class="pf-h1" style="font-size:26px;">To'lov topilmadi</h1>
-      <p class="pf-lead">Avvalgi to'lov tasdiqlanmadi{% if rec.note %}: {{ rec.note }}{% endif %}. Qaytadan urinib ko'ring yoki admin bilan bog'laning.</p>
-      <form method="post">{% csrf_token %}<input type="hidden" name="boshlash" value="1"><button class="pf-btn pf-btn-primary" type="submit">Qaytadan to'lash</button></form>
+      {% if rec.status == "rejected" %}<p class="av-error">Avvalgi to'lov tasdiqlanmadi{% if rec.note %}: {{ rec.note }}{% endif %}. Qaytadan urinib ko'ring yoki admin bilan bog'laning.</p>{% endif %}
+      <h1 class="pf-h1" style="font-size:26px;">Qanday ochasiz?</h1>
+      <p class="pf-lead">Paket — bir nechta shajarada «Avlodlar tarixi»ni ochish huquqi: ota tomoni, ona tomoni, turmush o'rtog'ingiz oilasi… Har biri bitta shajaraning to'liq kitobi. Yangilash har doim tekin.</p>
+      <div class="av-offers">
+        {% for o in offers %}
+        <form method="post" class="av-offer{% if o.size == 3 %} is-best{% endif %}">{% csrf_token %}
+          {% if o.size == 1 %}<input type="hidden" name="boshlash" value="1">{% else %}<input type="hidden" name="paket" value="{{ o.size }}">{% endif %}
+          {% if o.size == 3 %}<span class="av-offer-chip">Eng foydali</span>{% endif %}
+          <b class="av-offer-name">{% if o.size == 1 %}Faqat shu shajara{% else %}{{ o.size }} talik paket{% endif %}</b>
+          <span class="av-offer-price">{{ o.price|som }} so'm</span>
+          <span class="av-offer-each">{% if o.size == 1 %}1 ta avlodlar tarixi{% else %}{{ o.size }} ta avlodlar tarixi · bittasi {{ o.each|som }} so'm{% endif %}{% if o.save %} · <em>{{ o.save|som }} so'm tejaysiz</em>{% endif %}</span>
+          <button class="pf-btn{% if o.size == 3 %} pf-btn-primary{% endif %}" type="submit">Tanlash</button>
+        </form>
+        {% endfor %}
+      </div>
+      <p class="pf-help">Paketni sotib olsangiz, shu shajara tasdiqlangan zahoti ochiladi, qolganlarini istalgan boshqa shajarangizda «📦 Paketdan ochish» bilan ishlatasiz. Muddati yo'q.</p>
       {% endif %}
     </section>
   </div>

@@ -8,8 +8,12 @@ from django.core.files.uploadedfile import SimpleUploadedFile
 from django.test import TestCase, override_settings
 from django.urls import reverse
 
-from . import avlod, config
-from .models import AvlodTarixi, ConfigValue, Family, Person, TarixBlok, Tree
+from datetime import timedelta
+
+from django.utils import timezone
+
+from . import avlod, avlod_ai, config
+from .models import AvlodPaket, AvlodTarixi, ConfigValue, Family, Person, TarixBlok, Tree
 from .tree import import_tree_json
 
 User = get_user_model()
@@ -283,13 +287,64 @@ class PagesTests(TestCase):
         r = self.client.get(reverse("tree_pdf", args=[self.tree.url_key]))
         self.assertEqual(r.status_code, 200)
 
-        # one free rebuild, then no more
+        # updating is free and not counted; a double click is one run
         rb = reverse("avlod_rebuild", args=[self.tree.url_key])
-        self.client.post(rb)
-        rec.refresh_from_db()
-        self.assertEqual(rec.free_rebuilds, 0)
+        AvlodTarixi.objects.filter(pk=rec.pk).update(generated_at=timezone.now() - timedelta(minutes=5))
         r = self.client.post(rb, follow=True)
-        self.assertContains(r, "ishlatib bo&#x27;lingan")
+        self.assertContains(r, "qayta yozildi")
+        r = self.client.post(rb, follow=True)
+        self.assertContains(r, "hozirgina yangilandi")
+        AvlodTarixi.objects.filter(pk=rec.pk).update(generated_at=timezone.now() - timedelta(minutes=5))
+        r = self.client.post(rb, follow=True)
+        self.assertContains(r, "qayta yozildi")
+
+    def test_package_opens_several_trees(self):
+        config.save({"avlod_open": True, "avlod_drafts": True})
+        other = Tree.objects.create(owner=self.owner, root_person=self.tree.root_person, name="Ona tomoni")
+        self.client.force_login(self.owner)
+        pay = reverse("avlod_pay", args=[self.tree.url_key])
+        r = self.client.get(pay)
+        self.assertContains(r, "3 talik paket")
+        self.assertContains(r, "99 000")
+        r = self.client.post(pay, {"paket": "3"})
+        paket = AvlodPaket.objects.get(user=self.owner)
+        self.assertEqual((paket.size, paket.amount, paket.status, paket.tree), (3, 99_000, "pending", self.tree))
+        self.assertRedirects(r, reverse("avlod_paket", args=[paket.pk]))
+        self.assertEqual(self.client.post(reverse("avlod_use", args=[other.url_key])).status_code, 302)
+        self.assertFalse(AvlodTarixi.objects.get(tree=other).is_paid)      # not confirmed yet: nothing to use
+
+        chek = SimpleUploadedFile("chek.png", b"\x89PNG\r\n\x1a\n" + b"0" * 100, content_type="image/png")
+        self.client.post(reverse("avlod_paket", args=[paket.pk]), {"chek": chek})
+        paket.refresh_from_db()
+        self.assertEqual(paket.status, "claimed")
+        self.client.force_login(self.stranger)                              # someone else's package
+        self.assertEqual(self.client.get(reverse("avlod_paket", args=[paket.pk])).status_code, 404)
+
+        self.client.force_login(self.staff)
+        r = self.client.get(reverse("boshqaruv:avlod"))
+        self.assertContains(r, "Paket to'lovlari")
+        self.client.post(reverse("boshqaruv:avlod_paket_action", args=[paket.pk]), {"action": "confirm"})
+        paket.refresh_from_db()
+        self.assertEqual(paket.status, "paid")
+        first = AvlodTarixi.objects.get(tree=self.tree)
+        self.assertTrue(first.is_paid)                                      # the tree it was bought from
+        self.assertEqual((first.paket, first.amount), (paket, 0))
+        self.assertEqual(paket.left, 2)
+
+        self.client.force_login(self.owner)
+        r = self.client.get(reverse("avlod", args=[other.url_key]))
+        self.assertContains(r, "Paketdan ochish")
+        self.assertContains(r, "2 ta foydalanish")
+        self.client.post(reverse("avlod_use", args=[other.url_key]))
+        self.assertTrue(AvlodTarixi.objects.get(tree=other).is_paid)
+        self.assertEqual(paket.left, 1)
+        self.client.post(reverse("avlod_use", args=[other.url_key]))        # already open: nothing used
+        self.assertEqual(paket.left, 1)
+
+        self.client.force_login(self.staff)
+        r = self.client.get(reverse("boshqaruv:avlod"))
+        self.assertContains(r, "99 000")                               # the package's money, once
+        self.assertContains(r, "2/3 ishlatilgan")
 
     def test_admin_edits_and_verifies_a_block(self):
         self.client.force_login(self.staff)
@@ -314,6 +369,17 @@ class PagesTests(TestCase):
                              {"text": "Aniq bilmaganim sababli, bu haqda taxmin qila olaman.", "title": "", "when": ""},
                              follow=True)
         self.assertContains(r, "sun&#x27;iy intellekt")
+
+
+class AiCostTests(TestCase):
+    def test_each_call_is_kept_with_its_cost(self):
+        from .models import AvlodAiLog
+        config.save({"avlod_ai_price_in": 1.0, "avlod_ai_price_out": 4.0})
+        row = avlod_ai.log_call(None, {"ai": {"model": "m", "ok": True, "prompt_tokens": 2000,
+                                              "completion_tokens": 1000, "tokens": 3000}})
+        self.assertAlmostEqual(float(row.cost_usd), 0.006)
+        self.assertEqual(AvlodAiLog.objects.count(), 1)
+        self.assertIsNone(avlod_ai.log_call(None, {}))                      # no AI pass: nothing to keep
 
 
 class AiTests(TestCase):

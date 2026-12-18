@@ -12,7 +12,7 @@ from django.views.decorators.http import require_POST
 
 from . import avlod, avlod_ai, config, homiylik
 from .activity import log_activity
-from .models import REGION_CHOICES, AvlodTarixi, Tree
+from .models import REGION_CHOICES, AvlodPaket, AvlodTarixi, Tree
 from .tree import tree_role
 from .views import note_staff_view, private_response
 
@@ -55,6 +55,40 @@ def price():
     return config.get("avlod_price")
 
 
+PACKS = (2, 3, 5)
+REBUILD_PAUSE = 60          # seconds between two free updates of one chapter
+
+
+def pack_price(size):
+    return config.get(f"avlod_pack{size}_price")
+
+
+def offers():
+    """The choices on the payment page: this tree alone, or a package."""
+    one = price()
+    out = [{"size": 1, "price": one, "each": one, "save": 0}]
+    for n in PACKS:
+        total = pack_price(n)
+        out.append({"size": n, "price": total, "each": total // n, "save": max(0, n * one - total)})
+    return out
+
+
+def open_paket(user):
+    """The user's paid package with a use left (the oldest first), or None."""
+    if not getattr(user, "is_authenticated", False):
+        return None
+    for paket in AvlodPaket.objects.filter(user=user, status="paid").order_by("paid_at", "pk"):
+        if paket.left:
+            return paket
+    return None
+
+
+def uses_left(user):
+    if not getattr(user, "is_authenticated", False):
+        return 0
+    return sum(p.left for p in AvlodPaket.objects.filter(user=user, status="paid"))
+
+
 def _tree(request, tree_key):
     """The family tree, for its members (and staff); None otherwise."""
     if not is_open_to(request.user):
@@ -77,6 +111,7 @@ def rebuild(rec, drafts=False):
     content = avlod.build(rec.tree, rec.answers, drafts=drafts)
     if rec.is_paid and avlod_ai.ready():           # the free part is never sent anywhere
         content = avlod_ai.polish(content, rec.tree, rec.answers)
+        avlod_ai.log_call(rec, content)
     rec.content = content
     rec.generated_at = timezone.now()
     rec.save(update_fields=["content", "generated_at", "updated_at"])
@@ -111,6 +146,9 @@ def avlod_view(request, tree_key):
     return private_response(render(request, "shajara/avlod.html", {
         "tree": tree, "rec": rec, "form": form, "content": content, "sections": sections,
         "paid": rec.is_paid, "price": price(), "full_price": config.get("avlod_price"),
+        "uses_left": 0 if rec.is_paid else uses_left(request.user),
+        "pending_paket": None if rec.is_paid else AvlodPaket.objects.filter(
+            user=request.user, status__in=("pending", "claimed")).first(),
         "asked": bool(rec.answers), "role": tree_role(request.user, tree),
         "is_staff": request.user.is_staff, "page": "avlod",
     }))
@@ -128,6 +166,12 @@ def avlod_pay_view(request, tree_key):
     owner = config.get("avlod_card_owner") or config.get("donat_card_owner")
     error = ""
     if request.method == "POST":
+        size = request.POST.get("paket", "")
+        if size.isdigit() and int(size) in PACKS and rec.status in ("free", "rejected"):
+            paket = AvlodPaket.objects.create(user=request.user, size=int(size), amount=pack_price(int(size)), tree=tree)
+            rec.pay_clicked_at = rec.pay_clicked_at or timezone.now()
+            rec.save(update_fields=["pay_clicked_at", "updated_at"])
+            return redirect("avlod_paket", pk=paket.pk)
         if request.POST.get("boshlash") and rec.status in ("free", "rejected"):
             rec.status, rec.amount, rec.user = "pending", price(), request.user
             rec.pay_clicked_at = rec.pay_clicked_at or timezone.now()
@@ -142,7 +186,7 @@ def avlod_pay_view(request, tree_key):
                 return redirect("avlod_pay", tree_key=tree.url_key)
     return private_response(render(request, "shajara/avlod_pay.html", {
         "tree": tree, "rec": rec, "card": card, "card_owner": owner, "error": error, "price": price(),
-        "page": "avlod",
+        "offers": offers(), "page": "avlod",
     }))
 
 
@@ -162,23 +206,87 @@ def avlod_cancel_view(request, tree_key):
 @login_required
 @require_POST
 def avlod_rebuild_view(request, tree_key):
-    """After the tree has grown: the paid chapter is written again, once for
-    free (staff any number of times)."""
+    """After the tree has grown: the paid chapter is written again. Free, as
+    often as wanted, with a short pause so a double click is not two runs."""
     tree = _tree(request, tree_key)
     if tree is None:
         return HttpResponseForbidden("Bu shajara sizga ko'rinmaydi.")
     rec = _record(tree, request.user)
     if not rec.is_paid:
         return redirect("avlod", tree_key=tree.url_key)
-    if rec.free_rebuilds < 1 and not request.user.is_staff:
-        messages.error(request, "Bepul yangilash ishlatib bo'lingan.")
+    if (rec.generated_at and (timezone.now() - rec.generated_at).total_seconds() < REBUILD_PAUSE
+            and not request.user.is_staff):
+        messages.info(request, "Bob hozirgina yangilandi.")
         return redirect("avlod", tree_key=tree.url_key)
     rebuild(rec, drafts_for(request.user))
-    if not request.user.is_staff:
-        rec.free_rebuilds -= 1
-        rec.save(update_fields=["free_rebuilds"])
     messages.success(request, "Bob shajaradagi eng so'nggi ma'lumotlar bilan qayta yozildi.")
     return redirect("avlod", tree_key=tree.url_key)
+
+
+@login_required
+@require_POST
+def avlod_use_view(request, tree_key):
+    """Open this tree's chapter with one use of the user's package."""
+    tree = _tree(request, tree_key)
+    if tree is None:
+        return HttpResponseForbidden("Bu shajara sizga ko'rinmaydi.")
+    rec = _record(tree, request.user)
+    if rec.is_paid:
+        return redirect("avlod", tree_key=tree.url_key)
+    if use_paket(rec, request.user) is None:
+        messages.error(request, "Paketingizda foydalanish qolmagan.")
+        return redirect("avlod", tree_key=tree.url_key)
+    log_activity(request, "avlod_claim", tree=tree, detail="paketdan ochildi")
+    messages.success(request, "📜 Bob ochildi! Paketingizdan 1 ta foydalanish ishlatildi.")
+    return redirect("avlod", tree_key=tree.url_key)
+
+
+def use_paket(rec, user):
+    """One use of the user's package goes to this tree; the chapter is
+    written. None if there is no use left."""
+    with transaction.atomic():
+        rec = AvlodTarixi.objects.select_for_update().get(pk=rec.pk)
+        if rec.is_paid:
+            return rec
+        paket = None
+        for p in AvlodPaket.objects.select_for_update().filter(user=user, status="paid").order_by("paid_at", "pk"):
+            if p.left:
+                paket = p
+                break
+        if paket is None:
+            return None
+        rec.status, rec.paket, rec.user, rec.amount = "paid", paket, user, 0
+        rec.paid_at = timezone.now()
+        rec.save(update_fields=["status", "paket", "user", "amount", "paid_at", "updated_at"])
+    rebuild(rec, drafts=config.get("avlod_drafts"))
+    return rec
+
+
+@login_required
+def avlod_paket_view(request, pk):
+    """Paying for a package: card number, then the receipt."""
+    if not is_open_to(request.user):
+        raise Http404
+    paket = get_object_or_404(AvlodPaket.objects.select_related("tree"), pk=pk, user=request.user)
+    card = config.get("avlod_card") or config.get("donat_card")
+    owner = config.get("avlod_card_owner") or config.get("donat_card_owner")
+    error = ""
+    if request.method == "POST":
+        if request.POST.get("bekor") and paket.status == "pending":
+            back = paket.tree
+            paket.delete()
+            return redirect("avlod", tree_key=back.url_key) if back else redirect("dashboard")
+        if paket.status == "pending":
+            receipt = request.FILES.get("chek")
+            error = homiylik.check_receipt(receipt)
+            if not error:
+                claim_paket(paket, receipt, request.user)
+                log_activity(request, "avlod_claim", tree=paket.tree, detail=f"{paket.size} talik paket, "
+                                                                            f"{paket.amount} so'm")
+                return redirect("avlod_paket", pk=paket.pk)
+    return private_response(render(request, "shajara/avlod_paket.html", {
+        "paket": paket, "tree": paket.tree, "card": card, "card_owner": owner, "error": error, "page": "avlod",
+    }))
 
 
 def claim(rec, receipt, user):
@@ -212,6 +320,59 @@ def reject(rec, admin, note=""):
     rec.save(update_fields=["status", "note", "confirmed_by", "updated_at"])
     _tell_buyer(rec, "«{tree}» uchun «Avlodlar tarixi» to'lovi topilmadi. Chekni tekshirib, qaytadan yuboring "
                      "yoki admin bilan bog'laning.\n{url}")
+
+
+def claim_paket(paket, receipt, user):
+    ext = (receipt.name.rsplit(".", 1)[-1] if "." in receipt.name else "jpg").lower()[:5]
+    paket.receipt.save(f"paket.{ext}", receipt, save=False)
+    paket.status, paket.claimed_at = "claimed", timezone.now()
+    paket.save(update_fields=["receipt", "status", "claimed_at", "updated_at"])
+    homiylik._tell_staff(
+        f"📦 «Avlodlar tarixi» {paket.size} talik paket: <b>{homiylik.som(paket.amount)} so'm</b> — "
+        f"@{homiylik._esc(user.username)}. Kartani tekshirib, tasdiqlang:\n"
+        f"{homiylik.telegram_bot._site()}/boshqaruv/avlod/")
+
+
+def confirm_paket(pk, admin):
+    """Staff saw the money: the package is open, and the tree it was bought
+    from gets its chapter at once."""
+    with transaction.atomic():
+        paket = AvlodPaket.objects.select_for_update().select_related("tree", "user").get(pk=pk)
+        if paket.status not in ("pending", "claimed", "rejected"):
+            return None
+        paket.status, paket.paid_at, paket.confirmed_by = "paid", timezone.now(), admin
+        paket.save(update_fields=["status", "paid_at", "confirmed_by", "updated_at"])
+    opened = None
+    tree = paket.tree
+    if tree and (tree_role(paket.user, tree) is not None):
+        rec = _record(tree, paket.user)
+        if not rec.is_paid:
+            opened = use_paket(rec, paket.user)
+    _tell_user(paket.user_id,
+               f"📦 {paket.size} talik «Avlodlar tarixi» paketingiz tasdiqlandi!"
+               + (f" «{homiylik._esc(tree.name)}» bobi allaqachon ochildi." if opened else "")
+               + " Qolganini istalgan shajarangizda «📜 Avlodlar tarixi» → «Paketdan ochish» bilan ishlating.",
+               tree if opened else None)
+    return paket
+
+
+def reject_paket(paket, admin, note=""):
+    paket.status, paket.note, paket.confirmed_by = "rejected", note[:300], admin
+    paket.save(update_fields=["status", "note", "confirmed_by", "updated_at"])
+    _tell_user(paket.user_id, "«Avlodlar tarixi» paketi uchun to'lov topilmadi. Chekni tekshirib, qaytadan "
+                              "yuboring yoki admin bilan bog'laning.", None)
+
+
+def _tell_user(user_id, text, tree):
+    from django.urls import reverse
+    from .messaging import send_one
+    from .models import TelegramAccount
+    tg = TelegramAccount.objects.filter(user_id=user_id).first() if user_id else None
+    if tg is None:
+        return
+    if tree:
+        text += "\n" + homiylik.telegram_bot._site() + reverse("avlod", args=[tree.url_key])
+    send_one(tg.telegram_id, text)
 
 
 def _tell_buyer(rec, text):

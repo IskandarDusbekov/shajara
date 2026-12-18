@@ -74,6 +74,26 @@ def status():
     return f"AI ulangan: {config.get('avlod_ai_model')}."
 
 
+def cost_usd(prompt_tokens, completion_tokens):
+    """What a call cost, by the prices set in the panel ($ per 1M tokens)."""
+    return (prompt_tokens * config.get("avlod_ai_price_in") + completion_tokens * config.get("avlod_ai_price_out")) / 1e6
+
+
+def log_call(rec, content):
+    """Keep one row per AI call for the panel's cost figures."""
+    from decimal import Decimal
+    from .models import AvlodAiLog
+    info = content.get("ai") or {}
+    if not info:
+        return None
+    pt, ct = int(info.get("prompt_tokens") or 0), int(info.get("completion_tokens") or 0)
+    if not pt and not ct and info.get("tokens"):
+        pt = int(info["tokens"])                 # only the total was reported
+    return AvlodAiLog.objects.create(rec=rec, model=str(info.get("model", ""))[:80], prompt_tokens=pt,
+                                     completion_tokens=ct, cost_usd=Decimal(str(round(cost_usd(pt, ct), 6))),
+                                     ok=bool(info.get("ok")), error=str(info.get("error", ""))[:200])
+
+
 # ------------------------------------------------------------- masking --
 
 class Mask:
@@ -280,5 +300,6 @@ def polish(content, tree, answers=None, ask=None):
         elif text:
             rejected += 1
     content["ai"] = dict(info, ok=True, changed=changed, bridges=added, rejected=rejected,
-                         tokens=usage.get("total_tokens", 0))
+                         tokens=usage.get("total_tokens", 0), prompt_tokens=usage.get("prompt_tokens", 0),
+                         completion_tokens=usage.get("completion_tokens", 0))
     return content

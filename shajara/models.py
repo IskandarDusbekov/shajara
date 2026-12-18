@@ -1969,6 +1969,9 @@ class AvlodTarixi(models.Model):
     free_rebuilds = models.PositiveSmallIntegerField("Bepul qayta yaratish", default=1)
     preview_opened_at = models.DateTimeField("Bepul qismni ochgan", null=True, blank=True)
     pay_clicked_at = models.DateTimeField("To'lov tugmasini bosgan", null=True, blank=True)
+    # opened with one use of a package instead of its own payment
+    paket = models.ForeignKey("AvlodPaket", null=True, blank=True, on_delete=models.SET_NULL, related_name="uses",
+                              verbose_name="Paket")
     created_at = models.DateTimeField(auto_now_add=True)
     updated_at = models.DateTimeField(auto_now=True)
 
@@ -1983,3 +1986,63 @@ class AvlodTarixi(models.Model):
     @property
     def is_paid(self):
         return self.status == "paid"
+
+
+def avlod_paket_receipt_to(instance, filename):
+    return avlod_receipt_to(instance, filename)
+
+
+class AvlodPaket(models.Model):
+    """A package of «Avlodlar tarixi» uses (2, 3 or 5): paid once by card and
+    receipt, confirmed by staff, then each use opens the chapter of one tree
+    the buyer belongs to. Updating a chapter is free and uses nothing."""
+
+    user = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.CASCADE, related_name="avlod_paketlar")
+    size = models.PositiveSmallIntegerField("Nechta foydalanish")
+    amount = models.PositiveIntegerField("Narx (so'm)", default=0)
+    status = models.CharField(max_length=10, choices=AVLOD_STATUS_CHOICES, default="pending", db_index=True)
+    receipt = models.FileField("Chek", upload_to=avlod_paket_receipt_to, blank=True)
+    # the tree the package was bought from: it is opened as soon as staff confirm
+    tree = models.ForeignKey(Tree, null=True, blank=True, on_delete=models.SET_NULL, related_name="+")
+    claimed_at = models.DateTimeField(null=True, blank=True)
+    paid_at = models.DateTimeField(null=True, blank=True, db_index=True)
+    confirmed_by = models.ForeignKey(settings.AUTH_USER_MODEL, null=True, blank=True, on_delete=models.SET_NULL,
+                                     related_name="+")
+    note = models.CharField("Izoh (admin uchun)", max_length=300, blank=True)
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        ordering = ["-created_at"]
+        verbose_name = "Avlodlar tarixi paketi"
+        verbose_name_plural = "Avlodlar tarixi paketlari"
+
+    def __str__(self):
+        return f"{self.size} talik paket — {self.user}"
+
+    @property
+    def used(self):
+        return self.uses.count()
+
+    @property
+    def left(self):
+        return max(0, self.size - self.used) if self.status == "paid" else 0
+
+
+class AvlodAiLog(models.Model):
+    """One call to the AI for a chapter: tokens and what it cost, so the
+    admin panel can show the AI's share of the income."""
+
+    rec = models.ForeignKey(AvlodTarixi, null=True, blank=True, on_delete=models.SET_NULL, related_name="ai_logs")
+    model = models.CharField(max_length=80)
+    prompt_tokens = models.PositiveIntegerField(default=0)
+    completion_tokens = models.PositiveIntegerField(default=0)
+    cost_usd = models.DecimalField(max_digits=10, decimal_places=6, default=0)
+    ok = models.BooleanField(default=True)
+    error = models.CharField(max_length=200, blank=True)
+    created_at = models.DateTimeField(auto_now_add=True, db_index=True)
+
+    class Meta:
+        ordering = ["-created_at"]
+        verbose_name = "AI so'rovi"
+        verbose_name_plural = "AI so'rovlari"

@@ -25,6 +25,53 @@
   <div class="kpi"><span class="kpi-label">Tushum</span><span class="kpi-value">{{ funnel.income|som }}</span><span class="kpi-foot">so'm · hozirgi narx {{ price|som }}</span></div>
 </section>
 
+<h2 class="panel-title" style="margin:18px 0 8px;">Pul va AI xarajati</h2>
+<section class="kpi-grid" aria-label="Pul">
+  <div class="kpi"><span class="kpi-label">Bittalab sotuv</span><span class="kpi-value">{{ money.single|som }}</span><span class="kpi-foot">so'm</span></div>
+  <div class="kpi"><span class="kpi-label">Paketlar</span><span class="kpi-value">{{ money.packs|som }}</span><span class="kpi-foot">so'm · {{ money.packs_sold }} ta paket, {{ money.pack_uses }}/{{ money.pack_slots }} ishlatilgan</span></div>
+  <div class="kpi"><span class="kpi-label">AI xarajati</span><span class="kpi-value">{{ money.ai_som|som }}</span><span class="kpi-foot">so'm (${{ money.ai_usd }}) · {{ money.ai_calls }} so'rov · bittasi ~{{ money.ai_each|som }} so'm · bu oy {{ money.ai_month_som|som }}</span></div>
+  <div class="kpi"><span class="kpi-label">Sof qoldi</span><span class="kpi-value">{{ money.net|som }}</span><span class="kpi-foot">so'm · AI tushumning {{ money.ai_share }}%i · {{ money.ai_tokens }} token</span></div>
+</section>
+<p class="muted" style="margin:6px 0 14px; font-size:12.5px;">AI xarajati Sozlamalar → Avlodlar tarixi'dagi token narxi va dollar kursi bo'yicha hisoblanadi. Aniq summa — platform.openai.com/usage.</p>
+
+{% if pakets %}
+<h2 class="panel-title" style="margin:18px 0 8px;">Paket to'lovlari</h2>
+<div class="panel panel-flush" style="margin-bottom:14px;">
+  <div class="table-wrap">
+    <table class="table">
+      <thead><tr><th>Xaridor</th><th>Paket</th><th class="num">Summa</th><th>Holat</th><th>Vaqt</th><th></th></tr></thead>
+      <tbody>
+        {% for p in pakets %}
+        <tr>
+          <td><b><a href="{% url 'boshqaruv:user_detail' p.user_id %}">@{{ p.user.username }}</a></b>
+            <small class="muted" style="display:block;">{% if p.tree %}{{ p.tree.name }}{% endif %}{% if p.note %} · {{ p.note }}{% endif %}</small>
+            {% if p.receipt %}<a class="tag tag-good" href="{% url 'boshqaruv:avlod_paket_receipt' p.pk %}" target="_blank" rel="noopener" style="text-decoration:none; margin-top:4px;">🧾 Chekni ko'rish</a>{% endif %}</td>
+          <td class="nowrap">📦 {{ p.size }} ta</td>
+          <td class="num nowrap"><b>{{ p.amount|som }}</b></td>
+          <td class="nowrap">{% if p.status == "claimed" %}<span class="tag tag-admin">Tekshirilmoqda</span>{% elif p.status == "rejected" %}<span class="tag tag-bad">Rad etilgan</span>{% else %}<span class="tag">{{ p.get_status_display }}</span>{% endif %}</td>
+          <td class="nowrap muted">{{ p.claimed_at|default:p.created_at|date:"d.m.y H:i" }}</td>
+          <td class="nowrap">
+            {% if p.status == "claimed" or p.status == "pending" %}
+            <form method="post" action="{% url 'boshqaruv:avlod_paket_action' p.pk %}" style="display:flex; gap:6px; justify-content:flex-end;">{% csrf_token %}
+              <button class="btn btn-primary" name="action" value="confirm" onclick="return confirm('{{ p.amount|som }} so\'m kartaga tushganini tekshirdingizmi?');">Tasdiqlash</button>
+              <button class="btn btn-danger" name="action" value="reject" onclick="return confirm('Rad etasizmi?');">Rad etish</button>
+            </form>
+            {% endif %}
+          </td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</div>
+{% endif %}
+
+{% if paid_pakets %}
+<details class="panel" style="margin-bottom:14px;"><summary><b>Sotilgan paketlar ({{ money.packs_sold }})</b></summary>
+  <ul style="margin:8px 0 0; padding-left:18px;">{% for p in paid_pakets %}<li>@{{ p.user.username }} — {{ p.size }} talik, {{ p.amount|som }} so'm · {{ p.used }} ishlatilgan, {{ p.left }} qoldi · {{ p.paid_at|date:"d.m.y" }}</li>{% endfor %}</ul>
+</details>
+{% endif %}
+
 <form class="filters" method="get">
   <select class="f-select" name="holat" aria-label="Holat">
     <option value="" {% if not status %}selected{% endif %}>To'lovga o'tganlar</option>
@@ -45,7 +92,7 @@
             <small class="muted" style="display:block;">{% if r.user %}<a href="{% url 'boshqaruv:user_detail' r.user_id %}">@{{ r.user.username }}</a>{% else %}—{% endif %}{% if r.note %} · {{ r.note }}{% endif %}</small>
             {% if r.receipt %}<a class="tag tag-good" href="{% url 'boshqaruv:avlod_receipt' r.pk %}" target="_blank" rel="noopener" style="text-decoration:none; margin-top:4px;">🧾 Chekni ko'rish</a>{% endif %}
           </td>
-          <td class="num nowrap"><b>{{ r.amount|som }}</b></td>
+          <td class="num nowrap">{% if r.paket_id %}<span class="tag">📦 paketdan</span>{% else %}<b>{{ r.amount|som }}</b>{% endif %}</td>
           <td class="nowrap">
             {% if r.status == "paid" %}<span class="tag tag-good">To'langan</span>
             {% elif r.status == "claimed" %}<span class="tag tag-admin">Tekshirilmoqda</span>

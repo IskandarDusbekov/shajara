@@ -1,0 +1,53 @@
+{% extends "shajara/base.html" %}
+{% load assets site %}
+{% block title %}Paket — Avlodlar tarixi{% endblock %}
+{% block extra_head %}<link rel="stylesheet" href="{% static_v 'css/avlod.css' %}">{% endblock %}
+{% block body %}
+{% include "shajara/_header.html" %}
+<main class="pf-shell">
+  <div class="av-page" style="max-width:560px;">
+    {% if tree %}<a class="av-back" href="{% url 'avlod' tree.url_key %}">← Avlodlar tarixi</a>{% endif %}
+    <section class="pf-card">
+      <p class="pf-kicker">📦 Avlodlar tarixi · {{ paket.size }} talik paket</p>
+      {% if paket.status == "pending" %}
+      <h1 class="pf-h1" style="font-size:26px;">Ikki qadam qoldi</h1>
+      <ol class="av-steps">
+        <li>
+          <b>Shu kartaga {{ paket.amount|som }} so'm o'tkazing</b>
+          {% if card %}
+          <div class="av-cardno"><code>{{ card }}</code>
+            <button class="pf-btn pf-btn-sm" type="button" onclick="navigator.clipboard && navigator.clipboard.writeText('{{ card|escapejs }}'); this.textContent='Nusxalandi'">Nusxalash</button></div>
+          {% if card_owner %}<p class="pf-help">Karta egasi: {{ card_owner }}</p>{% endif %}
+          {% else %}
+          <p class="av-error">Karta raqami hali kiritilmagan. Birozdan keyin qayta urinib ko'ring.</p>
+          {% endif %}
+        </li>
+        <li>
+          <b>Chekni yuklang</b>
+          <form method="post" enctype="multipart/form-data" style="margin-top:8px;">{% csrf_token %}
+            {% if error %}<p class="av-error">{{ error }}</p>{% endif %}
+            <input type="file" name="chek" accept="image/*,application/pdf" required>
+            <p class="pf-help">To'lov ilovasidagi skrinshot yoki PDF chek. Chekni faqat adminlar ko'radi.</p>
+            <button class="pf-btn pf-btn-primary" type="submit" style="margin-top:10px;"{% if not card %} disabled{% endif %}>✅ To'ladim</button>
+          </form>
+        </li>
+      </ol>
+      <p class="pf-help">Pul tushgani tekshirilgach, paket ochiladi{% if tree %} va «{{ tree.name }}» bobi darhol yoziladi{% endif %}. Telegram'ga xabar keladi.</p>
+      <form method="post" style="margin-top:10px;">{% csrf_token %}<input type="hidden" name="bekor" value="1"><button class="pf-btn pf-btn-sm" type="submit">Bekor qilish</button></form>
+      {% elif paket.status == "claimed" %}
+      <h1 class="pf-h1" style="font-size:26px;">Rahmat! To'lovingiz tekshirilmoqda</h1>
+      <p class="pf-lead">Kartaga tushgani ko'rilgach, paket ochiladi va Telegram'ga xabar keladi.</p>
+      {% if tree %}<div class="pf-actions"><a class="pf-btn" href="{% url 'avlod' tree.url_key %}">Bobga qaytish</a></div>{% endif %}
+      {% elif paket.status == "paid" %}
+      <h1 class="pf-h1" style="font-size:26px;">Paket ochiq</h1>
+      <p class="pf-lead">{{ paket.size }} tadan {{ paket.used }} tasi ishlatilgan, <b>{{ paket.left }} ta qoldi</b>. Istalgan shajarangizda «📜 Avlodlar tarixi» → «📦 Paketdan ochish».</p>
+      {% if tree %}<div class="pf-actions"><a class="pf-btn pf-btn-primary" href="{% url 'avlod' tree.url_key %}">Bobni o'qish</a></div>{% endif %}
+      {% else %}
+      <h1 class="pf-h1" style="font-size:26px;">To'lov topilmadi</h1>
+      <p class="pf-lead">Paket to'lovi tasdiqlanmadi{% if paket.note %}: {{ paket.note }}{% endif %}. Admin bilan bog'laning yoki qaytadan tanlang.</p>
+      {% if tree %}<div class="pf-actions"><a class="pf-btn" href="{% url 'avlod_pay' tree.url_key %}">Qaytadan tanlash</a></div>{% endif %}
+      {% endif %}
+    </section>
+  </div>
+</main>
+{% endblock %}
