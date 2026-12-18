@@ -922,11 +922,17 @@ def record_export(request, tree, kind, people_count=0, generations=0):
     )
 
 
-def paid_history(tree):
-    """The «Avlodlar tarixi» chapter for the book, if the family has paid for it."""
+def paid_history(tree, user=None):
+    """The «Avlodlar tarixi» chapter for the book, if the family has paid for
+    it; the admins get it free."""
     from .models import AvlodTarixi
-    rec = AvlodTarixi.objects.filter(tree=tree, status="paid").first()
-    return rec.content if rec and rec.content else None
+    rec = AvlodTarixi.objects.filter(tree=tree).first()
+    if rec and rec.status == "paid" and rec.content:
+        return rec.content
+    if getattr(user, "is_staff", False):
+        from . import avlod
+        return avlod.build(tree, rec.answers if rec else {}, drafts=True)
+    return None
 
 
 @login_required
@@ -952,7 +958,7 @@ def tree_pdf_view(request, tree_key):
         verify_url=request.build_absolute_uri(reverse("verify_export", args=[record.code])),
         tree_url=request.build_absolute_uri(reverse("tree_overview", args=[tree.url_key])),
         contributors=contributors, sources=tree.source_list, style=style,
-        history=paid_history(tree),
+        history=paid_history(tree, request.user),
     )
     response = HttpResponse(pdf, content_type="application/pdf")
     slug = slugify(tree.name) or "shajara"

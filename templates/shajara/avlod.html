@@ -82,12 +82,13 @@
     {% endfor %}
 
     {% if paid %}
-    <p class="av-note">{{ content.note }}{% if content.ai.ok %} Gaplar uslubi sun'iy intellekt yordamida silliqlangan; unga ismlar, joylar va sanalar yuborilmagan, tarixiy faktlar va raqamlar esa tekshirilgan bloklardan olingan.{% endif %}</p>
+    <p class="av-note">{{ content.note }}{% if content.ai.ok %} Gaplar uslubi sun'iy intellekt yordamida silliqlangan; unga ismlar, joylar va sanalar yuborilmagan, tarixiy faktlar va raqamlar esa tekshirilgan bloklardan olingan.{% endif %}{% if content.ai.pending %} Matn hozir sun'iy intellekt yordamida silliqlanmoqda — bir-ikki daqiqadan keyin sahifani yangilasangiz, yangi uslubda chiqadi.{% endif %}</p>
     <section class="pf-card av-actions" style="margin-top:16px;">
+      {% if staff_free %}<p class="pf-help" style="margin:0 0 10px;"><b>Admin ko'rinishi:</b> siz uchun bob tekin ochiq. Oila hali to'lamagan, AI ishlatilmagan.</p>{% endif %}
       <p class="pf-help" style="margin:0 0 10px;">Bob PDF kitobga ham qo'shildi. Shajaraga yangi odam yoki ma'lumot qo'shsangiz, «Bobni yangilash»ni bosing — yangilash har doim tekin.</p>
       <div class="pf-actions">
         <a class="pf-btn pf-btn-primary" href="{% url 'tree_pdf' tree.url_key %}">PDF kitobni yuklab olish</a>
-        <form method="post" action="{% url 'avlod_rebuild' tree.url_key %}">{% csrf_token %}<button class="pf-btn" type="submit">Bobni yangilash</button></form>
+        {% if not staff_free %}<form method="post" action="{% url 'avlod_rebuild' tree.url_key %}">{% csrf_token %}<button class="pf-btn" type="submit">Bobni yangilash</button></form>{% endif %}
         <button class="pf-btn" type="button" onclick="window.print()">Chop etish</button>
       </div>
     </section>

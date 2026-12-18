@@ -170,14 +170,14 @@ class BuildTests(TestCase):
         # the starting blocks come checked, with two sources at least
         self.assertTrue(all(b.is_verified for b in TarixBlok.objects.all()))
         c = avlod.build(self.tree, {}, drafts=False)
-        self.assertIn("Ikkinchi jahon urushi", texts(c))
+        self.assertIn("· Ikkinchi jahon urushi", texts(c))
         # one source only: the block is a draft again and stays out
         b = TarixBlok.objects.get(key="ikkinchi-jahon")
         b.sources = "Manba 1"
         b.save()
         c = avlod.build(self.tree, {}, drafts=False)
-        self.assertNotIn("Ikkinchi jahon urushi", texts(c))
-        self.assertIn("Ikkinchi jahon urushi", texts(avlod.build(self.tree, {}, drafts=True)))
+        self.assertNotIn("· Ikkinchi jahon urushi", texts(c))
+        self.assertIn("· Ikkinchi jahon urushi", texts(avlod.build(self.tree, {}, drafts=True)))
         self.assertFalse(any(not x.is_verified for x in avlod.load_blocks(False)))
 
     def test_admin_signed_block_is_not_overwritten(self):
@@ -214,6 +214,30 @@ class BuildTests(TestCase):
         self.assertNotIn("19 yoshdan 43 yoshgacha", json.dumps(pv, ensure_ascii=False))
         self.assertNotIn("yoshda edi", json.dumps([s["peek"] for s in pv if s.get("peek")], ensure_ascii=False))
 
+    def test_richer_chapter(self):
+        c = avlod.build(self.tree, {}, drafts=True)
+        keys = [s["key"] for s in c["sections"]]
+        self.assertIn("dunyoda", keys)
+        self.assertIn("kundalik", keys)
+        self.assertNotIn("Oila a'zolari tug'ilgan joylar", texts(c))        # birthplaces list is gone
+        intro = texts({"sections": c["sections"][:1]})
+        self.assertIn("22 erkak va 22 ayol", intro)
+        self.assertIn("ikki jahon urushini, uch xil yozuvni", intro)
+        self.assertIn("Karimboy ismi — arabcha", texts(c))
+        world = next(s for s in c["sections"] if s["key"] == "dunyoda")["blocks"][1]["rows"]
+        self.assertIn(["1966", "Toshkent zilzilasi poytaxtning katta qismini vayron qildi", "Botir tug'ildi"], world)
+        branches = texts({"sections": [s for s in c["sections"] if s["key"] == "shoxlar"]})
+        self.assertIn("Abdulla Karimov (1905–1978) va Mehri", branches)
+        self.assertIn("4 farzand: Sobir, Nodira, Komil va Zamira", branches)
+
+    def test_family_name_follows_the_tree_and_the_fathers(self):
+        self.assertEqual(avlod.build(self.tree, {}, drafts=True)["family"], "Karimovlar")
+        self.tree.name = "Bizning oila"
+        # a daughter's line with another surname is not counted: the father's line wins
+        self.assertEqual(avlod.build(self.tree, {}, drafts=True)["family"], "Rahimovlar")
+        self.tree.name = "Karimovlar"
+        self.assertEqual(avlod.build(self.tree, {}, drafts=True)["family"], "Karimovlar")
+
     def test_book_takes_the_paid_chapter(self):
         from .book import build_book
         c = avlod.build(self.tree, {}, drafts=True)
@@ -242,6 +266,38 @@ class PagesTests(TestCase):
         self.assertEqual(self.client.get(self.url).status_code, 404)
         self.client.force_login(self.staff)
         self.assertEqual(self.client.get(self.url).status_code, 200)
+
+    def test_admins_read_it_free(self):
+        self.client.force_login(self.staff)
+        r = self.client.get(self.url)
+        self.assertContains(r, "Admin ko'rinishi")
+        self.assertContains(r, "Kelajak avlodlarga maktub")
+        self.assertNotContains(r, "To'liq bobni ochish")
+        self.assertFalse(AvlodTarixi.objects.get(tree=self.tree).is_paid)   # nothing was bought
+
+    def test_confirm_does_not_wait_for_the_ai(self):
+        from unittest import mock
+        from . import avlod_views
+        rec = AvlodTarixi.objects.create(tree=self.tree, user=self.owner, status="claimed", amount=39_000)
+        queued = []
+        with mock.patch.object(avlod_views.avlod_ai, "ready", return_value=True),                 mock.patch.object(avlod_views, "_later", lambda fn, *a: queued.append((fn, a))):
+            avlod_views.confirm(rec.pk, self.staff)
+        rec.refresh_from_db()
+        self.assertEqual(rec.status, "paid")
+        self.assertTrue(rec.content["sections"])                  # the template chapter is there at once
+        self.assertTrue(rec.content["ai"]["pending"])
+        self.assertEqual(len(queued), 1)                          # the AI pass waits for the background
+        fn, args = queued[0]
+        with mock.patch.object(avlod_views.avlod_ai, "polish", lambda c, t, a: dict(c, ai={"ok": True})),                 mock.patch.object(avlod_views.avlod_ai, "log_call", lambda r, c: None):
+            fn(*args)
+        rec.refresh_from_db()
+        self.assertTrue(rec.content["ai"]["ok"])
+        # a rebuild in the meantime wins over a late AI answer
+        AvlodTarixi.objects.filter(pk=rec.pk).update(generated_at=timezone.now())
+        with mock.patch.object(avlod_views.avlod_ai, "polish", lambda c, t, a: dict(c, ai={"ok": "late"})),                 mock.patch.object(avlod_views.avlod_ai, "log_call", lambda r, c: None):
+            fn(*args)
+        rec.refresh_from_db()
+        self.assertNotEqual(rec.content["ai"]["ok"], "late")
 
     def test_only_family_members(self):
         config.save({"avlod_open": True})
@@ -421,10 +477,10 @@ class AiTests(TestCase):
         self.assertNotIn("Registon", out)
 
     def test_good_answer_is_used_and_names_come_back(self):
-        c = self.run_ai(rewrite=lambda t: t.replace("Bu bob", "Ushbu bob"),
+        c = self.run_ai(rewrite=lambda t: t.replace("Bu bob — shu", "Ushbu bob — shu"),
                         bridge="Endi hikoya keyingi avlodga o'tadi.")
         body = "\n".join(b.get("text", "") for s in c["sections"] for b in s["blocks"])
-        self.assertIn("Ushbu bob «Karimovlar shajarasi»ga", body)
+        self.assertIn("Ushbu bob — shu yo'lning hikoyasi", body)
         self.assertIn("Karimboy Rahimov", body)
         self.assertNotIn("[P", body)
         self.assertTrue(c["ai"]["ok"])

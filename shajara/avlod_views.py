@@ -108,14 +108,51 @@ def _record(tree, user):
 
 
 def rebuild(rec, drafts=False):
+    """Write the chapter from the template at once; the AI pass (which can
+    take a minute or two) runs after, in the background, and replaces it
+    only if nobody rebuilt the chapter in the meantime."""
     content = avlod.build(rec.tree, rec.answers, drafts=drafts)
-    if rec.is_paid and avlod_ai.ready():           # the free part is never sent anywhere
-        content = avlod_ai.polish(content, rec.tree, rec.answers)
-        avlod_ai.log_call(rec, content)
+    polish = rec.is_paid and avlod_ai.ready()      # the free part is never sent anywhere
+    if polish:
+        content["ai"] = {"pending": True, "model": config.get("avlod_ai_model")}
     rec.content = content
     rec.generated_at = timezone.now()
     rec.save(update_fields=["content", "generated_at", "updated_at"])
+    if polish:
+        _later(_polish, rec.pk, rec.generated_at)
     return rec.content
+
+
+def _later(fn, *args):
+    import threading
+    from django.conf import settings
+    if getattr(settings, "BACKGROUND_TASKS", False):
+        threading.Thread(target=_in_thread, args=(fn, *args), daemon=True, name="avlod-ai").start()
+    else:
+        fn(*args)
+
+
+def _in_thread(fn, *args):
+    from django.db import close_old_connections
+    try:
+        fn(*args)
+    except Exception:
+        import logging
+        logging.getLogger(__name__).exception("avlod AI pass failed")
+    finally:
+        close_old_connections()
+
+
+def _polish(pk, stamp):
+    rec = AvlodTarixi.objects.select_related("tree", "tree__root_person").filter(pk=pk).first()
+    if rec is None or not rec.content:
+        return
+    content = dict(rec.content)
+    content.pop("ai", None)
+    content = avlod_ai.polish(content, rec.tree, rec.answers)
+    avlod_ai.log_call(rec, content)
+    # only if the chapter was not written again while the AI was thinking
+    AvlodTarixi.objects.filter(pk=pk, generated_at=stamp).update(content=content, updated_at=timezone.now())
 
 
 @login_required
@@ -140,12 +177,16 @@ def avlod_view(request, tree_key):
     if rec.is_paid:
         content = rec.content or rebuild(rec, drafts_for(request.user))
         sections = [dict(s, locked=False) for s in content["sections"]]
+    elif request.user.is_staff:                    # free for the admins: the whole chapter, no payment
+        content = avlod.build(tree, rec.answers, drafts=drafts_for(request.user))
+        sections = [dict(s, locked=False) for s in content["sections"]]
     else:
         content = avlod.build(tree, rec.answers, drafts=drafts_for(request.user))
         sections = avlod.preview(content)
     return private_response(render(request, "shajara/avlod.html", {
         "tree": tree, "rec": rec, "form": form, "content": content, "sections": sections,
-        "paid": rec.is_paid, "price": price(), "full_price": config.get("avlod_price"),
+        "paid": rec.is_paid or request.user.is_staff, "staff_free": request.user.is_staff and not rec.is_paid,
+        "price": price(), "full_price": config.get("avlod_price"),
         "uses_left": 0 if rec.is_paid else uses_left(request.user),
         "pending_paket": None if rec.is_paid else AvlodPaket.objects.filter(
             user=request.user, status__in=("pending", "claimed")).first(),

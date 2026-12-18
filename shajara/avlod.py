@@ -27,6 +27,7 @@ import random
 import re
 from collections import Counter, defaultdict, deque
 
+from . import avlod_more as rich
 from .matching import fold, surname_root
 
 GEN_YEARS = 27        # a generation, when a year has to be guessed
@@ -487,6 +488,11 @@ class Family:
             return detail[places.most_common(1)[0][0]]
         return Place("", "generic")
 
+    def couples(self):
+        """Husband-and-wife pairs in the tree: the «oilalar»."""
+        return len({frozenset((a, b)) for a, bs in self.lin.spouses.items() for b in bs if a in self.people
+                    and b in self.people})
+
     def descendants(self, pid):
         out, stack = set(), list(self.children(pid))
         while stack:
@@ -526,42 +532,33 @@ class Family:
         return list(reversed(chain))
 
 
+TREE_WORDS = re.compile(r"\s+(shajarasi|shajara|sulolasi|oilasi|avlodi|avlodlari|xonadoni)$", re.I)
+
+
 def family_title(fam):
-    """«Karimovlar»: the surname most men of the bloodline carry (the
-    founder's on a tie), with «-lar»; the tree's name when nobody has one."""
-    names = Counter((w.p.last_name or "").strip() for w in fam.people.values()
-                    if w.male and w.id in fam.lin.number and (w.p.last_name or "").strip())
-    own = (fam.founder.p.last_name or "").strip()
-    surname = ""
-    if names:
-        top = names.most_common(1)[0][1]
-        surname = own if names.get(own) == top else names.most_common(1)[0][0]
-    surname = surname or own
+    """«Karimovlar»: the name the family gave its tree when it reads as a
+    family («Karimovlar shajarasi» → «Karimovlar»); else the surname carried
+    down the father's line from the founder (sons-in-law and the children of
+    daughters keep their own fathers' names, so they do not count); else the
+    tree's name."""
+    name = TREE_WORDS.sub("", (fam.tree.name or "").strip()).strip()
+    if re.search(r"(lar|ler)$", name, re.I):
+        return name
+    surname, x = "", fam.founder.id
+    seen = set()
+    while x and x not in seen:
+        seen.add(x)
+        w = fam.people.get(x)
+        if w is not None and (w.p.last_name or "").strip():
+            surname = w.p.last_name.strip()
+            break
+        sons = [k for k in fam.children(x) if fam.people.get(k) and fam.people[k].male]
+        x = sons[0] if sons else None
     if not surname:
-        return fam.tree.name
+        return name or fam.tree.name
     if re.search(r"(ov|ev|yev|in)a$", surname):
         surname = surname[:-1]
     return surname + "lar"
-
-
-def place_list(people, limit=6):
-    """«Samarqand viloyati — 27 kishi (Qorasuv qishlog'i, Urgut tumani)»."""
-    regions, parts = Counter(), defaultdict(Counter)
-    for w in people:
-        p = w.p
-        region = p.get_birth_region_display() if p.birth_region and p.birth_region != "Boshqa" else ""
-        sub = (p.birth_village or "").strip() or (p.birth_district or "").strip()
-        key = region or sub
-        if not key:
-            continue
-        regions[key] += 1
-        if region and sub:
-            parts[key][sub] += 1
-    out = []
-    for key, n in regions.most_common(limit):
-        subs = [x for x, _ in parts[key].most_common(3)]
-        out.append(f"{key} — {n} kishi" + (f" ({', '.join(subs)})" if subs else ""))
-    return out
 
 
 def age_key(w, year):
@@ -876,12 +873,13 @@ def build(tree, answers=None, drafts=False, today=None, blocks=None):
 
     # -- 0. introduction (free)
     gens_text = f"{len(levels)} avlod"
-    intro = [
-        P(f"Bu bob «{tree.name}»ga kiritilgan {len(people)} kishi asosida yozildi. Ular {gens_text}ni tashkil "
-          f"etadi va taxminan {span_words(span)}ni — {decade(first)}-yillardan bugungacha — qamrab oladi."),
-        P(f"Oilaning hikoyasi nasl boshi {fam.founder.full}dan boshlanadi. Har bir avlod o'z zamoni bilan birga "
-          f"hikoya qilinadi: ular qanday voqealarni ko'rgan, o'shanda necha yoshda bo'lgan, qayerda yashagan."),
-    ]
+    facts_line, long_view = rich.opening(fam, people, levels, fam.today)
+    intro = [P(" ".join(facts_line))]
+    if long_view:
+        intro.append(P("Ammo oilaning haqiqiy tarixi bundan ancha uzun. " + " ".join(long_view)))
+    else:
+        intro.append(P(f"Bu bob taxminan {span_words(span)}ni — {decade(first)}-yillardan bugungacha — qamrab "
+                       f"oladi. Har bir avlod o'z zamoni bilan birga hikoya qilinadi."))
     if fam.no_years:
         intro.append(P("Shajarada hali birorta ham yil kiritilmagan, shuning uchun barcha yillar taxminiy. Yillarni "
                        "qo'shsangiz, bob ancha aniq bo'ladi."))
@@ -890,9 +888,9 @@ def build(tree, answers=None, drafts=False, today=None, blocks=None):
     if teaser:
         intro.append({"t": "fact", "title": teaser[2], "text": teaser[3]})
     men = sum(1 for w in people.values() if w.male)
-    birthplaces = {own_place(w.p).name for w in people.values() if own_place(w.p)}
+    couples = fam.couples()
     stats = [[str(len(people)), "kishi"], [str(len(levels)), "avlod"], [f"~{span}", "yil"],
-             [str(len(birthplaces) or "—"), "tug'ilgan joy"]]
+             [str(couples or "—"), "oila"]]
     sections.append({"key": "kirish", "title": f"{len(levels)} avlod, bir ildiz", "blocks": intro})
 
     # -- 1. the homeland
@@ -907,10 +905,6 @@ def build(tree, answers=None, drafts=False, today=None, blocks=None):
         blocks_out += [P(x.strip()) for x in region_block.text.split("\n\n") if x.strip()]
     elif home.level != "generic":
         blocks_out.append(P(f"Oilaning ildizi {home.name} bilan bog'liq."))
-    places = place_list(people.values())
-    if places:
-        blocks_out.append(H("Oila a'zolari tug'ilgan joylar"))
-        blocks_out.append({"t": "list", "items": places})
     if blocks_out:
         sections.append({"key": "ona-yurt", "title": "Ona yurt", "blocks": blocks_out,
                          "draft": bool(region_block and not region_block.is_verified)})
@@ -986,14 +980,22 @@ def build(tree, answers=None, drafts=False, today=None, blocks=None):
     if f.died:
         about += f" {f.died}-yilda vafot etgan."
     fb.append(P(about))
+    guess = rich.year_guess(fam, f)
+    if guess:
+        fb.append(P(guess))
     if f.born:
         fb.append(P(f"U tug'ilgan {decade(f.born)}-yillarda o'lka hali boshqa zamonda yashardi: bugungi oilaning "
                     f"barcha shoxlari shu odamdan boshlanadi." if f.born < 1917 else
                     f"U {decade(f.born)}-yillarda tug'ilgan avlodga mansub."))
+    f_meaning = rich.meaning(f.name)
+    if f_meaning:
+        fb.append(P(f"{f.name} ismi — {f_meaning}."))
     fb += event_blocks(f.level)
     for title, text in facts_at.get(f.level, []):
         fb.append({"t": "fact", "title": title, "text": text})
-    sections.append({"key": "nasl-boshi", "title": f"Nasl boshi: {f.full} va uning davri", "blocks": fb})
+    f_title = (f"Nasl boshi: {rich.honorific(f, fam.today.year)} — {rich.era_title(f.born)}" if f.born else
+               f"Nasl boshi: {f.full} va uning davri")
+    sections.append({"key": "nasl-boshi", "title": f_title, "blocks": fb})
 
     # -- 3…k. one section per generation
     for n, lv in enumerate(gen_levels[1:], start=2):
@@ -1009,14 +1011,28 @@ def build(tree, answers=None, drafts=False, today=None, blocks=None):
                    decade(min(born)) != decade(max(born)) else
                    f" Ular taxminan {decade(min(born))}-yillarda tug'ilgan." if born else ""))]
         lead = line_at.get(lv)
+        if lead:
+            guess = rich.year_guess(fam, lead)
+            if guess:
+                gb.append(P(guess))
         if lead and lead.p.occupation.strip():
             gb.append(P(f"{lead.name}ning kasbi — {lead.p.occupation.strip().lower()}."))
+        if lead:
+            kid_years = rich.childhood(lead)
+            if kid_years:
+                gb.append(P(f"{lead.name}ning bolaligi dunyo voqealari bilan:"))
+                gb.append({"t": "list", "items": kid_years})
+        births = rich.birth_lines(group)
+        if births:
+            gb.append(P(" ".join(births)))
         gb += event_blocks(lv)
         for title, text in facts_at.get(lv, []):
             gb.append({"t": "fact", "title": title, "text": text})
         from .book import ordinal_generation
         heads = join_and(names[:2])
-        sections.append({"key": f"avlod-{n}", "title": f"{ordinal_generation(n)}: {heads}", "blocks": gb})
+        era = rich.era_title(lead.born) if lead and lead.born else ""
+        sections.append({"key": f"avlod-{n}", "title": f"{ordinal_generation(n)}: {heads}"
+                         + (f" — {era}" if era else ""), "blocks": gb})
 
     # -- the founder's children: the branches
     kids = fam.children(f.id)
@@ -1024,13 +1040,7 @@ def build(tree, answers=None, drafts=False, today=None, blocks=None):
         desc_all = fam.descendants(f.id)
         bb = [P(f"{f.name} {len(kids)} nafar farzand ko'rgan. Bugun shajaradagi {len(people)} kishining "
                 f"{len(desc_all)} nafari — uning bevosita avlodi.")]
-        items = []
-        for k in kids:
-            w = people[k]
-            d = len(fam.descendants(k))
-            items.append(f"{w.full}" + (f" ({w.span()})" if w.span() else "") +
-                         (f" — {d} nafar avlod" if d else " — shajarada avlodi hali kiritilmagan"))
-        bb.append({"t": "list", "items": items})
+        bb.append({"t": "list", "items": rich.branch_items(fam, people, f.id)})
         if len(kids) > 1:
             biggest = max(kids, key=lambda k: (len(fam.descendants(k)), -k))
             if fam.descendants(biggest):
@@ -1038,7 +1048,25 @@ def build(tree, answers=None, drafts=False, today=None, blocks=None):
                             f"{len(fam.descendants(biggest))} kishi."))
         sections.append({"key": "shoxlar", "title": f"{f.name}ning {len(kids)} farzandi", "blocks": bb})
 
+    # -- the world at the same time
+    world = rich.world_table(fam, people, fam.today)
+    if len(world) >= 4:
+        sections.append({"key": "dunyoda", "title": "O'sha paytda dunyoda...", "blocks": [
+            P(f"Oilaning hayoti dunyo voqealari bilan yonma-yon kechdi. Yillar shajaradagi ma'lumotlardan "
+              f"hisoblangan; «taxminan» deb yozilganlari — taxminiy."),
+            {"t": "table", "head": ["Yil", "Dunyoda", f"{family_name} oilasida"], "rows": world}]})
+
+    # -- everyday life of each era
+    life = rich.daily_life(fam, people, fam.today)
+    if life:
+        lb = []
+        for title, text in life:
+            lb.append({"t": "fact", "title": title, "text": text})
+        sections.append({"key": "kundalik", "title": "Har davrning kundalik hayoti", "blocks": lb})
+
     # -- names and dates
+    name_facts += rich.meanings([people[x] for x in line if x in people and x != f.id], fam.today)
+    name_facts += rich.repeated_names(fam, people)
     if name_facts:
         nb = [P("Ismlar va tug'ilgan kunlarda oilaning o'ziga xos izlari bor. Quyidagilar shajaradagi "
                 "ma'lumotlardan hisoblab topildi.")]
@@ -1055,11 +1083,15 @@ def build(tree, answers=None, drafts=False, today=None, blocks=None):
         rows.append([f"{n}-avlod", str(len(group)),
                      f"{min(born)}–{max(born)}" if len(born) > 1 and min(born) != max(born) else
                      str(born[0]) if born else f"~{min(guessed)}" if guessed else "—"])
-    tb = [P(f"Shajarada {len(people)} kishi bor: {men} erkak va {len(people) - men} ayol.")]
-    tb.append({"t": "table", "head": ["Avlod", "Kishilar", "Tug'ilgan yillari"], "rows": rows})
+    tb = [{"t": "table", "head": ["Ko'rsatkich", "Qiymat"], "rows": rich.figures(fam, people, levels, fam.today)},
+          {"t": "table", "head": ["Avlod", "Kishilar", "Tug'ilgan yillari"], "rows": rows}]
     trades = Counter(w.p.occupation.strip().lower() for w in people.values() if w.p.occupation.strip())
     if trades:
         tb.append(P(f"Oilada {len(trades)} xil kasb egalari bor: {join_and([t for t, _ in trades.most_common(5)])}."))
+    seen = rich.lived_through(fam, people)
+    if seen:
+        tb.append(P(f"{family_name} oilasi {span_words(span)} ichida {seen}. Ammo bir narsa o'zgarmadi: "
+                    f"mehnat, ona yurt va oila rishtasi."))
     sections.append({"key": "bugun", "title": "Bugungi oila", "blocks": tb})
 
     # -- a letter to the children
